@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T14:44:41Z",
+  "generated_at": "2026-12-17T17:17:48Z",
   "generated_date": "2026-12-17",
   "schedule": "0 0 * * *",
   "timezone": "UTC",
@@ -7,11 +7,13 @@
     "github_org": "django",
     "repos": 31,
     "github_items": 32027,
-    "trac_open": 1150,
+    "trac_open": 1151,
     "trac_closed": 35683,
-    "trac_tickets": 36833,
+    "trac_tickets": 36834,
     "releases": 468,
     "new_feature_board_items": 225,
-    "dep_documents": 27
+    "dep_documents": 27,
+    "scatter_points": 1137,
+    "reviews": 15604
   }
 }

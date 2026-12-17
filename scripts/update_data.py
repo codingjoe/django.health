@@ -10,6 +10,8 @@ import json
 import os
 import re
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
@@ -101,6 +103,102 @@ query($owner: String!, $repo: String!, $cursor: String) {
 }
 """
 
+PR_METRICS_QUERY = """
+query($cursor: String) {
+  repository(owner: "django", name: "django") {
+    pullRequests(first: 100, after: $cursor, orderBy: {field: CREATED_AT, direction: DESC}) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        number
+        title
+        additions
+        deletions
+        changedFiles
+        mergedAt
+        createdAt
+        author {
+          login
+        }
+      }
+    }
+  }
+}
+"""
+
+ORG_MEMBERS_QUERY = """
+query($cursor: String) {
+  organization(login: "django") {
+    membersWithRole(first: 100, after: $cursor) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        login
+      }
+    }
+  }
+}
+"""
+
+REVIEWS_QUERY = """
+query($cursor: String) {
+  repository(owner: "django", name: "django") {
+    pullRequests(first: 100, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        number
+        updatedAt
+        author {
+          login
+        }
+        reviews(first: 100) {
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+          nodes {
+            author {
+              login
+            }
+            state
+            submittedAt
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+REVIEWS_MORE_QUERY = """
+query($number: Int!, $cursor: String) {
+  repository(owner: "django", name: "django") {
+    pullRequest(number: $number) {
+      reviews(first: 100, after: $cursor) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          author {
+            login
+          }
+          state
+          submittedAt
+        }
+      }
+    }
+  }
+}
+"""
+
 TYPE_NORMALIZATION = {
     "bug": "Bug",
     "defect": "Bug",
@@ -167,8 +265,17 @@ class GitHubClient:
         return json.loads(raw.decode("utf-8")), response_headers
 
     def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
-        data, _ = self.request(GITHUB_GRAPHQL, {"query": query, "variables": variables})
-        return data["data"]
+        for attempt in range(4):
+            try:
+                data, _ = self.request(
+                    GITHUB_GRAPHQL, {"query": query, "variables": variables}
+                )
+                return data["data"]
+            except urllib.error.HTTPError as exc:
+                if exc.code not in {429, 502, 503, 504} or attempt == 3:
+                    raise
+                time.sleep(2 ** attempt)
+        raise RuntimeError("GraphQL request failed")
 
 
 def format_date(value: date) -> str:
@@ -206,7 +313,13 @@ def is_bot(login: str | None) -> bool:
     lower = login.lower()
     if lower.endswith("[bot]"):
         return True
-    return lower in {"dependabot", "renovate", "github-actions", "web-flow"}
+    return lower in {
+        "copilot-pull-request-reviewer",
+        "dependabot",
+        "github-actions",
+        "renovate",
+        "web-flow",
+    }
 
 
 def classify_ai(body: str | None, labels: Iterable[str] = ()) -> str:
@@ -235,8 +348,12 @@ def clean_person(value: str | None) -> str | None:
     return cleaned
 
 
+def parse_trac_datetime(value: str) -> datetime:
+    return datetime.strptime(value.strip(), "%b %d, %Y, %I:%M:%S %p")
+
+
 def parse_trac_date(value: str) -> date:
-    return datetime.strptime(value.strip(), "%b %d, %Y, %I:%M:%S %p").date()
+    return parse_trac_datetime(value).date()
 
 
 def bool_flag(value: Any) -> bool:
@@ -505,12 +622,7 @@ def build_ai_stats(items: list[dict[str, Any]], today: date) -> dict[str, Any]:
         bucket["opened"] += 1
         bucket[item["ai"]] += 1
 
-    standard_months = sorted(
-        key
-        for key, value in by_month.items()
-        if value["used"] + value["not_used"] >= 10
-    )
-    dates = month_keys(date.fromisoformat(standard_months[0] + "-01"), today)
+    dates = month_keys(date(2026, 1, 1), today)
 
     used: list[int] = []
     not_used: list[int] = []
@@ -625,6 +737,220 @@ def fetch_django_releases(client: GitHubClient) -> list[dict[str, Any]]:
     return sorted(releases.values(), key=lambda item: (item["date"], item["version"]))
 
 
+def fetch_pr_metrics(
+    client: GitHubClient, cutoff: date
+) -> dict[int, dict[str, Any]]:
+    metrics: dict[int, dict[str, Any]] = {}
+    cursor: str | None = None
+    pages = 0
+    while True:
+        data = client.graphql(PR_METRICS_QUERY, {"cursor": cursor})
+        connection = data["repository"]["pullRequests"]
+        pages += 1
+        oldest: date | None = None
+        for node in connection["nodes"]:
+            created = parse_github_date(node["createdAt"])
+            if oldest is None or created < oldest:
+                oldest = created
+            if not node["mergedAt"]:
+                continue
+            metrics[node["number"]] = {
+                "number": node["number"],
+                "title": node["title"],
+                "additions": node["additions"],
+                "deletions": node["deletions"],
+                "changed_files": node["changedFiles"],
+                "merged": parse_github_date(node["mergedAt"]),
+                "created": parse_github_date(node["createdAt"]),
+                "author": node["author"]["login"] if node["author"] else None,
+            }
+        if pages % 50 == 0:
+            print(f"    django/django PR metrics: {pages} pages", file=sys.stderr)
+        if not connection["pageInfo"]["hasNextPage"] or (oldest and oldest < cutoff):
+            break
+        cursor = connection["pageInfo"]["endCursor"]
+    return metrics
+
+
+def fetch_django_org_members(client: GitHubClient) -> set[str]:
+    members: set[str] = set()
+    cursor: str | None = None
+    while True:
+        data = client.graphql(ORG_MEMBERS_QUERY, {"cursor": cursor})
+        connection = data["organization"]["membersWithRole"]
+        for node in connection["nodes"]:
+            members.add(node["login"].lower())
+        if not connection["pageInfo"]["hasNextPage"]:
+            break
+        cursor = connection["pageInfo"]["endCursor"]
+    return members
+
+
+def fetch_django_committers(client: GitHubClient, minimum: int = 5) -> set[str]:
+    committers: set[str] = set()
+    url = f"{GITHUB_API}/repos/django/django/contributors?per_page=100"
+    while url:
+        data, headers = client.request(url)
+        reached_below_minimum = False
+        for contributor in data:
+            if contributor["contributions"] < minimum:
+                reached_below_minimum = True
+                break
+            committers.add(contributor["login"].lower())
+        if reached_below_minimum:
+            break
+        next_url = parse_link_header(headers.get("Link")).get("next")
+        url = next_url or ""
+    return committers
+
+
+def fetch_django_reviews(
+    client: GitHubClient, cutoff: date, today: date
+) -> list[dict[str, Any]]:
+    reviews: list[dict[str, Any]] = []
+    cursor: str | None = None
+    pages = 0
+    reached_cutoff = False
+    while True:
+        data = client.graphql(REVIEWS_QUERY, {"cursor": cursor})
+        connection = data["repository"]["pullRequests"]
+        pages += 1
+        for node in connection["nodes"]:
+            updated = parse_github_date(node["updatedAt"])
+            if updated < cutoff:
+                reached_cutoff = True
+                break
+            author_login = node["author"]["login"] if node["author"] else ""
+            review_connection = node["reviews"]
+            review_nodes = list(review_connection["nodes"])
+            while review_connection["pageInfo"]["hasNextPage"]:
+                more = client.graphql(
+                    REVIEWS_MORE_QUERY,
+                    {
+                        "number": node["number"],
+                        "cursor": review_connection["pageInfo"]["endCursor"],
+                    },
+                )
+                review_connection = more["repository"]["pullRequest"]["reviews"]
+                review_nodes.extend(review_connection["nodes"])
+            for review in review_nodes:
+                if review["state"] == "PENDING" or not review["submittedAt"]:
+                    continue
+                reviewer = review["author"]["login"] if review["author"] else None
+                if not reviewer or is_bot(reviewer):
+                    continue
+                if reviewer.lower() == author_login.lower():
+                    continue
+                reviewed = parse_github_date(review["submittedAt"])
+                if reviewed < cutoff or reviewed > today:
+                    continue
+                reviews.append({"date": reviewed, "reviewer": reviewer})
+        if pages % 10 == 0:
+            print(
+                f"    django/django reviews: {pages} pages, {len(reviews)} reviews",
+                file=sys.stderr,
+            )
+        if reached_cutoff or not connection["pageInfo"]["hasNextPage"]:
+            break
+        cursor = connection["pageInfo"]["endCursor"]
+    return reviews
+
+
+def fetch_reviews_data(
+    client: GitHubClient, cutoff: date, today: date
+) -> dict[str, Any]:
+    org_members = fetch_django_org_members(client)
+    committers = fetch_django_committers(client, minimum=5)
+    reviews = fetch_django_reviews(client, cutoff, today)
+    months = month_keys(cutoff, today)
+    month_index = {key: index for index, key in enumerate(months)}
+    groups = {
+        "org_members": [0] * len(months),
+        "committers_5plus": [0] * len(months),
+        "under_5_commits": [0] * len(months),
+    }
+    for review in reviews:
+        index = month_index.get(month_key(review["date"]))
+        if index is None:
+            continue
+        login = review["reviewer"].lower()
+        if login in org_members:
+            group = "org_members"
+        elif login in committers:
+            group = "committers_5plus"
+        else:
+            group = "under_5_commits"
+        groups[group][index] += 1
+    recent_cutoff = window_start(today, 365)
+    recent = [review for review in reviews if review["date"] >= recent_cutoff]
+    return {
+        "summary": {
+            "total": len(reviews),
+            "last_365d": len(recent),
+            "by_group": {name: sum(values) for name, values in groups.items()},
+        },
+        "monthly": {
+            "dates": months,
+            "org_members": groups["org_members"],
+            "committers_5plus": groups["committers_5plus"],
+            "under_5_commits": groups["under_5_commits"],
+        },
+    }
+
+
+def build_resolution_scatter(
+    closed_rows: list[dict[str, str]],
+    pr_metrics: dict[int, dict[str, Any]],
+    django_items: list[dict[str, Any]],
+    cutoff: date,
+    today: date,
+) -> list[dict[str, Any]]:
+    first_merge: dict[str, tuple[date, int]] = {}
+    for item in django_items:
+        author = item["author"]
+        if not item.get("merged") or not author or is_bot(author):
+            continue
+        key = (item["merged"], item["number"])
+        if author not in first_merge or key < first_merge[author]:
+            first_merge[author] = key
+
+    tickets: dict[int, dict[str, Any]] = {}
+    for row in closed_rows:
+        ticket = parse_trac_ticket(row)
+        if ticket["resolution"] == "fixed":
+            tickets[ticket["id"]] = ticket
+
+    points: list[dict[str, Any]] = []
+    for metric in pr_metrics.values():
+        if metric["merged"] < cutoff:
+            continue
+        matches = re.findall(r"#(\d+)", metric["title"])
+        ticket = next((tickets[int(value)] for value in matches if int(value) in tickets), None)
+        if not ticket:
+            continue
+        author = metric["author"]
+        if not author or is_bot(author):
+            continue
+        duration = (ticket["modified_dt"] - ticket["created_dt"]).total_seconds() / 86400
+        days = max(duration, 1 / 24)
+        loc = max(1, metric["additions"] + metric["deletions"])
+        files = max(1, metric["changed_files"])
+        points.append(
+            {
+                "ticket": ticket["id"],
+                "pr": metric["number"],
+                "author": author,
+                "date": format_date(metric["merged"]),
+                "days": round(days, 4),
+                "loc": loc,
+                "files": files,
+                "first_time": (metric["merged"], metric["number"]) == first_merge[author],
+            }
+        )
+    points.sort(key=lambda item: (item["date"], item["pr"]))
+    return points
+
+
 def trac_query_url(status: str, columns: list[str]) -> str:
     params: list[tuple[str, str]] = [
         ("status", status),
@@ -641,10 +967,14 @@ def fetch_trac_rows(status: str, columns: list[str]) -> list[dict[str, str]]:
 
 
 def parse_trac_ticket(row: dict[str, str]) -> dict[str, Any]:
+    created_dt = parse_trac_datetime(row["Created"])
+    modified_dt = parse_trac_datetime(row["Modified"])
     return {
         "id": int(row["id"]),
-        "created": parse_trac_date(row["Created"]),
-        "modified": parse_trac_date(row["Modified"]),
+        "created": created_dt.date(),
+        "modified": modified_dt.date(),
+        "created_dt": created_dt,
+        "modified_dt": modified_dt,
         "status": row["Status"].strip().lower(),
         "resolution": row["Resolution"].strip().lower(),
         "type": normalize_trac_type(row["Type"]),
@@ -697,6 +1027,7 @@ def build_trac_data(
     contributor_sets = [set() for _ in range(size)]
     nf_opened = [0] * size
     nf_closed = [0] * size
+    resolution_monthly: dict[str, list[int]] = defaultdict(lambda: [0] * size)
 
     days = day_keys(today, 365)
     day_index = {key: index for index, key in enumerate(days)}
@@ -740,6 +1071,7 @@ def build_trac_data(
         if closed_key in month_index:
             index = month_index[closed_key]
             closed[index] += 1
+            resolution_monthly[item["resolution"] or "unset"][index] += 1
             if item["resolution"] == "fixed":
                 fixed[index] += 1
             elif item["resolution"]:
@@ -790,26 +1122,6 @@ def build_trac_data(
     closed_with_patch_total = sum(1 for item in closed_items if item["has_patch"])
     closed_without_patch_total = sum(1 for item in closed_items if not item["has_patch"])
     closed_total = len(closed_items)
-
-    resolutions: dict[str, dict[str, int]] = defaultdict(
-        lambda: {"with_patch": 0, "without_patch": 0}
-    )
-    for item in closed_items:
-        resolution = item["resolution"] or "unset"
-        key = "with_patch" if item["has_patch"] else "without_patch"
-        resolutions[resolution][key] += 1
-    resolution_patch = [
-        {
-            "resolution": name,
-            "with_patch": counts["with_patch"],
-            "without_patch": counts["without_patch"],
-            "total": counts["with_patch"] + counts["without_patch"],
-        }
-        for name, counts in sorted(
-            resolutions.items(),
-            key=lambda pair: -(pair[1]["with_patch"] + pair[1]["without_patch"]),
-        )
-    ]
 
     has_patch_open = sum(1 for item in open_items if item["has_patch"])
     needs_better_patch = sum(1 for item in open_items if item["needs_better_patch"])
@@ -874,43 +1186,43 @@ def build_trac_data(
             "key": "unreviewed",
             "queue": "Unreviewed",
             "count": queue_counts["unreviewed"],
-            "description": "Needs a first review.",
+            "description": "These tickets need a first review.",
         },
         {
             "key": "needs_patch",
             "queue": "Needs patch",
             "count": queue_counts["needs_patch"],
-            "description": "Accepted and waiting for a patch.",
+            "description": "These tickets are accepted and have no patch.",
         },
         {
             "key": "needs_review",
             "queue": "Needs PR review",
             "count": queue_counts["needs_review"],
-            "description": "Accepted with a patch and no requested changes.",
+            "description": "These tickets have a patch and no requested changes.",
         },
         {
             "key": "waiting_on_author",
             "queue": "Waiting on author",
             "count": queue_counts["waiting_on_author"],
-            "description": "Patch needs tests, docs, or improvement.",
+            "description": "The patch needs tests, documentation, or other changes.",
         },
         {
             "key": "ready_for_checkin",
             "queue": "Ready for checkin",
             "count": queue_counts["ready_for_checkin"],
-            "description": "Reviewed and waiting for a merger.",
+            "description": "The patch is reviewed and ready to merge.",
         },
         {
             "key": "design_decision_needed",
             "queue": "Design decision needed",
             "count": queue_counts["design_decision_needed"],
-            "description": "Waiting on a design decision.",
+            "description": "This ticket waits for a design decision.",
         },
         {
             "key": "someday_maybe",
             "queue": "Someday/Maybe",
             "count": queue_counts["someday_maybe"],
-            "description": "Long-term ideas without a concrete plan.",
+            "description": "These long-term ideas have no concrete plan yet.",
         },
     ]
 
@@ -985,6 +1297,9 @@ def build_trac_data(
         "active_contributors": active_counts(events, today),
     }
 
+    resolution_order = sorted(
+        resolution_monthly, key=lambda name: -sum(resolution_monthly[name])
+    )
     monthly = {
         "dates": months,
         "opened": opened,
@@ -1014,7 +1329,10 @@ def build_trac_data(
         "summary": summary,
         "monthly": monthly,
         "daily": daily,
-        "resolution_patch": resolution_patch,
+        "resolution_monthly": [
+            {"resolution": name, "data": resolution_monthly[name]}
+            for name in resolution_order
+        ],
     }
 
 
@@ -1074,8 +1392,27 @@ def build_new_features_data(
     today: date,
 ) -> dict[str, Any]:
     open_issues = [item for item in items if item["state"] == "open" and not item["is_pr"]]
+    all_issues = [item for item in items if not item["is_pr"]]
     oldest = min(item["created"] for item in open_issues)
     labels = Counter(label for item in open_issues for label in item["labels"])
+    top_labels = [name for name, _ in labels.most_common(8)]
+    months = month_keys(min(item["created"] for item in all_issues), today)
+    month_index = {key: index for index, key in enumerate(months)}
+    label_series = []
+    for label in top_labels:
+        values = [0] * len(months)
+        for item in all_issues:
+            if label not in item["labels"]:
+                continue
+            start = month_index[month_key(item["created"])]
+            end = (
+                len(months)
+                if not item.get("closed")
+                else month_index[month_key(item["closed"])]
+            )
+            for index in range(start, end):
+                values[index] += 1
+        label_series.append({"name": label, "data": values})
     statuses = board["statuses"]
     return {
         "full_name": repo_meta["full_name"],
@@ -1098,6 +1435,7 @@ def build_new_features_data(
         "labels": [
             {"name": name, "count": count} for name, count in labels.most_common()
         ],
+        "label_monthly": {"dates": months, "series": label_series},
         "open_items": serialize_open_items(open_issues),
     }
 
@@ -1174,6 +1512,18 @@ def main() -> int:
     print("Fetching Django release tags...", file=sys.stderr)
     releases = fetch_django_releases(client)
 
+    scatter_cutoff = today - timedelta(days=730)
+    print("Fetching django/django PR metrics...", file=sys.stderr)
+    pr_metrics = fetch_pr_metrics(client, scatter_cutoff)
+
+    reviews_cutoff = today - timedelta(days=5 * 365)
+    print("Fetching django/django pull request reviews...", file=sys.stderr)
+    reviews_stats = fetch_reviews_data(client, reviews_cutoff, today)
+    print(
+        f"  django/django reviews: {reviews_stats['summary']['total']} reviews",
+        file=sys.stderr,
+    )
+
     print("Fetching new feature board and DEP stages...", file=sys.stderr)
     board = fetch_new_features_board()
     deps_stages = fetch_deps_stages(client)
@@ -1210,6 +1560,9 @@ def main() -> int:
         ),
     }
     trac_data = build_trac_data(open_rows, closed_rows, today)
+    scatter_points = build_resolution_scatter(
+        closed_rows, pr_metrics, django_items, scatter_cutoff, today
+    )
 
     github_payload = {
         "generated_at": generated_at,
@@ -1227,6 +1580,7 @@ def main() -> int:
             "monthly": django_stats["monthly"],
             "daily": django_stats["daily"],
             "ai": ai_stats,
+            "reviews": reviews_stats,
         },
     }
     events_payload = {
@@ -1248,6 +1602,8 @@ def main() -> int:
             "releases": len(releases),
             "new_feature_board_items": board["total"],
             "dep_documents": sum(stage["count"] for stage in deps_stages),
+            "scatter_points": len(scatter_points),
+            "reviews": reviews_stats["summary"]["total"],
         },
     }
 
@@ -1255,6 +1611,7 @@ def main() -> int:
     write_json(output_dir / "trac.json", trac_data)
     write_json(output_dir / "events.json", events_payload)
     write_json(output_dir / "proposals.json", {"generated_at": generated_at, "repos": proposals})
+    write_json(output_dir / "scatter.json", {"generated_at": generated_at, "points": scatter_points})
     write_json(output_dir / "meta.json", meta_payload)
     print(f"Wrote dashboard data to {output_dir}", file=sys.stderr)
     return 0

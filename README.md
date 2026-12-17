@@ -1,31 +1,33 @@
 # django.health
 
-A daily overview of Django's community health. The static dashboard is served with GitHub Pages and refreshed by a cron workflow.
+A daily dashboard for Django community health. GitHub Pages serves the static site. A cron workflow updates the data every day.
 
 ## What it shows
 
-- Trac ticket ingress and egress, separating fixed tickets from other closures and missing resolutions.
-- Trac triage workflow queues and patch state.
-- django/django pull request flow with merged and closed unmerged outcomes.
-- Active contributors within selectable time frames.
-- Self-reported AI-assisted pull requests from the Django PR disclosure flag.
-- New Features board pipeline stages, labels, and aging ideas.
+- Trac ticket intake and closures. The charts separate fixed tickets from other closures and missing resolutions.
+- Trac triage queues and patch state.
+- Resolution time and lines of code for fixed Trac tickets that match merged django/django pull requests.
+- django/django pull request flow with merged and closed-without-merge outcomes.
+- Active contributors in selectable time ranges.
+- Monthly pull request reviews on django/django, split by Django organization membership and commits to Django main.
+- Self-reported AI-assisted pull requests from the Django pull request disclosure flag.
+- New Features board stages, labels, and the age of open ideas.
 - DEP stages and open proposals.
-- Organization-wide issue and pull request flow across all public django/* repositories.
+- Issue and pull request flow across all public django repositories.
 
 ## Data sources
 
 - GitHub REST API for repositories, issues, and pull requests.
-- GitHub GraphQL API for django/django version tags and release dates.
+- GitHub GraphQL API for django/django version tags, release dates, and pull request reviews.
 - Django Trac CSV export at https://code.djangoproject.com/query.
 - Public Django New Features project board at https://github.com/orgs/django/projects/24.
 - DEP stage directories in django/deps.
 
-Generated chart data lives in `site/data/` as JSON files. These files are marked as generated in `.gitattributes`. The page markup, styles, and scripts in `site/` stay static.
+The update script writes chart data to JSON files in `site/data/`. The `.gitattributes` file marks these files as generated. The markup, styles, and scripts in `site/` stay static.
 
 ## Local preview
 
-Serve the site directory with any static file server.
+Serve the `site` directory with a static file server.
 
 ```sh
 python3 -m http.server 8000 --directory site
@@ -33,7 +35,7 @@ python3 -m http.server 8000 --directory site
 
 Open http://localhost:8000.
 
-## Updating data locally
+## Update data locally
 
 Set a GitHub token and run the update script.
 
@@ -45,9 +47,9 @@ The script uses only the Python standard library.
 
 ## Daily workflow
 
-`.github/workflows/update-data.yml` runs at 00:00 UTC every day. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on pushes to `main` and on manual dispatch.
+`.github/workflows/update-data.yml` runs at 00:00 UTC every day. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on pushes to `main` and on manual runs.
 
-In repository settings, set Pages source to GitHub Actions.
+In repository settings, set the Pages source to GitHub Actions.
 
 ## Owner and sponsor
 

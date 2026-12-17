@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light" />
+  <title>django.health | Django community health dashboard</title>
+  <meta name="description" content="A daily view of Django community health. It shows ticket flow, triage queues, contributors, AI-assisted pull requests, releases, and new feature proposals.">
+  <link rel="canonical" href="https://django.health/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="django.health">
+  <meta property="og:title" content="django.health | Django community health dashboard">
+  <meta property="og:description" content="A daily view of Django community health. It shows ticket flow, triage queues, contributors, AI-assisted pull requests, releases, and new feature proposals.">
+  <meta property="og:url" content="https://django.health/">
+  <meta property="og:image" content="https://django.health/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="django.health dashboard showing Django community health metrics">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="django.health | Django community health dashboard">
+  <meta name="twitter:description" content="A daily view of Django community health. It shows ticket flow, triage queues, contributors, AI-assisted pull requests, releases, and new feature proposals.">
+  <meta name="twitter:image" content="https://django.health/og-image.png">
+  <meta name="twitter:image:alt" content="django.health dashboard showing Django community health metrics">
+  <meta name="theme-color" content="#0c4b33">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="assets/style.css?v=20261217-64">
+  <script type="module" src="assets/app.js?v=20261217-64"></script>
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="django.health home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M2.5 12h4.2l2.4-6.2 4.2 12.4 2.5-6.2h5.7" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="brand-name">django<span class="brand-dot">.</span>health</span>
+      </a>
+      <div class="header-meta">
+        <span class="pill freshness" id="freshness">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span id="freshness-text">Loading data</span>
+        </span>
+        <a class="pill star-link" href="https://github.com/codingjoe/django.health" target="_blank" rel="noopener" aria-label="Star django.health on GitHub" title="Star django.health on GitHub">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" fill="currentColor"/></svg>
+          <span class="star-long">Star on GitHub</span>
+          <span class="star-short">Star</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="wrap">
+    <section class="hero">
+      <div class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span> Daily Django community update</div>
+      <h1>Django is healthy.<br><span class="grad">The community is strong.</span></h1>
+      <p class="lede">People matter most to Django. A steady stream of contributors passes the baton. This keeps Django and the Django Software Foundation strong. This page shows where work moves, where work stops, and what ships.</p>
+    </section>
+
+    <div class="kpi-head">
+      <div>
+        <span class="kicker">Executive overview</span>
+        <h2>Quarterly KPIs</h2>
+      </div>
+      <span class="kpi-range">Rolling 90 days</span>
+    </div>
+    <section class="stat-grid" id="stat-grid" aria-label="Quarterly KPIs, rolling 90 days">
+      <a class="stat-card accent-amber" href="#active-contributors"><div class="stat-label">GitHub contributors</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></a>
+      <a class="stat-card accent-blue" href="#pull-request-reviews"><div class="stat-label">Reviewers / code submitters</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></a>
+      <a class="stat-card accent-green" href="#active-contributors"><div class="stat-label">Trac contributors</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></a>
+      <a class="stat-card accent-purple" href="#ai-pull-requests"><div class="stat-label">AI-assisted pull requests</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></a>
+      <a class="stat-card accent-coral" href="#closed-without-patch"><div class="stat-label">Closed without patch</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></a>
+      <a class="stat-card accent-cyan" href="#proposals"><div class="stat-label">New feature ideas</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></a>
+    </section>
+
+    <section class="section calendar-section" id="calendar">
+      <article class="card chart-card calendar-card">
+        <div class="card-head">
+          <div>
+            <h3>Daily contribution events</h3>
+            <p id="calendar-description">Counts GitHub and Trac activity for the last 365 days.</p>
+          </div>
+          <span class="tag green">365 days</span>
+        </div>
+        <div class="stat-inline" id="calendar-stats"></div>
+        <div class="chart calendar-chart" id="chart-calendar"></div>
+        <div class="calendar-legend" aria-hidden="true">
+          <span>Less</span>
+          <i class="cal-cell cal-0"></i>
+          <i class="cal-cell cal-1"></i>
+          <i class="cal-cell cal-2"></i>
+          <i class="cal-cell cal-3"></i>
+          <i class="cal-cell cal-4"></i>
+          <span>More</span>
+        </div>
+      </article>
+    </section>
+
+    <section class="section" id="flow">
+      <div class="section-head">
+        <div>
+          <span class="kicker">Flow</span>
+          <h2>Ticket intake and closures</h2>
+          <p>This section compares opened work with fixed Trac tickets, merged pull requests, and other closures.</p>
+        </div>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Trac ticket flow</h3><p>The chart shows opened and closed tickets per month with the open backlog.</p></div>
+            <span class="tag green">Trac</span>
+          </div>
+          <div class="chart" id="chart-trac-flow"></div>
+        </article>
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>django/django pull requests</h3><p>The chart shows opened and closed pull requests per month with the open backlog.</p></div>
+            <span class="tag blue">GitHub</span>
+          </div>
+          <div class="chart" id="chart-django-flow"></div>
+        </article>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>All django repositories</h3><p>The chart combines issues and pull requests. It counts activity, not code quality.</p></div>
+            <span class="tag amber">Ecosystem</span>
+          </div>
+          <div class="chart" id="chart-org-flow"></div>
+        </article>
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>django/django pull request outcomes</h3><p>The chart splits pull requests into merged and closed without merge each month.</p></div>
+            <span class="tag blue">GitHub</span>
+          </div>
+          <div class="chart" id="chart-pr-outcomes"></div>
+        </article>
+        <article class="card chart-card wide">
+          <div class="card-head">
+            <div><h3>Django release timeline</h3><p>The chart shows version tags from django/django, including prereleases.</p></div>
+            <span class="tag purple">Timeline</span>
+          </div>
+          <div class="chart release-chart" id="chart-releases"></div>
+          <div class="release-list" id="release-list"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="community">
+      <div class="section-head">
+        <div>
+          <span class="kicker">Community</span>
+          <h2>Contributors, reviews, and AI disclosure</h2>
+          <p>This section shows monthly active contributors, pull request reviews, and AI disclosure.</p>
+        </div>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card" id="active-contributors">
+          <div class="card-head">
+            <div><h3>Active contributors</h3><p>The chart counts unique people who opened or closed work each month.</p></div>
+            <div class="segmented" id="contrib-range" role="group" aria-label="Time range for contributors">
+              <button type="button" data-range="12">1y</button>
+              <button type="button" data-range="24" class="active">2y</button>
+              <button type="button" data-range="all">All</button>
+            </div>
+          </div>
+          <div class="stat-inline" id="contrib-stats"></div>
+          <div class="chart" id="chart-contributors"></div>
+        </article>
+        <article class="card chart-card" id="ai-pull-requests">
+          <div class="card-head">
+            <div><h3>AI-assisted pull requests</h3><p>This chart uses the self-reported AI Assistance Disclosure checkbox in django/django pull requests.</p></div>
+            <span class="tag purple">Disclosure</span>
+          </div>
+          <div class="stat-inline" id="ai-stats"></div>
+          <div class="chart" id="chart-ai"></div>
+        </article>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card wide" id="pull-request-reviews">
+          <div class="card-head">
+            <div><h3>Pull request reviews given</h3><p>The chart counts submitted reviews on django/django pull requests each month. It excludes bot reviews and reviews by the pull request author. Reviewer groups use public Django organization membership.</p></div>
+            <span class="tag blue">GitHub</span>
+          </div>
+          <div class="chart" id="chart-reviews"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="trac">
+      <div class="section-head">
+        <div>
+          <span class="kicker">Triage</span>
+          <h2>Triage and review</h2>
+          <p>Open queues follow Django's documented triage workflow. Closed outcomes separate fixed tickets from other closures. <a class="inline-link" href="https://docs.djangoproject.com/en/dev/internals/contributing/triaging-tickets/" target="_blank" rel="noopener">Read the triage workflow</a>.</p>
+        </div>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card wide">
+          <div class="card-head">
+            <div><h3>Triage workflow queues</h3><p id="triage-queues-description">The chart groups open tickets by triage queue.</p></div>
+          </div>
+          <div class="chart" id="chart-triage-queues"></div>
+        </article>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card" id="closed-without-patch">
+          <div class="card-head">
+            <div><h3>Patch state of closed tickets</h3><p>The chart splits all closed Trac tickets by the Has patch flag. It includes invalid, duplicate, and wontfix closures.</p></div>
+            <span class="tag green">Trac</span>
+          </div>
+          <div class="stat-inline" id="patch-stats"></div>
+          <div class="chart" id="chart-patch"></div>
+        </article>
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Closures by resolution</h3><p>The chart stacks monthly Trac closures by resolution.</p></div>
+            <span class="tag coral">Resolution</span>
+          </div>
+          <div class="stat-inline" id="resolution-stats"></div>
+          <div class="chart" id="chart-resolution"></div>
+        </article>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Open Trac tickets by type</h3><p id="open-type-description">The chart splits current open tickets by type.</p></div>
+          </div>
+          <div class="chart compact" id="chart-open-type"></div>
+        </article>
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Open ticket flags</h3><p id="open-flags-description">The nested rings show patch state and review state.</p></div>
+          </div>
+          <div class="chart compact" id="chart-open-flags"></div>
+        </article>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card wide">
+          <div class="card-head">
+            <div><h3>Open tickets by component</h3><p id="components-description">The chart shows current open Trac tickets by component.</p></div>
+          </div>
+          <div class="chart" id="chart-components"></div>
+        </article>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card wide">
+          <div class="card-head">
+            <div><h3>Resolution time and lines of code</h3><p id="scatter-description">The chart matches fixed Trac tickets to merged django/django pull requests.</p></div>
+            <span class="tag blue">Trac + GitHub</span>
+          </div>
+          <div class="chart" id="chart-resolution-scatter"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="proposals">
+      <div class="section-head">
+        <div>
+          <span class="kicker">Process</span>
+          <h2>New feature and DEP process</h2>
+          <p>This section shows how ideas move through the Steering Council's New Features board and the Django Enhancement Proposal (DEP) process. Board stages show more than raw issue totals. <a class="inline-link" href="https://github.com/django/new-features#djangos-new-feature-process" target="_blank" rel="noopener">Read the process</a>.</p>
+        </div>
+      </div>
+      <div class="proposal-grid" id="proposal-grid"></div>
+    </section>
+
+    <section class="section about" id="about">
+      <div>
+        <h3>About the data</h3>
+        <p class="about-lede">A GitHub Actions cron workflow updates the data on this page every day at 00:00 UTC. All data comes from public Django sources.</p>
+        <ul>
+          <li>Trac tickets come from the public Django Trac CSV query.</li>
+          <li>The CSV export does not include the exact closure event. Trac closure dates use the last modification timestamp.</li>
+          <li>The page separates fixed Trac tickets from other closures. It counts tickets closed without a resolution separately.</li>
+          <li>Trac triage queues follow Django's documented workflow. Accepted tickets with a patch and no flags are in the pull request review queue. Accepted tickets with patch flags wait on the author.</li>
+          <li>GitHub pull requests show merged and closed without merge as separate outcomes. Issues closed as completed count as resolved. Other closure reasons group as closed other.</li>
+          <li>The New Features board counts come from the public Django project board. Raw issue and pull request totals do not measure feature health.</li>
+          <li>DEP stage counts come from the directories in django/deps.</li>
+          <li>Active contributors count unique people who opened or closed an item in the selected period. The page excludes bots.</li>
+          <li>AI-assisted pull requests use the self-reported AI Assistance Disclosure checkbox in django/django pull request descriptions. The page does not audit this checkbox.</li>
+          <li>Release events come from version tags on django/django.</li>
+          <li>The page is static. Chart data lives in JSON files under data/. The deployment workflow updates these files.</li>
+        </ul>
+        <p class="about-contrib">The source code is on <a class="inline-link" href="https://github.com/codingjoe/django.health" target="_blank" rel="noopener">GitHub</a>. You can contribute changes and correct errors there.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap sponsor-panel">
+      <div class="sponsor-group">
+        <span class="sponsor-label">Corporate sponsor</span>
+        <a class="sponsor-corporate" href="https://relays.to" target="_blank" rel="noopener" aria-label="relays.to">
+          <span class="sponsor-mark" aria-hidden="true">
+            <svg viewBox="0 0 64 64">
+              <defs>
+                <linearGradient id="relay-gradient" x1="0" x2="1" y1="0" y2="1">
+                  <stop offset="0" stop-color="#6200d1"/>
+                  <stop offset="1" stop-color="#14b8a6"/>
+                </linearGradient>
+              </defs>
+              <rect width="64" height="64" fill="url(#relay-gradient)"/>
+              <path fill="none" stroke="#fff" stroke-linecap="round" stroke-width="5" d="M32 14a18 18 0 0 1 16 26m0 0-8-6m-8 16a18 18 0 0 1-16-26m0 0 8 6"/>
+            </svg>
+          </span>
+          <span class="sponsor-corporate-name">relays<span class="sponsor-dot">.</span>to</span>
+        </a>
+      </div>
+      <div class="sponsor-group">
+        <span class="sponsor-label">Individual sponsors</span>
+        <a class="sponsor-badge-link" href="https://github.com/sponsors/codingjoe" target="_blank" rel="noopener" aria-label="Sponsor django.health on GitHub">
+          <img class="sponsor-badge" src="https://sponsor.pics/codingjoe/django.health" alt="GitHub sponsors of django.health" width="280" height="76" loading="lazy" decoding="async">
+        </a>
+      </div>
+    </div>
+    <div class="wrap footer-legal">
+      <p>© 2026 <a href="https://codingjoe.dev" target="_blank" rel="noopener">codingjoe.dev</a> · <a href="https://creativecommons.org/licenses/by-nd/4.0/" target="_blank" rel="noopener">CC BY-ND 4.0</a></p>
+      <p>Django is a registered trademark of the Django Software Foundation. This site is not affiliated with or endorsed by the Django Software Foundation.</p>
+    </div>
+  </footer>
+
+  <div id="share-toast" class="share-toast" role="status" aria-live="polite"></div>
+  <div id="error-banner" class="error-banner" role="alert" hidden></div>
+</body>
+</html>

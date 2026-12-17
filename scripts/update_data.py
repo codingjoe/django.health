@@ -127,22 +127,6 @@ query($cursor: String) {
 }
 """
 
-ORGANIZATION_MEMBERS_QUERY = """
-query($cursor: String) {
-  organization(login: "django") {
-    membersWithRole(first: 100, after: $cursor) {
-      pageInfo {
-        hasNextPage
-        endCursor
-      }
-      nodes {
-        login
-      }
-    }
-  }
-}
-"""
-
 REVIEWS_QUERY = """
 query($cursor: String) {
   repository(owner: "django", name: "django") {
@@ -865,16 +849,12 @@ def fetch_pull_request_metrics(
 
 
 def fetch_django_organization_members(client: GitHubClient) -> set[str]:
+    url = f"{GITHUB_API}/orgs/{DJANGO_ORGANIZATION}/public_members?per_page=100"
     members: set[str] = set()
-    cursor: str | None = None
-    while True:
-        data = client.graphql(ORGANIZATION_MEMBERS_QUERY, {"cursor": cursor})
-        connection = data["organization"]["membersWithRole"]
-        for node in connection["nodes"]:
-            members.add(node["login"].lower())
-        if not connection["pageInfo"]["hasNextPage"]:
-            break
-        cursor = connection["pageInfo"]["endCursor"]
+    while url:
+        data, headers = client.request(url)
+        members.update(user["login"].lower() for user in data)
+        url = parse_link_header(headers.get("Link")).get("next", "")
     return members
 
 

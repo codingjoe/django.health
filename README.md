@@ -47,9 +47,11 @@ The script uses only the Python standard library.
 
 ## Daily workflow
 
-`.github/workflows/update-data.yml` runs at 00:00 UTC every day. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on pushes to `main` and on manual runs.
+`.github/workflows/update-data.yml` runs at 00:00 UTC every day. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on manual runs.
 
 In repository settings, set the Pages source to GitHub Actions.
+
+The workflow token cannot read private organization membership, so the dashboard uses public Django organization members.
 
 ## Owner and sponsor
 

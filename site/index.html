@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>django.health | Community health dashboard</title>
+  <meta name="description" content="A daily overview of Django community health: ticket flow, contributors, AI-assisted pull requests, releases, and the django/* ecosystem.">
+  <meta name="theme-color" content="#0c4b33">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230c4b33'/%3E%3Cpath d='M5 16h5l2.5-6 4.5 12 3-6h7' fill='none' stroke='%2344b78b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('django-health-theme');
+        var preferred = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = saved || preferred;
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="assets/style.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="django.health home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M2.5 12h4.2l2.4-6.2 4.2 12.4 2.5-6.2h5.7" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="brand-name">django<span class="brand-dot">.</span>health</span>
+      </a>
+      <div class="header-meta">
+        <span class="pill freshness" id="freshness">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span id="freshness-text">Loading data...</span>
+        </span>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme">
+          <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M20.5 14.2A8.2 8.2 0 0 1 9.8 3.5a8.4 8.4 0 1 0 10.7 10.7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+          </svg>
+          <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M12 2.5v2.2M12 19.3v2.2M4.8 4.8l1.6 1.6M17.6 17.6l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.8 19.2l1.6-1.6M17.6 6.4l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="wrap">
+    <section class="hero">
+      <div class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span> Daily pulse of the Django community</div>
+      <h1>Django's health,<br><span class="grad">at a glance.</span></h1>
+      <p class="lede">Ticket flow, contributor activity, AI-assisted pull requests, and the open queue across Django Trac, django/django, and every django/* repository.</p>
+      <div class="hero-meta" id="hero-meta" aria-label="Data sources"></div>
+    </section>
+
+    <section class="stat-grid" id="stat-grid" aria-label="Key metrics">
+      <article class="stat-card accent-green"><div class="stat-label">Open Trac tickets</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></article>
+      <article class="stat-card accent-blue"><div class="stat-label">Open django/django PRs</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></article>
+      <article class="stat-card accent-amber"><div class="stat-label">django/* contributors (90d)</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></article>
+      <article class="stat-card accent-purple"><div class="stat-label">AI-assisted PR share</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></article>
+      <article class="stat-card accent-coral"><div class="stat-label">Closed without patch</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></article>
+      <article class="stat-card accent-cyan"><div class="stat-label">Open proposals</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></article>
+    </section>
+
+    <section class="section" id="flow">
+      <div class="section-head">
+        <div>
+          <span class="kicker">Flow</span>
+          <h2>Ticket ingress and egress</h2>
+          <p>Opened and closed work over time, with the open backlog and release history.</p>
+        </div>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Trac tickets</h3><p>Opened vs closed per month, with the open backlog.</p></div>
+            <span class="tag green">Trac</span>
+          </div>
+          <div class="chart" id="chart-trac-flow"></div>
+        </article>
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>django/django pull requests</h3><p>PRs opened vs closed per month, with merged PRs and backlog.</p></div>
+            <span class="tag blue">GitHub</span>
+          </div>
+          <div class="chart" id="chart-django-flow"></div>
+        </article>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>All django/* repositories</h3><p>Issues and pull requests combined across the organization.</p></div>
+            <span class="tag amber">Ecosystem</span>
+          </div>
+          <div class="chart" id="chart-org-flow"></div>
+        </article>
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Django release timeline</h3><p>Version tags from django/django, including prereleases.</p></div>
+            <span class="tag purple">Timeline</span>
+          </div>
+          <div class="chart release-chart" id="chart-releases"></div>
+          <div class="release-list" id="release-list"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="community">
+      <div class="section-head">
+        <div>
+          <span class="kicker">Community</span>
+          <h2>Contributors and AI disclosure</h2>
+          <p>Monthly active contributors and AI-assisted pull request disclosures.</p>
+        </div>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Active contributors</h3><p>Unique people who opened or closed work each month.</p></div>
+            <div class="segmented" id="contrib-range" role="group" aria-label="Contributor time range">
+              <button type="button" data-range="12">12m</button>
+              <button type="button" data-range="24" class="active">24m</button>
+              <button type="button" data-range="all">All</button>
+            </div>
+          </div>
+          <div class="stat-inline" id="contrib-stats"></div>
+          <div class="chart" id="chart-contributors"></div>
+        </article>
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>AI-assisted pull requests</h3><p>Based on the AI Assistance Disclosure checkbox in django/django PRs.</p></div>
+            <span class="tag purple">Disclosure</span>
+          </div>
+          <div class="stat-inline" id="ai-stats"></div>
+          <div class="chart" id="chart-ai"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="trac">
+      <div class="section-head">
+        <div>
+          <span class="kicker">Trac</span>
+          <h2>Ticket quality and patch state</h2>
+          <p>Closures with and without patches, resolutions, and the shape of the open queue.</p>
+        </div>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Closed with or without a patch</h3><p>Monthly Trac closures split by the Has patch flag.</p></div>
+            <span class="tag green">Trac</span>
+          </div>
+          <div class="stat-inline" id="patch-stats"></div>
+          <div class="chart" id="chart-patch"></div>
+        </article>
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Closures by resolution</h3><p>Closed tickets grouped by resolution and patch flag.</p></div>
+            <span class="tag coral">Resolution</span>
+          </div>
+          <div class="chart" id="chart-resolution"></div>
+        </article>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Open Trac tickets by type</h3><p>Current open queue split by ticket type.</p></div>
+          </div>
+          <div class="chart compact" id="chart-open-type"></div>
+        </article>
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Open ticket flags</h3><p>Current open tickets by patch and review state.</p></div>
+          </div>
+          <div class="chart compact" id="chart-open-flags"></div>
+        </article>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Open tickets by component</h3><p>Largest open components in Trac.</p></div>
+          </div>
+          <div class="chart" id="chart-components"></div>
+        </article>
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Open Trac tickets by stage</h3><p>Triage stage for open tickets.</p></div>
+          </div>
+          <div class="chart" id="chart-stage"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="proposals">
+      <div class="section-head">
+        <div>
+          <span class="kicker">Open states</span>
+          <h2>Deps and new-features proposals</h2>
+          <p>Open items in django/deps and django/new-features, plus the open Trac New feature queue.</p>
+        </div>
+      </div>
+      <div class="proposal-grid" id="proposal-grid"></div>
+      <article class="card chart-card">
+        <div class="card-head">
+          <div><h3>Open Trac New feature tickets</h3><p>Monthly queue of open Trac tickets typed as New feature.</p></div>
+          <span class="tag green">Trac</span>
+        </div>
+        <div class="chart compact" id="chart-nf-open"></div>
+      </article>
+    </section>
+
+    <section class="section" id="ecosystem">
+      <div class="section-head">
+        <div>
+          <span class="kicker">Ecosystem</span>
+          <h2>All django/* repositories</h2>
+          <p>Every public repository in the Django organization, ranked by recent activity and open work.</p>
+        </div>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Most active repositories</h3><p>Opened plus closed items in the last 90 days.</p></div>
+          </div>
+          <div class="chart tall" id="chart-repo-activity"></div>
+        </article>
+        <article class="card chart-card">
+          <div class="card-head">
+            <div><h3>Largest open queues</h3><p>Open issues and pull requests by repository.</p></div>
+          </div>
+          <div class="chart tall" id="chart-repo-open"></div>
+        </article>
+      </div>
+      <article class="card table-card">
+        <div class="card-head">
+          <div><h3>Repository breakdown</h3><p>Current state and the last 90 days of activity.</p></div>
+          <input id="repo-search" class="search" type="search" placeholder="Filter repositories..." aria-label="Filter repositories">
+        </div>
+        <div class="table-wrap">
+          <table id="repo-table">
+            <thead>
+              <tr>
+                <th>Repository</th>
+                <th>Open issues</th>
+                <th>Open PRs</th>
+                <th>Closed issues</th>
+                <th>Closed PRs</th>
+                <th>90d opened</th>
+                <th>90d closed</th>
+                <th>90d people</th>
+                <th>Last activity</th>
+              </tr>
+            </thead>
+            <tbody id="repo-table-body"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section class="section about" id="about">
+      <div class="card">
+        <h3>About the data</h3>
+        <p class="about-lede">Everything on this page is generated from public Django data and refreshed every day at 00:00 UTC by a GitHub Actions cron workflow.</p>
+        <ul>
+          <li>Trac tickets come from the public Django Trac CSV query.</li>
+          <li>Trac closure dates use the last modification timestamp because the CSV export does not expose the exact transition.</li>
+          <li>GitHub issues and pull requests come from the REST API for every public repository in the django organization.</li>
+          <li>Active contributors count unique people who opened or closed an item in the selected period. Bots are excluded.</li>
+          <li>AI-assisted PRs are detected from the AI Assistance Disclosure checkbox in django/django pull request descriptions. A PR label containing AI is also treated as a flag.</li>
+          <li>Release events come from version tags on django/django.</li>
+          <li>The page itself is static. Chart data lives in JSON files under data/ and is regenerated during deployment.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>django.health <span class="footer-dot">·</span> Data from GitHub and Django Trac</span>
+      <span>Built with <a href="https://echarts.apache.org/" target="_blank" rel="noopener">Apache ECharts</a></span>
+    </div>
+  </footer>
+
+  <div id="error-banner" class="error-banner" role="alert" hidden></div>
+</body>
+</html>

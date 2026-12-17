@@ -1,0 +1,15 @@
+{
+  "generated_at": "2026-12-17T14:24:09Z",
+  "generated_date": "2026-12-17",
+  "schedule": "0 0 * * *",
+  "timezone": "UTC",
+  "sources": {
+    "github_org": "django",
+    "repos": 31,
+    "github_items": 32027,
+    "trac_open": 1150,
+    "trac_closed": 35683,
+    "trac_tickets": 36833,
+    "releases": 468
+  }
+}

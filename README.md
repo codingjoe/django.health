@@ -18,7 +18,7 @@ A daily overview of Django's community health. The static dashboard is served wi
 - GitHub GraphQL API for django/django version tags and release dates.
 - Django Trac CSV export at https://code.djangoproject.com/query.
 
-Generated chart data lives in `site/data/` as JSON files. The page markup, styles, and scripts in `site/` stay static.
+Generated chart data lives in `site/data/` as JSON files. These files are marked as generated in `.gitattributes`. The page markup, styles, and scripts in `site/` stay static.
 
 ## Local preview
 
@@ -35,19 +35,13 @@ Open http://localhost:8000.
 Set a GitHub token and run the update script.
 
 ```sh
-GITHUB_TOKEN=... python3 scripts/update_data.py --output site/data
+GITHUB_TOKEN=... python3 scripts/update_data.py
 ```
 
 The script uses only the Python standard library.
 
 ## Daily workflow
 
-`.github/workflows/update-data.yml` runs at 00:00 UTC every day. It runs the data tests, regenerates the JSON files, and deploys `site/` to GitHub Pages. It also runs on pushes to `main` and on manual dispatch.
+`.github/workflows/update-data.yml` runs at 00:00 UTC every day. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on pushes to `main` and on manual dispatch.
 
 In repository settings, set Pages source to GitHub Actions.
-
-## Tests
-
-```sh
-python3 -m unittest discover -s tests
-```

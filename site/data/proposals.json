@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T14:24:09Z",
+  "generated_at": "2026-12-17T14:32:19Z",
   "repos": {
     "django/deps": {
       "full_name": "django/deps",
@@ -1044,17 +1044,6 @@
           "comments": 7
         },
         {
-          "number": 118,
-          "title": "Adding Third-Party Packages as Package Extras",
-          "url": "https://github.com/django/deps/pull/118",
-          "created": "2026-08-21",
-          "updated": "2026-09-20",
-          "labels": [],
-          "is_pr": true,
-          "author": "prafulgulani",
-          "comments": 4
-        },
-        {
           "number": 39,
           "title": "[WIP] - Refactor ORM with VirtualField and CompositeField",
           "url": "https://github.com/django/deps/pull/39",
@@ -1066,15 +1055,15 @@
           "comments": 6
         },
         {
-          "number": 117,
-          "title": "Feature Flags Framework",
-          "url": "https://github.com/django/deps/pull/117",
+          "number": 118,
+          "title": "Adding Third-Party Packages as Package Extras",
+          "url": "https://github.com/django/deps/pull/118",
           "created": "2026-08-21",
-          "updated": "2026-08-22",
+          "updated": "2026-09-20",
           "labels": [],
           "is_pr": true,
           "author": "prafulgulani",
-          "comments": 0
+          "comments": 4
         },
         {
           "number": 114,
@@ -1086,6 +1075,17 @@
           "is_pr": true,
           "author": "prafulgulani",
           "comments": 2
+        },
+        {
+          "number": 117,
+          "title": "Feature Flags Framework",
+          "url": "https://github.com/django/deps/pull/117",
+          "created": "2026-08-21",
+          "updated": "2026-08-22",
+          "labels": [],
+          "is_pr": true,
+          "author": "prafulgulani",
+          "comments": 0
         },
         {
           "number": 88,
@@ -1386,6 +1386,17 @@
           "comments": 3
         },
         {
+          "number": 156,
+          "title": "Explicit timeouts via `datetime.timedelta`",
+          "url": "https://github.com/django/new-features/issues/156",
+          "created": "2026-05-06",
+          "updated": "2026-12-09",
+          "labels": [],
+          "is_pr": false,
+          "author": "codingjoe",
+          "comments": 2
+        },
+        {
           "number": 193,
           "title": "moving the process of filling request.user to authentication backends",
           "url": "https://github.com/django/new-features/issues/193",
@@ -1399,17 +1410,6 @@
           "is_pr": false,
           "author": "amirreza-sf80",
           "comments": 1
-        },
-        {
-          "number": 156,
-          "title": "Explicit timeouts via `datetime.timedelta`",
-          "url": "https://github.com/django/new-features/issues/156",
-          "created": "2026-05-06",
-          "updated": "2026-12-09",
-          "labels": [],
-          "is_pr": false,
-          "author": "codingjoe",
-          "comments": 2
         },
         {
           "number": 233,
@@ -1426,19 +1426,6 @@
           "comments": 4
         },
         {
-          "number": 231,
-          "title": "Task Cancellation",
-          "url": "https://github.com/django/new-features/issues/231",
-          "created": "2026-11-14",
-          "updated": "2026-12-05",
-          "labels": [
-            "Tasks"
-          ],
-          "is_pr": false,
-          "author": "rlaager",
-          "comments": 7
-        },
-        {
           "number": 144,
           "title": "Add timeout API for tasks",
           "url": "https://github.com/django/new-features/issues/144",
@@ -1450,6 +1437,19 @@
           "is_pr": false,
           "author": "RealOrangeOne",
           "comments": 8
+        },
+        {
+          "number": 231,
+          "title": "Task Cancellation",
+          "url": "https://github.com/django/new-features/issues/231",
+          "created": "2026-11-14",
+          "updated": "2026-12-05",
+          "labels": [
+            "Tasks"
+          ],
+          "is_pr": false,
+          "author": "rlaager",
+          "comments": 7
         },
         {
           "number": 173,
@@ -1526,6 +1526,17 @@
           "comments": 7
         },
         {
+          "number": 68,
+          "title": "Allow `null=True` for `LogEntry.user`",
+          "url": "https://github.com/django/new-features/issues/68",
+          "created": "2025-08-15",
+          "updated": "2026-11-14",
+          "labels": [],
+          "is_pr": false,
+          "author": "Siburg",
+          "comments": 6
+        },
+        {
           "number": 228,
           "title": "Use different admin color scheme if DEBUG is True",
           "url": "https://github.com/django/new-features/issues/228",
@@ -1541,17 +1552,6 @@
           "is_pr": false,
           "author": "codingjoe",
           "comments": 10
-        },
-        {
-          "number": 68,
-          "title": "Allow `null=True` for `LogEntry.user`",
-          "url": "https://github.com/django/new-features/issues/68",
-          "created": "2025-08-15",
-          "updated": "2026-11-14",
-          "labels": [],
-          "is_pr": false,
-          "author": "Siburg",
-          "comments": 6
         },
         {
           "number": 230,
@@ -1570,19 +1570,6 @@
           "comments": 1
         },
         {
-          "number": 35,
-          "title": "Document using Django's ORM in other Python projects",
-          "url": "https://github.com/django/new-features/issues/35",
-          "created": "2025-05-26",
-          "updated": "2026-11-09",
-          "labels": [
-            "Documentation"
-          ],
-          "is_pr": false,
-          "author": "LilyFirefly",
-          "comments": 7
-        },
-        {
           "number": 6,
           "title": "Extract Django ORM into a Standalone Package",
           "url": "https://github.com/django/new-features/issues/6",
@@ -1597,6 +1584,19 @@
           "is_pr": false,
           "author": "nndnha",
           "comments": 17
+        },
+        {
+          "number": 35,
+          "title": "Document using Django's ORM in other Python projects",
+          "url": "https://github.com/django/new-features/issues/35",
+          "created": "2025-05-26",
+          "updated": "2026-11-09",
+          "labels": [
+            "Documentation"
+          ],
+          "is_pr": false,
+          "author": "LilyFirefly",
+          "comments": 7
         },
         {
           "number": 229,
@@ -1775,17 +1775,6 @@
           "comments": 7
         },
         {
-          "number": 114,
-          "title": "Merge `whitenoise` (or similar functionality) into Django",
-          "url": "https://github.com/django/new-features/issues/114",
-          "created": "2026-01-25",
-          "updated": "2026-10-14",
-          "labels": [],
-          "is_pr": false,
-          "author": "adamghill",
-          "comments": 5
-        },
-        {
           "number": 18,
           "title": "Admin :  Register Custom Pages and routes via an Admin URL resolver",
           "url": "https://github.com/django/new-features/issues/18",
@@ -1796,6 +1785,17 @@
           ],
           "is_pr": false,
           "author": "VaZark",
+          "comments": 5
+        },
+        {
+          "number": 114,
+          "title": "Merge `whitenoise` (or similar functionality) into Django",
+          "url": "https://github.com/django/new-features/issues/114",
+          "created": "2026-01-25",
+          "updated": "2026-10-14",
+          "labels": [],
+          "is_pr": false,
+          "author": "adamghill",
           "comments": 5
         },
         {
@@ -1828,6 +1828,19 @@
           "comments": 1
         },
         {
+          "number": 187,
+          "title": "Pluggable JSON serialization/deserialization backend",
+          "url": "https://github.com/django/new-features/issues/187",
+          "created": "2026-07-02",
+          "updated": "2026-10-12",
+          "labels": [
+            "Django Core"
+          ],
+          "is_pr": false,
+          "author": "pauloxnet",
+          "comments": 9
+        },
+        {
           "number": 220,
           "title": "Allow full permission names in `@admin.action(permissions=...)`",
           "url": "https://github.com/django/new-features/issues/220",
@@ -1841,19 +1854,6 @@
           "is_pr": false,
           "author": "UnknownPlatypus",
           "comments": 1
-        },
-        {
-          "number": 187,
-          "title": "Pluggable JSON serialization/deserialization backend",
-          "url": "https://github.com/django/new-features/issues/187",
-          "created": "2026-07-02",
-          "updated": "2026-10-12",
-          "labels": [
-            "Django Core"
-          ],
-          "is_pr": false,
-          "author": "pauloxnet",
-          "comments": 9
         },
         {
           "number": 218,
@@ -1872,15 +1872,18 @@
           "comments": 5
         },
         {
-          "number": 209,
-          "title": "Add a `default` accessor to connection handlers for db, cache, and tasks",
-          "url": "https://github.com/django/new-features/issues/209",
-          "created": "2026-09-14",
+          "number": 170,
+          "title": "Console EmailBackend option to show developer-readable email messages",
+          "url": "https://github.com/django/new-features/issues/170",
+          "created": "2026-06-01",
           "updated": "2026-10-04",
-          "labels": [],
+          "labels": [
+            "Django Core",
+            "Email"
+          ],
           "is_pr": false,
-          "author": "codingjoe",
-          "comments": 9
+          "author": "medmunds",
+          "comments": 12
         },
         {
           "number": 181,
@@ -1897,18 +1900,15 @@
           "comments": 17
         },
         {
-          "number": 170,
-          "title": "Console EmailBackend option to show developer-readable email messages",
-          "url": "https://github.com/django/new-features/issues/170",
-          "created": "2026-06-01",
+          "number": 209,
+          "title": "Add a `default` accessor to connection handlers for db, cache, and tasks",
+          "url": "https://github.com/django/new-features/issues/209",
+          "created": "2026-09-14",
           "updated": "2026-10-04",
-          "labels": [
-            "Django Core",
-            "Email"
-          ],
+          "labels": [],
           "is_pr": false,
-          "author": "medmunds",
-          "comments": 12
+          "author": "codingjoe",
+          "comments": 9
         },
         {
           "number": 216,
@@ -1992,15 +1992,18 @@
           "comments": 3
         },
         {
-          "number": 211,
-          "title": "Required template blocks",
-          "url": "https://github.com/django/new-features/issues/211",
-          "created": "2026-09-23",
+          "number": 23,
+          "title": "Add types to parts of Django",
+          "url": "https://github.com/django/new-features/issues/23",
+          "created": "2025-05-04",
           "updated": "2026-09-23",
-          "labels": [],
+          "labels": [
+            "Needs team",
+            "Needs requirements"
+          ],
           "is_pr": false,
-          "author": "knyghty",
-          "comments": 3
+          "author": "smark-1",
+          "comments": 20
         }
       ]
     }

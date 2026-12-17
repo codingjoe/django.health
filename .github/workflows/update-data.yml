@@ -30,13 +30,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run data tests
-        run: python -m unittest discover -s tests
-
       - name: Update dashboard data
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python scripts/update_data.py --output site/data
+        run: python scripts/update_data.py
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

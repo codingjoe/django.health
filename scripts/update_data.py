@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import argparse
 import csv
 import gzip
 import io
@@ -11,8 +10,6 @@ import json
 import os
 import re
 import sys
-import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
@@ -28,21 +25,6 @@ TRAC_BASE = "https://code.djangoproject.com"
 USER_AGENT = "django.health-dashboard/1.0 (+https://github.com/codingjoe/django.health)"
 PROPOSAL_REPOS = ("django/deps", "django/new-features")
 RELEASE_URL = "https://github.com/django/django/tree/{version}"
-
-MONTHS = {
-    "Jan": 1,
-    "Feb": 2,
-    "Mar": 3,
-    "Apr": 4,
-    "May": 5,
-    "Jun": 6,
-    "Jul": 7,
-    "Aug": 8,
-    "Sep": 9,
-    "Oct": 10,
-    "Nov": 11,
-    "Dec": 12,
-}
 
 AI_USED_RE = re.compile(
     r"^[ \t]*[-*]\s*\[[xX]\]\s*\*\*if ai tools were used\*\*",
@@ -75,11 +57,9 @@ TRAC_COMMON_COLUMNS = [
     "component",
 ]
 TRAC_OPEN_EXTRA_COLUMNS = [
-    "priority",
     "severity",
     "keywords",
     "stage",
-    "milestone",
     "version",
     "summary",
 ]
@@ -130,52 +110,20 @@ TYPE_NORMALIZATION = {
 INVALID_PEOPLE = {"", "nobody", "anonymous", "none", "(none)"}
 
 
-def retry_delay(exc: urllib.error.HTTPError, attempt: int) -> int:
-    headers = exc.headers
-    retry_after = headers.get("Retry-After") if headers else None
-    if retry_after and retry_after.isdigit():
-        return min(120, max(1, int(retry_after)))
-    remaining = headers.get("X-RateLimit-Remaining") if headers else None
-    reset = headers.get("X-RateLimit-Reset") if headers else None
-    if remaining == "0" and reset and reset.isdigit():
-        return min(300, max(1, int(reset) - int(time.time()) + 1))
-    return min(30, 2 ** attempt)
-
-
 def http_request(
     url: str,
     headers: dict[str, str] | None = None,
     data: bytes | None = None,
-    timeout: int = 60,
-    retries: int = 5,
-) -> tuple[int, Any, bytes]:
+) -> tuple[bytes, Any]:
     request_headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "gzip"}
     if headers:
         request_headers.update(headers)
-    last_error: Exception | None = None
-    for attempt in range(retries):
-        try:
-            request = urllib.request.Request(url, data=data, headers=request_headers)
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                raw = response.read()
-                if response.headers.get("Content-Encoding") == "gzip":
-                    raw = gzip.decompress(raw)
-                return response.status, response.headers, raw
-        except urllib.error.HTTPError as exc:
-            last_error = exc
-            if attempt == retries - 1 or exc.code not in {403, 429, 500, 502, 503, 504}:
-                raise
-            wait = retry_delay(exc, attempt)
-            print(f"HTTP {exc.code} for {url}, retrying in {wait}s", file=sys.stderr)
-            time.sleep(wait)
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
-            last_error = exc
-            if attempt == retries - 1:
-                raise
-            wait = min(30, 2 ** attempt)
-            print(f"Network error for {url}: {exc}, retrying in {wait}s", file=sys.stderr)
-            time.sleep(wait)
-    raise RuntimeError(f"Request failed: {url}") from last_error
+    request = urllib.request.Request(url, data=data, headers=request_headers)
+    with urllib.request.urlopen(request, timeout=120) as response:
+        raw = response.read()
+        if response.headers.get("Content-Encoding") == "gzip":
+            raw = gzip.decompress(raw)
+        return raw, response.headers
 
 
 def parse_link_header(value: str | None) -> dict[str, str]:
@@ -209,13 +157,11 @@ class GitHubClient:
         if payload is not None:
             headers["Content-Type"] = "application/json"
             body = json.dumps(payload).encode("utf-8")
-        _, response_headers, raw = http_request(url, headers=headers, data=body)
+        raw, response_headers = http_request(url, headers=headers, data=body)
         return json.loads(raw.decode("utf-8")), response_headers
 
     def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
         data, _ = self.request(GITHUB_GRAPHQL, {"query": query, "variables": variables})
-        if data.get("errors"):
-            raise RuntimeError(f"GitHub GraphQL error: {data['errors']}")
         return data["data"]
 
 
@@ -284,25 +230,7 @@ def clean_person(value: str | None) -> str | None:
 
 
 def parse_trac_date(value: str) -> date:
-    text = value.strip()
-    try:
-        return datetime.strptime(text, "%b %d, %Y, %I:%M:%S %p").date()
-    except ValueError:
-        parts = [part.strip() for part in text.split(",")]
-        if len(parts) != 3:
-            raise
-        month_day = parts[0].split()
-        year = int(parts[1])
-        month = MONTHS[month_day[0][:3].title()]
-        day = int(month_day[1])
-        clock = parts[2].split()
-        hour, minute, second = (int(piece) for piece in clock[0].split(":"))
-        meridiem = clock[1].upper() if len(clock) > 1 else "AM"
-        if meridiem == "PM" and hour != 12:
-            hour += 12
-        elif meridiem == "AM" and hour == 12:
-            hour = 0
-        return date(year, month, day)
+    return datetime.strptime(value.strip(), "%b %d, %Y, %I:%M:%S %p").date()
 
 
 def bool_flag(value: Any) -> bool:
@@ -319,25 +247,22 @@ def parse_github_date(value: str | None) -> date | None:
 
 def compact_github_item(repo: str, item: dict[str, Any]) -> dict[str, Any]:
     is_pr = "pull_request" in item
-    labels = [label.get("name", "") for label in item.get("labels") or []]
-    pull_request = item.get("pull_request") or {}
-    closed_by = item.get("closed_by") or {}
-    author = item.get("user") or {}
+    labels = [label["name"] for label in item["labels"]]
     return {
         "repo": repo,
-        "number": item.get("number"),
+        "number": item["number"],
         "is_pr": is_pr,
-        "state": item.get("state"),
-        "created": parse_github_date(item.get("created_at")),
-        "closed": parse_github_date(item.get("closed_at")),
-        "updated": parse_github_date(item.get("updated_at")),
-        "merged": parse_github_date(pull_request.get("merged_at")),
-        "author": author.get("login"),
-        "closed_by": closed_by.get("login") if closed_by else None,
+        "state": item["state"],
+        "created": parse_github_date(item["created_at"]),
+        "closed": parse_github_date(item["closed_at"]),
+        "updated": parse_github_date(item["updated_at"]),
+        "merged": parse_github_date(item["pull_request"]["merged_at"]) if is_pr else None,
+        "author": item["user"]["login"],
+        "closed_by": item["closed_by"]["login"] if item["closed_by"] else None,
         "labels": labels,
-        "ai": classify_ai(item.get("body"), labels) if is_pr else None,
-        "title": item.get("title") or "",
-        "comments": item.get("comments") or 0,
+        "ai": classify_ai(item["body"], labels) if is_pr else None,
+        "title": item["title"],
+        "comments": item["comments"],
     }
 
 
@@ -374,52 +299,7 @@ def count_after(items: Iterable[dict[str, Any]], key: str, today: date, days: in
     return total
 
 
-def empty_flow() -> dict[str, Any]:
-    return {
-        "summary": {
-            "total": 0,
-            "issues": 0,
-            "prs": 0,
-            "open": 0,
-            "closed": 0,
-            "open_issues": 0,
-            "open_prs": 0,
-            "opened_30d": 0,
-            "closed_30d": 0,
-            "merged_30d": 0,
-            "opened_90d": 0,
-            "closed_90d": 0,
-            "merged_90d": 0,
-            "active_contributors": {"30d": 0, "90d": 0, "365d": 0, "all": 0},
-        },
-        "monthly": {
-            "dates": [],
-            "opened": [],
-            "closed": [],
-            "merged": [],
-            "opened_issues": [],
-            "opened_prs": [],
-            "closed_issues": [],
-            "closed_prs": [],
-            "open_total": [],
-            "contributors": [],
-        },
-        "daily": {
-            "dates": [],
-            "opened": [],
-            "closed": [],
-            "opened_issues": [],
-            "opened_prs": [],
-            "closed_issues": [],
-            "closed_prs": [],
-        },
-    }
-
-
 def aggregate_github_items(items: list[dict[str, Any]], today: date) -> dict[str, Any]:
-    if not items:
-        return empty_flow()
-
     earliest = min(item["created"] for item in items)
     months = month_keys(earliest, today)
     month_index = {key: index for index, key in enumerate(months)}
@@ -555,55 +435,39 @@ def aggregate_github_items(items: list[dict[str, Any]], today: date) -> dict[str
 
 def build_ai_stats(items: list[dict[str, Any]], today: date) -> dict[str, Any]:
     prs = [item for item in items if item["is_pr"]]
-    if not prs:
-        empty = {"used": 0, "not_used": 0, "unknown": 0, "disclosed": 0, "used_share": None}
-        return {
-            "summary": empty,
-            "recent_90d": dict(empty),
-            "monthly": {"dates": [], "used": [], "not_used": [], "undisclosed": []},
-        }
-
     by_month: dict[str, dict[str, int]] = defaultdict(
         lambda: {"used": 0, "not_used": 0, "unknown": 0, "opened": 0}
     )
     for item in prs:
         bucket = by_month[month_key(item["created"])]
         bucket["opened"] += 1
-        bucket[item.get("ai") or "unknown"] += 1
+        bucket[item["ai"]] += 1
 
-    disclosure_months = sorted(
-        key for key, value in by_month.items() if value["used"] or value["not_used"]
-    )
-    standard_months = [
+    standard_months = sorted(
         key
-        for key in disclosure_months
-        if by_month[key]["used"] + by_month[key]["not_used"] >= 10
-    ]
-    if disclosure_months:
-        start_key = standard_months[0] if standard_months else disclosure_months[0]
-        start = date.fromisoformat(start_key + "-01")
-        dates = month_keys(start, today)
-    else:
-        dates = []
+        for key, value in by_month.items()
+        if value["used"] + value["not_used"] >= 10
+    )
+    dates = month_keys(date.fromisoformat(standard_months[0] + "-01"), today)
 
     used: list[int] = []
     not_used: list[int] = []
     undisclosed: list[int] = []
     for key in dates:
-        bucket = by_month.get(key, {"used": 0, "not_used": 0, "unknown": 0, "opened": 0})
+        bucket = by_month[key]
         used.append(bucket["used"])
         not_used.append(bucket["not_used"])
-        undisclosed.append(max(0, bucket["opened"] - bucket["used"] - bucket["not_used"]))
+        undisclosed.append(bucket["opened"] - bucket["used"] - bucket["not_used"])
 
     def summarize(subset: list[dict[str, Any]]) -> dict[str, Any]:
-        counts = Counter(item.get("ai") or "unknown" for item in subset)
+        counts = Counter(item["ai"] for item in subset)
         disclosed = counts["used"] + counts["not_used"]
         return {
             "used": counts["used"],
             "not_used": counts["not_used"],
             "unknown": counts["unknown"],
             "disclosed": disclosed,
-            "used_share": round(counts["used"] / disclosed, 4) if disclosed else None,
+            "used_share": round(counts["used"] / disclosed, 4),
         }
 
     cutoff = window_start(today, 90)
@@ -637,11 +501,11 @@ def build_repo_summary(
     return {
         "full_name": repo["full_name"],
         "name": repo["name"],
-        "description": repo.get("description") or "",
-        "html_url": repo.get("html_url") or f"https://github.com/{repo['full_name']}",
-        "archived": bool(repo.get("archived")),
-        "fork": bool(repo.get("fork")),
-        "stars": repo.get("stargazers_count") or 0,
+        "description": repo["description"] or "",
+        "html_url": repo["html_url"],
+        "archived": repo["archived"],
+        "fork": repo["fork"],
+        "stars": repo["stargazers_count"],
         "open_issues": sum(1 for item in open_items if not item["is_pr"]),
         "open_prs": sum(1 for item in open_items if item["is_pr"]),
         "closed_issues": sum(1 for item in closed_items if not item["is_pr"]),
@@ -663,8 +527,6 @@ def fetch_org_repos(client: GitHubClient) -> list[dict[str, Any]]:
     repos: list[dict[str, Any]] = []
     while url:
         data, headers = client.request(url)
-        if not isinstance(data, list):
-            raise RuntimeError(f"Unexpected repository response: {data}")
         repos.extend(data)
         next_url = parse_link_header(headers.get("Link")).get("next")
         url = without_page_param(next_url) if next_url else ""
@@ -680,27 +542,22 @@ def fetch_repo_items(client: GitHubClient, full_name: str) -> list[dict[str, Any
     pages = 0
     while url:
         data, headers = client.request(url)
-        if not isinstance(data, list):
-            raise RuntimeError(f"Unexpected issues response for {full_name}: {data}")
         pages += 1
         items.extend(compact_github_item(full_name, item) for item in data)
         if pages % 50 == 0:
             print(f"    {full_name}: {len(items)} items", file=sys.stderr)
-        if not data:
-            break
         next_url = parse_link_header(headers.get("Link")).get("next")
         url = without_page_param(next_url) if next_url else ""
     return items
 
 
-def extract_tag_date(node: dict[str, Any]) -> date | None:
-    target = node.get("target") or {}
-    committed = target.get("committedDate")
-    if not committed:
-        nested = target.get("target") or {}
-        committed = nested.get("committedDate")
-    if not committed:
-        return None
+def extract_tag_date(node: dict[str, Any]) -> date:
+    target = node["target"]
+    committed = (
+        target["committedDate"]
+        if target["__typename"] == "Commit"
+        else target["target"]["committedDate"]
+    )
     return parse_github_date(committed)
 
 
@@ -712,14 +569,12 @@ def fetch_django_releases(client: GitHubClient) -> list[dict[str, Any]]:
             TAG_QUERY, {"owner": "django", "repo": "django", "cursor": cursor}
         )
         refs = data["repository"]["refs"]
-        for node in refs.get("nodes") or []:
-            name = (node.get("name") or "").strip()
+        for node in refs["nodes"]:
+            name = node["name"].strip()
             match = VERSION_RE.match(name)
             if not match:
                 continue
             released = extract_tag_date(node)
-            if not released:
-                continue
             major = int(match.group(1))
             minor = int(match.group(2))
             patch = int(match.group(3)) if match.group(3) is not None else None
@@ -740,10 +595,9 @@ def fetch_django_releases(client: GitHubClient) -> list[dict[str, Any]]:
                 "prerelease": bool(suffix),
                 "url": RELEASE_URL.format(version=name),
             }
-        page_info = refs.get("pageInfo") or {}
-        if not page_info.get("hasNextPage"):
+        if not refs["pageInfo"]["hasNextPage"]:
             break
-        cursor = page_info.get("endCursor")
+        cursor = refs["pageInfo"]["endCursor"]
     return sorted(releases.values(), key=lambda item: (item["date"], item["version"]))
 
 
@@ -758,45 +612,31 @@ def trac_query_url(status: str, columns: list[str]) -> str:
 
 
 def fetch_trac_rows(status: str, columns: list[str]) -> list[dict[str, str]]:
-    url = trac_query_url(status, columns)
-    _, _, raw = http_request(
-        url,
-        headers={"Accept": "text/csv", "User-Agent": USER_AGENT},
-        timeout=120,
-        retries=5,
-    )
-    text = raw.decode("utf-8-sig")
-    return list(csv.DictReader(io.StringIO(text)))
+    raw, _ = http_request(trac_query_url(status, columns), headers={"Accept": "text/csv"})
+    return list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
 
 
 def parse_trac_ticket(row: dict[str, str]) -> dict[str, Any]:
-    created = parse_trac_date(row["Created"])
-    modified_raw = (row.get("Modified") or "").strip()
-    modified = parse_trac_date(modified_raw) if modified_raw else created
-    status = (row.get("Status") or "").strip().lower()
-    resolution = (row.get("Resolution") or "").strip().lower()
     return {
-        "id": int(row.get("id") or 0),
-        "created": created,
-        "modified": modified,
-        "status": status,
-        "resolution": resolution,
-        "type": normalize_trac_type(row.get("Type")),
-        "has_patch": bool_flag(row.get("Has patch")),
-        "needs_better_patch": bool_flag(row.get("Patch needs improvement")),
-        "needs_tests": bool_flag(row.get("Needs tests")),
-        "needs_docs": bool_flag(row.get("Needs documentation")),
-        "easy": bool_flag(row.get("Easy pickings")),
-        "owner": clean_person(row.get("Owner")),
-        "reporter": clean_person(row.get("Reporter")),
-        "component": (row.get("Component") or "").strip(),
-        "priority": (row.get("priority") or row.get("Priority") or "").strip(),
-        "severity": (row.get("Severity") or "").strip(),
-        "keywords": (row.get("Keywords") or "").strip(),
-        "stage": (row.get("Triage Stage") or "").strip(),
-        "milestone": (row.get("milestone") or row.get("Milestone") or "").strip(),
-        "version": (row.get("Version") or row.get("version") or "").strip(),
-        "summary": (row.get("Summary") or "").strip(),
+        "id": int(row["id"]),
+        "created": parse_trac_date(row["Created"]),
+        "modified": parse_trac_date(row["Modified"]),
+        "status": row["Status"].strip().lower(),
+        "resolution": row["Resolution"].strip().lower(),
+        "type": normalize_trac_type(row["Type"]),
+        "has_patch": bool_flag(row["Has patch"]),
+        "needs_better_patch": bool_flag(row["Patch needs improvement"]),
+        "needs_tests": bool_flag(row["Needs tests"]),
+        "needs_docs": bool_flag(row["Needs documentation"]),
+        "easy": bool_flag(row["Easy pickings"]),
+        "owner": clean_person(row["Owner"]),
+        "reporter": clean_person(row["Reporter"]),
+        "component": row["Component"].strip(),
+        "severity": row.get("Severity", "").strip(),
+        "keywords": row.get("Keywords", "").strip(),
+        "stage": row.get("Triage Stage", "").strip(),
+        "version": row.get("Version", "").strip(),
+        "summary": row.get("Summary", "").strip(),
     }
 
 
@@ -818,12 +658,7 @@ def build_trac_data(
     open_items = [parse_trac_ticket(row) for row in open_rows]
     closed_items = [parse_trac_ticket(row) for row in closed_rows]
     all_items = open_items + closed_items
-
-    if all_items:
-        earliest = min(item["created"] for item in all_items)
-        months = month_keys(earliest, today)
-    else:
-        months = []
+    months = month_keys(min(item["created"] for item in all_items), today)
 
     month_index = {key: index for index, key in enumerate(months)}
     size = len(months)
@@ -971,9 +806,7 @@ def build_trac_data(
         "closed_90d": count_after(closed_items, "modified", today, 90),
         "closed_with_patch": closed_with_patch_total,
         "closed_without_patch": closed_without_patch_total,
-        "closed_without_patch_share": (
-            round(closed_without_patch_total / closed_total, 4) if closed_total else None
-        ),
+        "closed_without_patch_share": round(closed_without_patch_total / closed_total, 4),
         "fixed_with_patch": sum(1 for item in fixed_items if item["has_patch"]),
         "fixed_without_patch": sum(1 for item in fixed_items if not item["has_patch"]),
         "open_new_feature": sum(
@@ -1028,11 +861,7 @@ def build_trac_data(
 def build_proposal_repo(
     repo_meta: dict[str, Any], items: list[dict[str, Any]], today: date
 ) -> dict[str, Any]:
-    if items:
-        earliest = min(item["created"] for item in items)
-        months = month_keys(earliest, today)
-    else:
-        months = []
+    months = month_keys(min(item["created"] for item in items), today)
     month_index = {key: index for index, key in enumerate(months)}
     size = len(months)
 
@@ -1075,11 +904,8 @@ def build_proposal_repo(
         open_prs_series.append(running_prs)
         open_total_series.append(running_issues + running_prs)
 
-    open_items = [item for item in items if item.get("state") == "open"]
-    open_items.sort(
-        key=lambda item: (item.get("updated") or item["created"], item["created"]),
-        reverse=True,
-    )
+    open_items = [item for item in items if item["state"] == "open"]
+    open_items.sort(key=lambda item: item["updated"], reverse=True)
     serialized_open = []
     for item in open_items[:50]:
         url_prefix = "pull" if item["is_pr"] else "issues"
@@ -1089,7 +915,7 @@ def build_proposal_repo(
                 "title": item["title"],
                 "url": f"https://github.com/{item['repo']}/{url_prefix}/{item['number']}",
                 "created": format_date(item["created"]),
-                "updated": format_date(item["updated"]) if item.get("updated") else None,
+                "updated": format_date(item["updated"]),
                 "labels": item["labels"],
                 "is_pr": item["is_pr"],
                 "author": item["author"],
@@ -1102,11 +928,10 @@ def build_proposal_repo(
     closed_items = [item for item in items if item.get("state") == "closed"]
 
     return {
-        "full_name": repo_meta.get("full_name") or (items[0]["repo"] if items else ""),
-        "name": repo_meta.get("name") or "",
-        "description": repo_meta.get("description") or "",
-        "html_url": repo_meta.get("html_url")
-        or f"https://github.com/{repo_meta.get('full_name', '')}",
+        "full_name": repo_meta["full_name"],
+        "name": repo_meta["name"],
+        "description": repo_meta["description"] or "",
+        "html_url": repo_meta["html_url"],
         "summary": {
             "open_issues": open_issue_count,
             "open_prs": open_pr_count,
@@ -1131,50 +956,19 @@ def build_proposal_repo(
 
 def write_json(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + ".tmp")
-    with temp.open("w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2, ensure_ascii=False)
-        handle.write("\n")
-    temp.replace(path)
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--output",
-        default="site/data",
-        help="Directory for dashboard JSON files (default: site/data)",
-    )
-    parser.add_argument(
-        "--repos",
-        help="Comma separated django/* repositories to fetch (development only)",
-    )
-    parser.add_argument(
-        "--today",
-        help="Override the UTC date in YYYY-MM-DD format (development only)",
-    )
-    return parser.parse_args(argv)
-
-
-def main(argv: list[str] | None = None) -> int:
-    args = parse_args(argv)
-    token = os.environ.get("GITHUB_TOKEN")
-    if not token:
-        raise SystemExit("GITHUB_TOKEN is required to update GitHub data")
-
+def main() -> int:
+    token = os.environ["GITHUB_TOKEN"]
     now = datetime.now(timezone.utc)
-    today = date.fromisoformat(args.today) if args.today else now.date()
+    today = now.date()
     generated_at = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    output_dir = Path(args.output)
+    output_dir = Path(__file__).resolve().parent.parent / "site" / "data"
     client = GitHubClient(token)
 
     print("Fetching django organization repositories...", file=sys.stderr)
     repos = fetch_org_repos(client)
-    if args.repos:
-        wanted = {name.strip() for name in args.repos.split(",") if name.strip()}
-        repos = [repo for repo in repos if repo["full_name"] in wanted]
-    if not repos:
-        raise SystemExit("No repositories selected")
 
     print(f"Fetching issues and pull requests for {len(repos)} repositories...", file=sys.stderr)
     items_by_repo: dict[str, list[dict[str, Any]]] = {}
@@ -1184,8 +978,7 @@ def main(argv: list[str] | None = None) -> int:
             for repo in repos
         }
         for future in as_completed(futures):
-            repo = futures[future]
-            full_name = repo["full_name"]
+            full_name = futures[future]["full_name"]
             items = future.result()
             items_by_repo[full_name] = items
             print(f"  {full_name}: {len(items)} items", file=sys.stderr)
@@ -1202,7 +995,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     all_items = [item for items in items_by_repo.values() for item in items]
-    django_items = items_by_repo.get("django/django", [])
+    django_items = items_by_repo["django/django"]
     other_items = [item for item in all_items if item["repo"] != "django/django"]
 
     org_stats = aggregate_github_items(all_items, today)
@@ -1210,16 +1003,12 @@ def main(argv: list[str] | None = None) -> int:
     django_stats = aggregate_github_items(django_items, today)
     ai_stats = build_ai_stats(django_items, today)
     repo_summaries = [
-        build_repo_summary(repo, items_by_repo.get(repo["full_name"], []), today)
+        build_repo_summary(repo, items_by_repo[repo["full_name"]], today)
         for repo in repos
     ]
     repos_by_name = {repo["full_name"]: repo for repo in repos}
     proposals = {
-        repo_name: build_proposal_repo(
-            repos_by_name.get(repo_name, {"full_name": repo_name, "name": repo_name.split("/")[-1]}),
-            items_by_repo.get(repo_name, []),
-            today,
-        )
+        repo_name: build_proposal_repo(repos_by_name[repo_name], items_by_repo[repo_name], today)
         for repo_name in PROPOSAL_REPOS
     }
     trac_data = build_trac_data(open_rows, closed_rows, today)

@@ -9,7 +9,7 @@ A daily dashboard for Django community health. GitHub Pages serves the static si
 - Resolution time and lines of code for fixed Trac tickets that match merged django/django pull requests.
 - django/django pull request flow with merged and closed-without-merge outcomes.
 - Active contributors in selectable time ranges.
-- Monthly pull request reviews on django/django, split by Django organization membership and commits to Django main.
+- Monthly pull request reviews on django/django, split by Django organization membership.
 - Self-reported AI-assisted pull requests from the Django pull request disclosure flag.
 - New Features board stages, labels, and the age of open ideas.
 - DEP stages and open proposals.

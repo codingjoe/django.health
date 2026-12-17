@@ -1,6 +1,6 @@
 {
   "generated_at": "2026-12-17T17:17:48Z",
-  "repos": {
+  "repositories": {
     "django/deps": {
       "description": "Django Enhancement Proposals",
       "full_name": "django/deps",
@@ -11,7 +11,7 @@
           "author": "tim-schilling",
           "comments": 9,
           "created": "2026-12-12",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [],
           "number": 128,
           "title": "Add an AI policy for the Django project.",
@@ -22,7 +22,7 @@
           "author": "matthiask",
           "comments": 6,
           "created": "2025-02-14",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [
             "Django on the Med \ud83c\udfd6\ufe0f"
           ],
@@ -35,7 +35,7 @@
           "author": "codingjoe",
           "comments": 1,
           "created": "2026-09-24",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [
             "Django on the Med \ud83c\udfd6\ufe0f"
           ],
@@ -48,7 +48,7 @@
           "author": "codingjoe",
           "comments": 0,
           "created": "2026-09-25",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [
             "Django on the Med \ud83c\udfd6\ufe0f"
           ],
@@ -61,7 +61,7 @@
           "author": "jonbiemond",
           "comments": 12,
           "created": "2026-10-28",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 125,
           "title": "Add required Discussions-To field to DEP metadata",
@@ -72,7 +72,7 @@
           "author": "jonbiemond",
           "comments": 5,
           "created": "2026-10-30",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [],
           "number": 126,
           "title": "Added Discussions-To field to the DEP metadata.",
@@ -83,7 +83,7 @@
           "author": "frankwiles",
           "comments": 0,
           "created": "2026-09-30",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [],
           "number": 124,
           "title": "DEP 24 - Vector Fields",
@@ -94,7 +94,7 @@
           "author": "nanorepublica",
           "comments": 7,
           "created": "2026-05-21",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [],
           "number": 112,
           "title": "Prototype static sphinx website for the DEPs",
@@ -105,7 +105,7 @@
           "author": "auvipy",
           "comments": 6,
           "created": "2017-03-18",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [],
           "number": 39,
           "title": "[WIP] - Refactor ORM with VirtualField and CompositeField",
@@ -116,7 +116,7 @@
           "author": "prafulgulani",
           "comments": 4,
           "created": "2026-08-21",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [],
           "number": 118,
           "title": "Adding Third-Party Packages as Package Extras",
@@ -127,7 +127,7 @@
           "author": "prafulgulani",
           "comments": 2,
           "created": "2026-06-18",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [],
           "number": 114,
           "title": "Experimental APIs",
@@ -138,7 +138,7 @@
           "author": "prafulgulani",
           "comments": 0,
           "created": "2026-08-21",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [],
           "number": 117,
           "title": "Feature Flags Framework",
@@ -149,7 +149,7 @@
           "author": "smithdc1",
           "comments": 19,
           "created": "2024-05-29",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [],
           "number": 88,
           "title": "DEP 0017 Content Type Parsing",
@@ -160,7 +160,7 @@
           "author": "Genarito",
           "comments": 2,
           "created": "2026-03-01",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [],
           "number": 106,
           "title": "Added draft DEP for ORM support for Common Table Expressions (CTE)",
@@ -171,7 +171,7 @@
           "author": "Arfey",
           "comments": 9,
           "created": "2025-11-06",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [],
           "number": 103,
           "title": "Added a draft introduction for the Hybrid Signal handler",
@@ -182,7 +182,7 @@
           "author": "massover",
           "comments": 0,
           "created": "2025-11-23",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [],
           "number": 104,
           "title": "Http method routing",
@@ -193,7 +193,7 @@
           "author": "mjtamlyn",
           "comments": 5,
           "created": "2016-11-05",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 28,
           "title": "\"Getting to a draft DEP\" process should be simplified",
@@ -204,7 +204,7 @@
           "author": "thibaudcolas",
           "comments": 0,
           "created": "2024-10-25",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 96,
           "title": "DEP 12 Steering Council eligibility criteria feedback",
@@ -215,7 +215,7 @@
           "author": "ssteinerx",
           "comments": 1,
           "created": "2016-11-07",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 32,
           "title": "DEP 7, incomplete sentence/thought line 28",
@@ -226,7 +226,7 @@
           "author": "Nepherhotep",
           "comments": 8,
           "created": "2017-03-31",
-          "is_pr": true,
+          "is_pull_request": true,
           "labels": [],
           "number": 40,
           "title": "Added draft DEP for external query languages support by Django ORM",
@@ -263,9 +263,9 @@
       "summary": {
         "closed_90d": 2,
         "closed_issues": 11,
-        "closed_prs": 95,
+        "closed_pull_requests": 95,
         "open_issues": 4,
-        "open_prs": 16,
+        "open_pull_requests": 16,
         "open_total": 20,
         "opened_90d": 6
       }
@@ -672,7 +672,7 @@
           "author": "marwanH1998",
           "comments": 5,
           "created": "2026-09-29",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Models/ORM"
@@ -686,7 +686,7 @@
           "author": "Wyntevo",
           "comments": 1,
           "created": "2026-12-11",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 237,
           "title": "Add a deployment check for __Host- session and CSRF cookie scopes",
@@ -697,7 +697,7 @@
           "author": "andreaepivent",
           "comments": 1,
           "created": "2026-12-11",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Admin",
             "Models/ORM"
@@ -711,7 +711,7 @@
           "author": "ldeluigi",
           "comments": 3,
           "created": "2026-12-10",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Admin"
           ],
@@ -724,7 +724,7 @@
           "author": "codingjoe",
           "comments": 2,
           "created": "2026-05-06",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 156,
           "title": "Explicit timeouts via `datetime.timedelta`",
@@ -735,7 +735,7 @@
           "author": "amirreza-sf80",
           "comments": 1,
           "created": "2026-07-27",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Middleware",
@@ -750,7 +750,7 @@
           "author": "clem-hw",
           "comments": 4,
           "created": "2026-11-19",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Admin"
@@ -764,7 +764,7 @@
           "author": "RealOrangeOne",
           "comments": 8,
           "created": "2026-04-18",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Tasks"
           ],
@@ -777,7 +777,7 @@
           "author": "rlaager",
           "comments": 7,
           "created": "2026-11-14",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Tasks"
           ],
@@ -790,7 +790,7 @@
           "author": "blighj",
           "comments": 6,
           "created": "2026-06-09",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 173,
           "title": "Warn instead of error for missing sourcemap files during collectstatic",
@@ -801,7 +801,7 @@
           "author": "PskProduction",
           "comments": 3,
           "created": "2026-11-25",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 234,
           "title": "Allow collapsing the admin changelist filter sidebar, like the navigation sidebar",
@@ -812,7 +812,7 @@
           "author": "andrew-cybsafe",
           "comments": 11,
           "created": "2025-10-02",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 83,
           "title": "Raise a subclass of IntegrityError for duplicate key errors",
@@ -823,7 +823,7 @@
           "author": "tim-schilling",
           "comments": 4,
           "created": "2026-11-18",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Forms"
           ],
@@ -836,7 +836,7 @@
           "author": "dilroop-us",
           "comments": 16,
           "created": "2025-04-27",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Async",
@@ -851,7 +851,7 @@
           "author": "cliffordgama",
           "comments": 7,
           "created": "2026-02-24",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Migrations"
           ],
@@ -864,7 +864,7 @@
           "author": "Siburg",
           "comments": 6,
           "created": "2025-08-15",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 68,
           "title": "Allow `null=True` for `LogEntry.user`",
@@ -875,7 +875,7 @@
           "author": "codingjoe",
           "comments": 10,
           "created": "2026-11-01",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Third Party Package",
             "Django Core",
@@ -892,7 +892,7 @@
           "author": "wooodenote",
           "comments": 1,
           "created": "2026-11-12",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Middleware",
@@ -908,7 +908,7 @@
           "author": "nndnha",
           "comments": 17,
           "created": "2025-04-26",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Models/ORM",
             "Needs team",
@@ -924,7 +924,7 @@
           "author": "LilyFirefly",
           "comments": 7,
           "created": "2025-05-26",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Documentation"
           ],
@@ -937,7 +937,7 @@
           "author": "wieczorek1990",
           "comments": 4,
           "created": "2026-11-07",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Third Party Package",
             "Models/ORM"
@@ -951,7 +951,7 @@
           "author": "njgrisafi",
           "comments": 9,
           "created": "2026-05-06",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core"
           ],
@@ -964,7 +964,7 @@
           "author": "RealOrangeOne",
           "comments": 10,
           "created": "2026-04-18",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Tasks"
           ],
@@ -977,7 +977,7 @@
           "author": "meshy",
           "comments": 3,
           "created": "2026-09-25",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Settings / Configuration",
@@ -992,7 +992,7 @@
           "author": "tim-schilling",
           "comments": 3,
           "created": "2026-10-22",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Admin",
@@ -1007,7 +1007,7 @@
           "author": "danielnieto",
           "comments": 7,
           "created": "2025-05-10",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Frontend/JavaScript"
           ],
@@ -1020,7 +1020,7 @@
           "author": "RealOrangeOne",
           "comments": 1,
           "created": "2026-10-20",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 225,
           "title": "Deprecate `context.request` and the request context processor",
@@ -1031,7 +1031,7 @@
           "author": "tugofpeas",
           "comments": 8,
           "created": "2026-10-20",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Third Party Package"
           ],
@@ -1044,7 +1044,7 @@
           "author": "silgena",
           "comments": 1,
           "created": "2026-10-19",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 224,
           "title": "Make dumpdata read all models from a single consistent snapshot",
@@ -1055,7 +1055,7 @@
           "author": "valentinogagliardi",
           "comments": 8,
           "created": "2026-09-24",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Frontend/JavaScript",
@@ -1070,7 +1070,7 @@
           "author": "HosseinSayyedMousavi",
           "comments": 10,
           "created": "2026-10-08",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Third Party Package",
             "Django Core",
@@ -1085,7 +1085,7 @@
           "author": "RealOrangeOne",
           "comments": 3,
           "created": "2026-10-15",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Views"
@@ -1099,7 +1099,7 @@
           "author": "malnossi",
           "comments": 7,
           "created": "2026-02-18",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Models/ORM"
@@ -1113,7 +1113,7 @@
           "author": "VaZark",
           "comments": 5,
           "created": "2025-04-28",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Admin"
           ],
@@ -1126,7 +1126,7 @@
           "author": "adamghill",
           "comments": 5,
           "created": "2026-01-25",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 114,
           "title": "Merge `whitenoise` (or similar functionality) into Django",
@@ -1137,7 +1137,7 @@
           "author": "codingjoe",
           "comments": 1,
           "created": "2026-10-12",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Frontend/JavaScript",
@@ -1152,7 +1152,7 @@
           "author": "niklasmohrin",
           "comments": 1,
           "created": "2026-10-12",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Testing"
@@ -1166,7 +1166,7 @@
           "author": "pauloxnet",
           "comments": 9,
           "created": "2026-07-02",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core"
           ],
@@ -1179,7 +1179,7 @@
           "author": "UnknownPlatypus",
           "comments": 1,
           "created": "2026-10-12",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Admin",
@@ -1194,7 +1194,7 @@
           "author": "ontowhee",
           "comments": 5,
           "created": "2026-10-04",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Third Party Package",
             "Django Core",
@@ -1210,7 +1210,7 @@
           "author": "medmunds",
           "comments": 12,
           "created": "2026-06-01",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Email"
@@ -1224,7 +1224,7 @@
           "author": "f-reinsch",
           "comments": 17,
           "created": "2026-06-25",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Tasks"
@@ -1238,7 +1238,7 @@
           "author": "codingjoe",
           "comments": 9,
           "created": "2026-09-14",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 209,
           "title": "Add a `default` accessor to connection handlers for db, cache, and tasks",
@@ -1249,7 +1249,7 @@
           "author": "pauloxnet",
           "comments": 2,
           "created": "2026-09-25",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Documentation",
@@ -1265,7 +1265,7 @@
           "author": "apurvchaudhary",
           "comments": 3,
           "created": "2026-04-21",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 151,
           "title": "Add MariaDB 11.7+ vector field and vector distance expressions",
@@ -1276,7 +1276,7 @@
           "author": "LilyFirefly",
           "comments": 1,
           "created": "2026-09-24",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Models/ORM",
@@ -1291,7 +1291,7 @@
           "author": "matthiask",
           "comments": 1,
           "created": "2026-09-24",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django on the Med \ud83c\udfd6\ufe0f"
           ],
@@ -1304,7 +1304,7 @@
           "author": "codingjoe",
           "comments": 10,
           "created": "2026-02-26",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [],
           "number": 125,
           "title": "Subresource Integrity",
@@ -1315,7 +1315,7 @@
           "author": "meshy",
           "comments": 3,
           "created": "2026-04-19",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Django Core",
             "Testing",
@@ -1330,7 +1330,7 @@
           "author": "smark-1",
           "comments": 20,
           "created": "2025-05-04",
-          "is_pr": false,
+          "is_pull_request": false,
           "labels": [
             "Needs team",
             "Needs requirements"
@@ -1342,9 +1342,13 @@
         }
       ],
       "summary": {
+        "closed_90d": 11,
+        "closed_previous_90d": 10,
         "oldest_open": "2025-04-24",
         "oldest_open_days": 602,
-        "open_issues": 177
+        "open_issues": 177,
+        "opened_90d": 30,
+        "opened_previous_90d": 30
       }
     }
   }

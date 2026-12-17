@@ -5,10 +5,10 @@
   "sources": {
     "dep_documents": 27,
     "github_items": 32027,
-    "github_org": "django",
+    "github_organization": "django",
     "new_feature_board_items": 225,
     "releases": 468,
-    "repos": 31,
+    "repositories": 31,
     "reviews": 15604,
     "scatter_points": 1137,
     "trac_closed": 35683,

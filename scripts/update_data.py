@@ -21,33 +21,33 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-ORG = "django"
+DJANGO_ORGANIZATION = "django"
 GITHUB_API = "https://api.github.com"
 GITHUB_GRAPHQL = "https://api.github.com/graphql"
-TRAC_BASE = "https://code.djangoproject.com"
+TRAC_BASE_URL = "https://code.djangoproject.com"
 USER_AGENT = "django.health-dashboard/1.0 (+https://github.com/codingjoe/django.health)"
 RELEASE_URL = "https://github.com/django/django/tree/{version}"
 NEW_FEATURES_BOARD_URL = "https://github.com/orgs/django/projects/24/views/1"
-NEW_FEATURES_BOARD_CANONICAL = "https://github.com/orgs/django/projects/24"
-BOARD_JSON_RE = re.compile(
+NEW_FEATURES_BOARD_CANONICAL_URL = "https://github.com/orgs/django/projects/24"
+BOARD_JSON_PATTERN = re.compile(
     r'<script type="application/json" id="memex-paginated-items-data">(.*?)</script>',
     re.DOTALL,
 )
 DEP_STAGES = ("final", "accepted", "draft", "rejected", "superseded", "withdrawn")
 
-AI_USED_RE = re.compile(
+AI_USED_PATTERN = re.compile(
     r"^[ \t]*[-*]\s*\[[xX]\]\s*\*\*if ai tools were used\*\*",
     re.MULTILINE | re.IGNORECASE,
 )
-AI_NOT_USED_RE = re.compile(
+AI_NOT_USED_PATTERN = re.compile(
     r"^[ \t]*[-*]\s*\[[xX]\]\s*\*\*no ai tools were used\*\*",
     re.MULTILINE | re.IGNORECASE,
 )
-AI_LABEL_RE = re.compile(
+AI_LABEL_PATTERN = re.compile(
     r"^(ai|ai[-_ ]assisted|ai[-_ ]generated|ai[-_ ]authored|copilot|llm)$",
     re.IGNORECASE,
 )
-VERSION_RE = re.compile(r"^(\d+)\.(\d+)(?:\.(\d+))?((?:a|b|rc)\d+)?$")
+VERSION_PATTERN = re.compile(r"^(\d+)\.(\d+)(?:\.(\d+))?((?:a|b|rc)\d+)?$")
 
 TRAC_COMMON_COLUMNS = [
     "id",
@@ -104,7 +104,7 @@ query($owner: String!, $repo: String!, $cursor: String) {
 }
 """
 
-PR_METRICS_QUERY = """
+PULL_REQUEST_METRICS_QUERY = """
 query($cursor: String) {
   repository(owner: "django", name: "django") {
     pullRequests(first: 100, after: $cursor, orderBy: {field: CREATED_AT, direction: DESC}) {
@@ -129,7 +129,7 @@ query($cursor: String) {
 }
 """
 
-ORG_MEMBERS_QUERY = """
+ORGANIZATION_MEMBERS_QUERY = """
 query($cursor: String) {
   organization(login: "django") {
     membersWithRole(first: 100, after: $cursor) {
@@ -200,7 +200,7 @@ query($number: Int!, $cursor: String) {
 }
 """
 
-TYPE_NORMALIZATION = {
+TRAC_TYPE_NAMES = {
     "bug": "Bug",
     "defect": "Bug",
     "bug / defect": "Bug",
@@ -212,14 +212,14 @@ TYPE_NORMALIZATION = {
     "": "Uncategorized",
 }
 
-INVALID_PEOPLE = {"", "nobody", "anonymous", "none", "(none)"}
+PLACEHOLDER_PEOPLE = {"", "nobody", "anonymous", "none", "(none)"}
 
 
 class GraphQLRequestError(RuntimeError):
     pass
 
 
-def http_request(
+def send_http_request(
     url: str,
     headers: dict[str, str] | None = None,
     data: bytes | None = None,
@@ -238,10 +238,13 @@ def http_request(
 def parse_link_header(value: str | None) -> dict[str, str]:
     if not value:
         return {}
-    return {rel: url for url, rel in re.findall(r'<([^>]+)>;\s*rel="([^"]+)"', value)}
+    return {
+        relation: url
+        for url, relation in re.findall(r'<([^>]+)>;\s*rel="([^"]+)"', value)
+    }
 
 
-def without_page_param(url: str) -> str:
+def remove_page_parameter(url: str) -> str:
     parts = urllib.parse.urlsplit(url)
     query = [
         (key, value)
@@ -278,7 +281,7 @@ class GitHubClient:
         if payload is not None:
             headers["Content-Type"] = "application/json"
             body = json.dumps(payload).encode("utf-8")
-        raw, response_headers = http_request(url, headers=headers, data=body)
+        raw, response_headers = send_http_request(url, headers=headers, data=body)
         return json.loads(raw.decode("utf-8")), response_headers
 
     def graphql(
@@ -305,11 +308,11 @@ def format_date(value: dt.date) -> str:
     return value.isoformat()
 
 
-def month_key(value: dt.date) -> str:
+def format_month_key(value: dt.date) -> str:
     return f"{value.year:04d}-{value.month:02d}"
 
 
-def month_keys(start: dt.date, end: dt.date) -> list[str]:
+def create_month_keys(start: dt.date, end: dt.date) -> list[str]:
     keys: list[str] = []
     year, month = start.year, start.month
     while (year, month) <= (end.year, end.month):
@@ -321,13 +324,19 @@ def month_keys(start: dt.date, end: dt.date) -> list[str]:
     return keys
 
 
-def day_keys(end: dt.date, days: int = 365) -> list[str]:
+def create_day_keys(end: dt.date, days: int = 365) -> list[str]:
     start = end - dt.timedelta(days=days - 1)
     return [(start + dt.timedelta(days=offset)).isoformat() for offset in range(days)]
 
 
-def window_start(today: dt.date, days: int) -> dt.date:
+def calculate_window_start(today: dt.date, days: int) -> dt.date:
     return today - dt.timedelta(days=days - 1)
+
+
+def calculate_previous_window(today: dt.date, days: int) -> tuple[dt.date, dt.date]:
+    return calculate_window_start(today, days * 2), calculate_window_start(
+        today, days
+    ) - dt.timedelta(days=1)
 
 
 def is_bot(login: str | None) -> bool:
@@ -347,26 +356,26 @@ def is_bot(login: str | None) -> bool:
 
 def classify_ai(body: str | None, labels: Iterable[str] = ()) -> str:
     for label in labels:
-        if AI_LABEL_RE.match(label.strip()):
+        if AI_LABEL_PATTERN.match(label.strip()):
             return "used"
     text = body or ""
-    if AI_USED_RE.search(text):
+    if AI_USED_PATTERN.search(text):
         return "used"
-    if AI_NOT_USED_RE.search(text):
+    if AI_NOT_USED_PATTERN.search(text):
         return "not_used"
-    return "unknown"
+    return "undisclosed"
 
 
-def normalize_trac_type(value: str | None) -> str:
+def clean_trac_type(value: str | None) -> str:
     raw = (value or "").strip()
-    return TYPE_NORMALIZATION.get(raw.lower(), raw or "Uncategorized")
+    return TRAC_TYPE_NAMES.get(raw.lower(), raw or "Uncategorized")
 
 
 def clean_person(value: str | None) -> str | None:
     if value is None:
         return None
     cleaned = value.strip()
-    if cleaned.lower() in INVALID_PEOPLE:
+    if cleaned.lower() in PLACEHOLDER_PEOPLE:
         return None
     return cleaned
 
@@ -379,7 +388,7 @@ def parse_trac_date(value: str) -> dt.date:
     return parse_trac_datetime(value).date()
 
 
-def bool_flag(value: typing.Any) -> bool:
+def parse_bool_flag(value: typing.Any) -> bool:
     if isinstance(value, bool):
         return value
     return str(value or "").strip() == "1"
@@ -391,33 +400,35 @@ def parse_github_date(value: str | None) -> dt.date | None:
     return dt.date.fromisoformat(value[:10])
 
 
-def compact_github_item(
-    repo: str, item: dict[str, typing.Any]
+def create_github_item(
+    repository: str, item: dict[str, typing.Any]
 ) -> dict[str, typing.Any]:
-    is_pr = "pull_request" in item
+    is_pull_request = "pull_request" in item
     labels = [label["name"] for label in item["labels"]]
     return {
-        "repo": repo,
+        "repository": repository,
         "number": item["number"],
-        "is_pr": is_pr,
+        "is_pull_request": is_pull_request,
         "state": item["state"],
         "state_reason": item["state_reason"],
         "created": parse_github_date(item["created_at"]),
         "closed": parse_github_date(item["closed_at"]),
         "updated": parse_github_date(item["updated_at"]),
         "merged": parse_github_date(item["pull_request"]["merged_at"])
-        if is_pr
+        if is_pull_request
         else None,
         "author": item["user"]["login"],
         "closed_by": item["closed_by"]["login"] if item["closed_by"] else None,
         "labels": labels,
-        "ai": classify_ai(item["body"], labels) if is_pr else None,
+        "ai": classify_ai(item["body"], labels) if is_pull_request else None,
         "title": item["title"],
         "comments": item["comments"],
     }
 
 
-def github_events(items: Iterable[dict[str, typing.Any]]) -> list[tuple[dt.date, str]]:
+def create_github_events(
+    items: Iterable[dict[str, typing.Any]],
+) -> list[tuple[dt.date, str]]:
     events: list[tuple[dt.date, str]] = []
     for item in items:
         author = item.get("author")
@@ -430,34 +441,61 @@ def github_events(items: Iterable[dict[str, typing.Any]]) -> list[tuple[dt.date,
     return events
 
 
-def active_counts(
+def calculate_active_counts(
     events: Iterable[tuple[dt.date, str]], today: dt.date
 ) -> dict[str, int]:
     event_list = list(events)
     result: dict[str, int] = {}
     for label, days in (("30d", 30), ("90d", 90), ("365d", 365)):
-        cutoff = window_start(today, days)
+        cutoff = calculate_window_start(today, days)
         result[label] = len(
             {login for day, login in event_list if cutoff <= day <= today}
         )
+    previous_start, previous_end = calculate_previous_window(today, 90)
+    result["previous_90d"] = len(
+        {login for day, login in event_list if previous_start <= day <= previous_end}
+    )
     result["all"] = len({login for _, login in event_list})
     return result
 
 
-def count_after(
+def count_in_last_days(
     items: Iterable[dict[str, typing.Any]], key: str, today: dt.date, days: int
 ) -> int:
-    cutoff = window_start(today, days)
+    return count_in_date_range(items, key, calculate_window_start(today, days), today)
+
+
+def count_in_date_range(
+    items: Iterable[dict[str, typing.Any]],
+    key: str,
+    start: dt.date,
+    end: dt.date,
+) -> int:
     total = 0
     for item in items:
         value = item.get(key)
-        if value and cutoff <= value <= today:
+        if value and start <= value <= end:
             total += 1
     return total
 
 
+def count_pull_request_submitters(
+    items: Iterable[dict[str, typing.Any]], start: dt.date, end: dt.date
+) -> int:
+    return len(
+        {
+            item["author"]
+            for item in items
+            if item["is_pull_request"]
+            and item["author"]
+            and not is_bot(item["author"])
+            and start <= item["created"] <= end
+        }
+    )
+
+
 def is_resolved(item: dict[str, typing.Any]) -> bool:
-    if item["is_pr"]:
+    if item["is_pull_request"]:
         return item["merged"] is not None
     return item["state_reason"] == "completed"
 
@@ -466,7 +504,7 @@ def aggregate_github_items(  # noqa: C901
     items: list[dict[str, typing.Any]], today: dt.date
 ) -> dict[str, typing.Any]:
     earliest = min(item["created"] for item in items)
-    months = month_keys(earliest, today)
+    months = create_month_keys(earliest, today)
     month_index = {key: index for index, key in enumerate(months)}
     size = len(months)
 
@@ -475,42 +513,42 @@ def aggregate_github_items(  # noqa: C901
     merged = [0] * size
     resolved = [0] * size
     closed_other = [0] * size
-    closed_unmerged = [0] * size
+    closed_without_merge = [0] * size
     opened_issues = [0] * size
-    opened_prs = [0] * size
+    opened_pull_requests = [0] * size
     closed_issues = [0] * size
-    closed_prs = [0] * size
+    closed_pull_requests = [0] * size
     contributor_sets = [set() for _ in range(size)]
 
-    days = day_keys(today, 365)
+    days = create_day_keys(today, 365)
     day_index = {key: index for index, key in enumerate(days)}
     daily_opened = [0] * len(days)
     daily_closed = [0] * len(days)
     daily_resolved = [0] * len(days)
     daily_closed_other = [0] * len(days)
-    daily_closed_unmerged = [0] * len(days)
+    daily_closed_without_merge = [0] * len(days)
     daily_opened_issues = [0] * len(days)
-    daily_opened_prs = [0] * len(days)
+    daily_opened_pull_requests = [0] * len(days)
     daily_closed_issues = [0] * len(days)
-    daily_closed_prs = [0] * len(days)
+    daily_closed_pull_requests = [0] * len(days)
 
     events: list[tuple[dt.date, str]] = []
     for item in items:
         created = item["created"]
-        created_key = month_key(created)
+        created_key = format_month_key(created)
         if created_key in month_index:
             index = month_index[created_key]
             opened[index] += 1
-            if item["is_pr"]:
-                opened_prs[index] += 1
+            if item["is_pull_request"]:
+                opened_pull_requests[index] += 1
             else:
                 opened_issues[index] += 1
         created_day = created.isoformat()
         if created_day in day_index:
             index = day_index[created_day]
             daily_opened[index] += 1
-            if item["is_pr"]:
-                daily_opened_prs[index] += 1
+            if item["is_pull_request"]:
+                daily_opened_pull_requests[index] += 1
             else:
                 daily_opened_issues[index] += 1
 
@@ -522,9 +560,11 @@ def aggregate_github_items(  # noqa: C901
 
         closed_date = item.get("closed")
         if closed_date:
-            closed_key = month_key(closed_date)
+            closed_key = format_month_key(closed_date)
             resolved_item = is_resolved(item)
-            unmerged_pr = item["is_pr"] and not item["merged"]
+            closed_without_merge_request = (
+                item["is_pull_request"] and not item["merged"]
+            )
             if closed_key in month_index:
                 index = month_index[closed_key]
                 closed[index] += 1
@@ -532,10 +572,10 @@ def aggregate_github_items(  # noqa: C901
                     resolved[index] += 1
                 else:
                     closed_other[index] += 1
-                if unmerged_pr:
-                    closed_unmerged[index] += 1
-                if item["is_pr"]:
-                    closed_prs[index] += 1
+                if closed_without_merge_request:
+                    closed_without_merge[index] += 1
+                if item["is_pull_request"]:
+                    closed_pull_requests[index] += 1
                 else:
                     closed_issues[index] += 1
             closed_day = closed_date.isoformat()
@@ -546,10 +586,10 @@ def aggregate_github_items(  # noqa: C901
                     daily_resolved[index] += 1
                 else:
                     daily_closed_other[index] += 1
-                if unmerged_pr:
-                    daily_closed_unmerged[index] += 1
-                if item["is_pr"]:
-                    daily_closed_prs[index] += 1
+                if closed_without_merge_request:
+                    daily_closed_without_merge[index] += 1
+                if item["is_pull_request"]:
+                    daily_closed_pull_requests[index] += 1
                 else:
                     daily_closed_issues[index] += 1
             closer = item.get("closed_by")
@@ -560,7 +600,7 @@ def aggregate_github_items(  # noqa: C901
 
         merged_date = item.get("merged")
         if merged_date:
-            merged_key = month_key(merged_date)
+            merged_key = format_month_key(merged_date)
             if merged_key in month_index:
                 merged[month_index[merged_key]] += 1
 
@@ -572,11 +612,11 @@ def aggregate_github_items(  # noqa: C901
 
     open_items = [item for item in items if item.get("state") == "open"]
     closed_items = [item for item in items if item.get("state") == "closed"]
-    prs = [item for item in items if item["is_pr"]]
-    issues = [item for item in items if not item["is_pr"]]
+    pull_requests = [item for item in items if item["is_pull_request"]]
+    issues = [item for item in items if not item["is_pull_request"]]
 
-    def egress_counts(days: int) -> dict[str, int]:
-        cutoff = window_start(today, days)
+    def calculate_egress_counts(days: int) -> dict[str, int]:
+        cutoff = calculate_window_start(today, days)
         window = [
             item
             for item in items
@@ -585,34 +625,40 @@ def aggregate_github_items(  # noqa: C901
         return {
             "resolved": sum(1 for item in window if is_resolved(item)),
             "closed_other": sum(1 for item in window if not is_resolved(item)),
-            "closed_unmerged": sum(
-                1 for item in window if item["is_pr"] and not item["merged"]
+            "closed_without_merge": sum(
+                1 for item in window if item["is_pull_request"] and not item["merged"]
             ),
         }
 
-    egress_30 = egress_counts(30)
-    egress_90 = egress_counts(90)
+    egress_30 = calculate_egress_counts(30)
+    egress_90 = calculate_egress_counts(90)
     summary = {
         "total": len(items),
         "issues": len(issues),
-        "prs": len(prs),
+        "pull_requests": len(pull_requests),
         "open": len(open_items),
         "closed": len(closed_items),
-        "open_issues": sum(1 for item in open_items if not item["is_pr"]),
-        "open_prs": sum(1 for item in open_items if item["is_pr"]),
-        "opened_30d": count_after(items, "created", today, 30),
-        "closed_30d": count_after(items, "closed", today, 30),
+        "open_issues": sum(1 for item in open_items if not item["is_pull_request"]),
+        "open_pull_requests": sum(1 for item in open_items if item["is_pull_request"]),
+        "opened_30d": count_in_last_days(items, "created", today, 30),
+        "closed_30d": count_in_last_days(items, "closed", today, 30),
         "resolved_30d": egress_30["resolved"],
         "closed_other_30d": egress_30["closed_other"],
-        "closed_unmerged_30d": egress_30["closed_unmerged"],
-        "merged_30d": count_after(items, "merged", today, 30),
-        "opened_90d": count_after(items, "created", today, 90),
-        "closed_90d": count_after(items, "closed", today, 90),
+        "closed_without_merge_30d": egress_30["closed_without_merge"],
+        "merged_30d": count_in_last_days(items, "merged", today, 30),
+        "opened_90d": count_in_last_days(items, "created", today, 90),
+        "closed_90d": count_in_last_days(items, "closed", today, 90),
         "resolved_90d": egress_90["resolved"],
         "closed_other_90d": egress_90["closed_other"],
-        "closed_unmerged_90d": egress_90["closed_unmerged"],
-        "merged_90d": count_after(items, "merged", today, 90),
-        "active_contributors": active_counts(events, today),
+        "closed_without_merge_90d": egress_90["closed_without_merge"],
+        "merged_90d": count_in_last_days(items, "merged", today, 90),
+        "active_contributors": calculate_active_counts(events, today),
+        "pull_request_submitters_90d": count_pull_request_submitters(
+            items, calculate_window_start(today, 90), today
+        ),
+        "pull_request_submitters_previous_90d": count_pull_request_submitters(
+            items, *calculate_previous_window(today, 90)
+        ),
     }
 
     return {
@@ -624,11 +670,11 @@ def aggregate_github_items(  # noqa: C901
             "merged": merged,
             "resolved": resolved,
             "closed_other": closed_other,
-            "closed_unmerged": closed_unmerged,
+            "closed_without_merge": closed_without_merge,
             "opened_issues": opened_issues,
-            "opened_prs": opened_prs,
+            "opened_pull_requests": opened_pull_requests,
             "closed_issues": closed_issues,
-            "closed_prs": closed_prs,
+            "closed_pull_requests": closed_pull_requests,
             "open_total": open_total,
             "contributors": [len(group) for group in contributor_sets],
         },
@@ -638,28 +684,28 @@ def aggregate_github_items(  # noqa: C901
             "closed": daily_closed,
             "resolved": daily_resolved,
             "closed_other": daily_closed_other,
-            "closed_unmerged": daily_closed_unmerged,
+            "closed_without_merge": daily_closed_without_merge,
             "opened_issues": daily_opened_issues,
-            "opened_prs": daily_opened_prs,
+            "opened_pull_requests": daily_opened_pull_requests,
             "closed_issues": daily_closed_issues,
-            "closed_prs": daily_closed_prs,
+            "closed_pull_requests": daily_closed_pull_requests,
         },
     }
 
 
-def build_ai_stats(
+def create_ai_stats(
     items: list[dict[str, typing.Any]], today: dt.date
 ) -> dict[str, typing.Any]:
-    prs = [item for item in items if item["is_pr"]]
+    pull_requests = [item for item in items if item["is_pull_request"]]
     by_month: dict[str, dict[str, int]] = collections.defaultdict(
-        lambda: {"used": 0, "not_used": 0, "unknown": 0, "opened": 0}
+        lambda: {"used": 0, "not_used": 0, "undisclosed": 0, "opened": 0}
     )
-    for item in prs:
-        bucket = by_month[month_key(item["created"])]
+    for item in pull_requests:
+        bucket = by_month[format_month_key(item["created"])]
         bucket["opened"] += 1
         bucket[item["ai"]] += 1
 
-    dates = month_keys(dt.date(2026, 1, 1), today)
+    dates = create_month_keys(dt.date(2026, 1, 1), today)
 
     used: list[int] = []
     not_used: list[int] = []
@@ -676,16 +722,23 @@ def build_ai_stats(
         return {
             "used": counts["used"],
             "not_used": counts["not_used"],
-            "unknown": counts["unknown"],
+            "undisclosed": counts["undisclosed"],
             "disclosed": disclosed,
             "used_share": round(counts["used"] / disclosed, 4),
         }
 
-    cutoff = window_start(today, 90)
-    recent = [item for item in prs if cutoff <= item["created"] <= today]
+    cutoff = calculate_window_start(today, 90)
+    recent = [item for item in pull_requests if cutoff <= item["created"] <= today]
+    previous_start, previous_end = calculate_previous_window(today, 90)
+    previous = [
+        item
+        for item in pull_requests
+        if previous_start <= item["created"] <= previous_end
+    ]
     return {
-        "summary": summarize(prs),
+        "summary": summarize(pull_requests),
         "recent_90d": summarize(recent),
+        "previous_90d": summarize(previous),
         "monthly": {
             "dates": dates,
             "used": used,
@@ -695,18 +748,20 @@ def build_ai_stats(
     }
 
 
-def fetch_org_repos(client: GitHubClient) -> list[dict[str, typing.Any]]:
-    url = f"{GITHUB_API}/orgs/{ORG}/repos?per_page=100&type=public"
-    repos: list[dict[str, typing.Any]] = []
+def fetch_organization_repositories(
+    client: GitHubClient,
+) -> list[dict[str, typing.Any]]:
+    url = f"{GITHUB_API}/orgs/{DJANGO_ORGANIZATION}/repos?per_page=100&type=public"
+    repositories: list[dict[str, typing.Any]] = []
     while url:
         data, headers = client.request(url)
-        repos.extend(data)
+        repositories.extend(data)
         next_url = parse_link_header(headers.get("Link")).get("next")
-        url = without_page_param(next_url) if next_url else ""
-    return sorted(repos, key=lambda repo: repo["full_name"])
+        url = remove_page_parameter(next_url) if next_url else ""
+    return sorted(repositories, key=lambda repository: repository["full_name"])
 
 
-def fetch_repo_items(
+def fetch_repository_items(
     client: GitHubClient, full_name: str
 ) -> list[dict[str, typing.Any]]:
     url = (
@@ -718,11 +773,11 @@ def fetch_repo_items(
     while url:
         data, headers = client.request(url)
         pages += 1
-        items.extend(compact_github_item(full_name, item) for item in data)
+        items.extend(create_github_item(full_name, item) for item in data)
         if pages % 50 == 0:
             log(f"    {full_name}: {len(items)} items")
         next_url = parse_link_header(headers.get("Link")).get("next")
-        url = without_page_param(next_url) if next_url else ""
+        url = remove_page_parameter(next_url) if next_url else ""
     return items
 
 
@@ -746,7 +801,7 @@ def fetch_django_releases(client: GitHubClient) -> list[dict[str, typing.Any]]:
         refs = data["repository"]["refs"]
         for node in refs["nodes"]:
             name = node["name"].strip()
-            match = VERSION_RE.match(name)
+            match = VERSION_PATTERN.match(name)
             if not match:
                 continue
             released = extract_tag_date(node)
@@ -776,14 +831,14 @@ def fetch_django_releases(client: GitHubClient) -> list[dict[str, typing.Any]]:
     return sorted(releases.values(), key=lambda item: (item["date"], item["version"]))
 
 
-def fetch_pr_metrics(
+def fetch_pull_request_metrics(
     client: GitHubClient, cutoff: dt.date
 ) -> dict[int, dict[str, typing.Any]]:
     metrics: dict[int, dict[str, typing.Any]] = {}
     cursor: str | None = None
     pages = 0
     while True:
-        data = client.graphql(PR_METRICS_QUERY, {"cursor": cursor})
+        data = client.graphql(PULL_REQUEST_METRICS_QUERY, {"cursor": cursor})
         connection = data["repository"]["pullRequests"]
         pages += 1
         oldest: dt.date | None = None
@@ -794,7 +849,7 @@ def fetch_pr_metrics(
             if not node["mergedAt"]:
                 continue
             metrics[node["number"]] = {
-                "number": node["number"],
+                "pull_request_number": node["number"],
                 "title": node["title"],
                 "additions": node["additions"],
                 "deletions": node["deletions"],
@@ -811,11 +866,11 @@ def fetch_pr_metrics(
     return metrics
 
 
-def fetch_django_org_members(client: GitHubClient) -> set[str]:
+def fetch_django_organization_members(client: GitHubClient) -> set[str]:
     members: set[str] = set()
     cursor: str | None = None
     while True:
-        data = client.graphql(ORG_MEMBERS_QUERY, {"cursor": cursor})
+        data = client.graphql(ORGANIZATION_MEMBERS_QUERY, {"cursor": cursor})
         connection = data["organization"]["membersWithRole"]
         for node in connection["nodes"]:
             members.add(node["login"].lower())
@@ -823,24 +878,6 @@ def fetch_django_org_members(client: GitHubClient) -> set[str]:
             break
         cursor = connection["pageInfo"]["endCursor"]
     return members
-
-
-def fetch_django_committers(client: GitHubClient, minimum: int = 5) -> set[str]:
-    committers: set[str] = set()
-    url = f"{GITHUB_API}/repos/django/django/contributors?per_page=100"
-    while url:
-        data, headers = client.request(url)
-        reached_below_minimum = False
-        for contributor in data:
-            if contributor["contributions"] < minimum:
-                reached_below_minimum = True
-                break
-            committers.add(contributor["login"].lower())
-        if reached_below_minimum:
-            break
-        next_url = parse_link_header(headers.get("Link")).get("next")
-        url = next_url or ""
-    return committers
 
 
 def fetch_django_reviews(  # noqa: C901
@@ -866,7 +903,7 @@ def fetch_django_reviews(  # noqa: C901
                 more = client.graphql(
                     REVIEWS_MORE_QUERY,
                     {
-                        "number": node["number"],
+                        "pull_request_number": node["number"],
                         "cursor": review_connection["pageInfo"]["endCursor"],
                     },
                 )
@@ -895,61 +932,54 @@ def fetch_django_reviews(  # noqa: C901
 def fetch_reviews_data(
     client: GitHubClient, cutoff: dt.date, today: dt.date
 ) -> dict[str, typing.Any]:
-    org_members = fetch_django_org_members(client)
-    committers = fetch_django_committers(client, minimum=5)
+    org_members = fetch_django_organization_members(client)
     reviews = fetch_django_reviews(client, cutoff, today)
-    months = month_keys(cutoff, today)
+    months = create_month_keys(cutoff, today)
     month_index = {key: index for index, key in enumerate(months)}
     groups = {
         "org_members": [0] * len(months),
-        "committers_5plus": [0] * len(months),
-        "under_5_commits": [0] * len(months),
+        "non_members": [0] * len(months),
     }
     for review in reviews:
-        index = month_index.get(month_key(review["date"]))
+        index = month_index.get(format_month_key(review["date"]))
         if index is None:
             continue
         login = review["reviewer"].lower()
-        if login in org_members:
-            group = "org_members"
-        elif login in committers:
-            group = "committers_5plus"
-        else:
-            group = "under_5_commits"
+        group = "org_members" if login in org_members else "non_members"
         groups[group][index] += 1
-    recent_cutoff = window_start(today, 365)
+    recent_cutoff = calculate_window_start(today, 365)
     recent = [review for review in reviews if review["date"] >= recent_cutoff]
+    recent_90_cutoff = calculate_window_start(today, 90)
+    recent_90 = [review for review in reviews if review["date"] >= recent_90_cutoff]
+    previous_start, previous_end = calculate_previous_window(today, 90)
+    previous_90 = [
+        review for review in reviews if previous_start <= review["date"] <= previous_end
+    ]
     return {
         "summary": {
             "total": len(reviews),
             "last_365d": len(recent),
+            "last_90d": len(recent_90),
+            "reviewers_90d": len({review["reviewer"] for review in recent_90}),
+            "reviewers_previous_90d": len(
+                {review["reviewer"] for review in previous_90}
+            ),
             "by_group": {name: sum(values) for name, values in groups.items()},
         },
         "monthly": {
             "dates": months,
             "org_members": groups["org_members"],
-            "committers_5plus": groups["committers_5plus"],
-            "under_5_commits": groups["under_5_commits"],
+            "non_members": groups["non_members"],
         },
     }
 
 
-def build_resolution_scatter(
+def create_resolution_scatter(
     closed_rows: list[dict[str, str]],
-    pr_metrics: dict[int, dict[str, typing.Any]],
-    django_items: list[dict[str, typing.Any]],
+    pull_request_metrics: dict[int, dict[str, typing.Any]],
     cutoff: dt.date,
     today: dt.date,
 ) -> list[dict[str, typing.Any]]:
-    first_merge: dict[str, tuple[dt.date, int]] = {}
-    for item in django_items:
-        author = item["author"]
-        if not item.get("merged") or not author or is_bot(author):
-            continue
-        key = (item["merged"], item["number"])
-        if author not in first_merge or key < first_merge[author]:
-            first_merge[author] = key
-
     tickets: dict[int, dict[str, typing.Any]] = {}
     for row in closed_rows:
         ticket = parse_trac_ticket(row)
@@ -957,7 +987,7 @@ def build_resolution_scatter(
             tickets[ticket["id"]] = ticket
 
     points: list[dict[str, typing.Any]] = []
-    for metric in pr_metrics.values():
+    for metric in pull_request_metrics.values():
         if metric["merged"] < cutoff:
             continue
         matches = re.findall(r"#(\d+)", metric["title"])
@@ -969,42 +999,40 @@ def build_resolution_scatter(
         author = metric["author"]
         if not author or is_bot(author):
             continue
-        duration = (
+        resolution_days = (
             ticket["modified_dt"] - ticket["created_dt"]
         ).total_seconds() / 86400
-        days = max(duration, 1 / 24)
-        loc = max(1, metric["additions"] + metric["deletions"])
-        files = max(1, metric["changed_files"])
+        resolution_days = max(resolution_days, 1 / 24)
+        lines_of_code = max(1, metric["additions"] + metric["deletions"])
+        changed_files = max(1, metric["changed_files"])
         points.append(
             {
-                "ticket": ticket["id"],
-                "pr": metric["number"],
+                "ticket_id": ticket["id"],
+                "pull_request": metric["pull_request_number"],
                 "author": author,
-                "date": format_date(metric["merged"]),
-                "days": round(days, 4),
-                "loc": loc,
-                "files": files,
-                "first_time": (metric["merged"], metric["number"])
-                == first_merge[author],
+                "merged_on": format_date(metric["merged"]),
+                "resolution_days": round(resolution_days, 4),
+                "lines_of_code": lines_of_code,
+                "changed_files": changed_files,
             }
         )
-    points.sort(key=lambda item: (item["date"], item["pr"]))
+    points.sort(key=lambda item: (item["merged_on"], item["pull_request"]))
     return points
 
 
-def trac_query_url(status: str, columns: list[str]) -> str:
-    params: list[tuple[str, str]] = [
+def create_trac_query_url(status: str, columns: list[str]) -> str:
+    parameters: list[tuple[str, str]] = [
         ("status", status),
         ("max", "100000"),
         ("format", "csv"),
     ]
-    params.extend(("col", column) for column in columns)
-    return f"{TRAC_BASE}/query?{urllib.parse.urlencode(params)}"
+    parameters.extend(("col", column) for column in columns)
+    return f"{TRAC_BASE_URL}/query?{urllib.parse.urlencode(parameters)}"
 
 
 def fetch_trac_rows(status: str, columns: list[str]) -> list[dict[str, str]]:
-    raw, _ = http_request(
-        trac_query_url(status, columns), headers={"Accept": "text/csv"}
+    raw, _ = send_http_request(
+        create_trac_query_url(status, columns), headers={"Accept": "text/csv"}
     )
     return list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
 
@@ -1020,12 +1048,12 @@ def parse_trac_ticket(row: dict[str, str]) -> dict[str, typing.Any]:
         "modified_dt": modified_dt,
         "status": row["Status"].strip().lower(),
         "resolution": row["Resolution"].strip().lower(),
-        "type": normalize_trac_type(row["Type"]),
-        "has_patch": bool_flag(row["Has patch"]),
-        "needs_better_patch": bool_flag(row["Patch needs improvement"]),
-        "needs_tests": bool_flag(row["Needs tests"]),
-        "needs_docs": bool_flag(row["Needs documentation"]),
-        "easy": bool_flag(row["Easy pickings"]),
+        "type": clean_trac_type(row["Type"]),
+        "has_patch": parse_bool_flag(row["Has patch"]),
+        "needs_better_patch": parse_bool_flag(row["Patch needs improvement"]),
+        "needs_tests": parse_bool_flag(row["Needs tests"]),
+        "needs_docs": parse_bool_flag(row["Needs documentation"]),
+        "easy": parse_bool_flag(row["Easy pickings"]),
         "owner": clean_person(row["Owner"]),
         "reporter": clean_person(row["Reporter"]),
         "component": row["Component"].strip(),
@@ -1037,7 +1065,9 @@ def parse_trac_ticket(row: dict[str, str]) -> dict[str, typing.Any]:
     }
 
 
-def trac_events(items: Iterable[dict[str, typing.Any]]) -> list[tuple[dt.date, str]]:
+def create_trac_events(
+    items: Iterable[dict[str, typing.Any]],
+) -> list[tuple[dt.date, str]]:
     events: list[tuple[dt.date, str]] = []
     for item in items:
         reporter = item.get("reporter")
@@ -1049,13 +1079,13 @@ def trac_events(items: Iterable[dict[str, typing.Any]]) -> list[tuple[dt.date, s
     return events
 
 
-def build_trac_data(  # noqa: C901
+def create_trac_data(  # noqa: C901
     open_rows: list[dict[str, str]], closed_rows: list[dict[str, str]], today: dt.date
 ) -> dict[str, typing.Any]:
     open_items = [parse_trac_ticket(row) for row in open_rows]
     closed_items = [parse_trac_ticket(row) for row in closed_rows]
     all_items = open_items + closed_items
-    months = month_keys(min(item["created"] for item in all_items), today)
+    months = create_month_keys(min(item["created"] for item in all_items), today)
 
     month_index = {key: index for index, key in enumerate(months)}
     size = len(months)
@@ -1074,7 +1104,7 @@ def build_trac_data(  # noqa: C901
         lambda: [0] * size
     )
 
-    days = day_keys(today, 365)
+    days = create_day_keys(today, 365)
     day_index = {key: index for index, key in enumerate(days)}
     daily_opened = [0] * len(days)
     daily_closed = [0] * len(days)
@@ -1085,7 +1115,7 @@ def build_trac_data(  # noqa: C901
     daily_closed_without_patch = [0] * len(days)
 
     for item in open_items:
-        created_key = month_key(item["created"])
+        created_key = format_month_key(item["created"])
         if created_key in month_index:
             index = month_index[created_key]
             opened[index] += 1
@@ -1097,14 +1127,14 @@ def build_trac_data(  # noqa: C901
         created_day = item["created"].isoformat()
         if created_day in day_index:
             daily_opened[day_index[created_day]] += 1
-        modified_key = month_key(item["modified"])
+        modified_key = format_month_key(item["modified"])
         owner = item.get("owner")
         if owner and modified_key in month_index:
             contributor_sets[month_index[modified_key]].add(owner)
 
     for item in closed_items:
-        created_key = month_key(item["created"])
-        closed_key = month_key(item["modified"])
+        created_key = format_month_key(item["created"])
+        closed_key = format_month_key(item["modified"])
         if created_key in month_index:
             index = month_index[created_key]
             opened[index] += 1
@@ -1162,7 +1192,7 @@ def build_trac_data(  # noqa: C901
         running_nf += nf_opened[index] - nf_closed[index]
         nf_open_total.append(running_nf)
 
-    events = trac_events(open_items + closed_items)
+    events = create_trac_events(open_items + closed_items)
 
     closed_with_patch_total = sum(1 for item in closed_items if item["has_patch"])
     closed_without_patch_total = sum(
@@ -1274,10 +1304,10 @@ def build_trac_data(  # noqa: C901
         },
     ]
 
-    def egress_window(days: int) -> dict[str, int]:
-        cutoff = window_start(today, days)
-        window = [item for item in closed_items if cutoff <= item["modified"] <= today]
+    def calculate_egress_between(start: dt.date, end: dt.date) -> dict[str, int]:
+        window = [item for item in closed_items if start <= item["modified"] <= end]
         return {
+            "closed": len(window),
             "fixed": sum(1 for item in window if item["resolution"] == "fixed"),
             "closed_not_fixed": sum(
                 1
@@ -1285,10 +1315,17 @@ def build_trac_data(  # noqa: C901
                 if item["resolution"] and item["resolution"] != "fixed"
             ),
             "closed_no_resolution": sum(1 for item in window if not item["resolution"]),
+            "closed_with_patch": sum(1 for item in window if item["has_patch"]),
+            "closed_without_patch": sum(1 for item in window if not item["has_patch"]),
         }
 
-    egress_30 = egress_window(30)
-    egress_90 = egress_window(90)
+    def calculate_egress_window(days: int) -> dict[str, int]:
+        return calculate_egress_between(calculate_window_start(today, days), today)
+
+    egress_30 = calculate_egress_window(30)
+    egress_90 = calculate_egress_window(90)
+    previous_90_start, previous_90_end = calculate_previous_window(today, 90)
+    egress_previous_90 = calculate_egress_between(previous_90_start, previous_90_end)
 
     summary = {
         "total": len(all_items),
@@ -1303,13 +1340,13 @@ def build_trac_data(  # noqa: C901
         "closed_no_resolution": sum(
             1 for item in closed_items if not item["resolution"]
         ),
-        "opened_30d": count_after(all_items, "created", today, 30),
-        "closed_30d": count_after(closed_items, "modified", today, 30),
+        "opened_30d": count_in_last_days(all_items, "created", today, 30),
+        "closed_30d": count_in_last_days(closed_items, "modified", today, 30),
         "fixed_30d": egress_30["fixed"],
         "closed_not_fixed_30d": egress_30["closed_not_fixed"],
         "closed_no_resolution_30d": egress_30["closed_no_resolution"],
-        "opened_90d": count_after(all_items, "created", today, 90),
-        "closed_90d": count_after(closed_items, "modified", today, 90),
+        "opened_90d": count_in_last_days(all_items, "created", today, 90),
+        "closed_90d": count_in_last_days(closed_items, "modified", today, 90),
         "fixed_90d": egress_90["fixed"],
         "closed_not_fixed_90d": egress_90["closed_not_fixed"],
         "closed_no_resolution_90d": egress_90["closed_no_resolution"],
@@ -1318,6 +1355,15 @@ def build_trac_data(  # noqa: C901
         "closed_without_patch": closed_without_patch_total,
         "closed_without_patch_share": round(
             closed_without_patch_total / closed_total, 4
+        ),
+        "closed_with_patch_90d": egress_90["closed_with_patch"],
+        "closed_without_patch_90d": egress_90["closed_without_patch"],
+        "closed_without_patch_share_90d": round(
+            egress_90["closed_without_patch"] / egress_90["closed"], 4
+        ),
+        "closed_without_patch_previous_90d": egress_previous_90["closed_without_patch"],
+        "closed_without_patch_share_previous_90d": round(
+            egress_previous_90["closed_without_patch"] / egress_previous_90["closed"], 4
         ),
         "fixed_with_patch": sum(1 for item in fixed_items if item["has_patch"]),
         "fixed_without_patch": sum(1 for item in fixed_items if not item["has_patch"]),
@@ -1342,7 +1388,7 @@ def build_trac_data(  # noqa: C901
         ),
         "open_top_components": open_components,
         "open_top_keywords": open_keywords,
-        "active_contributors": active_counts(events, today),
+        "active_contributors": calculate_active_counts(events, today),
     }
 
     resolution_order = sorted(
@@ -1391,16 +1437,16 @@ def serialize_open_items(
     open_items.sort(key=lambda item: item["updated"], reverse=True)
     serialized: list[dict[str, typing.Any]] = []
     for item in open_items[:50]:
-        url_prefix = "pull" if item["is_pr"] else "issues"
+        url_prefix = "pull" if item["is_pull_request"] else "issues"
         serialized.append(
             {
                 "number": item["number"],
                 "title": item["title"],
-                "url": f"https://github.com/{item['repo']}/{url_prefix}/{item['number']}",
+                "url": f"https://github.com/{item['repository']}/{url_prefix}/{item['number']}",
                 "created": format_date(item["created"]),
                 "updated": format_date(item["updated"]),
                 "labels": item["labels"],
-                "is_pr": item["is_pr"],
+                "is_pull_request": item["is_pull_request"],
                 "author": item["author"],
                 "comments": item["comments"],
             }
@@ -1408,8 +1454,8 @@ def serialize_open_items(
     return serialized
 
 
-def build_deps_data(
-    repo_meta: dict[str, typing.Any],
+def create_deps_data(
+    repository_metadata: dict[str, typing.Any],
     items: list[dict[str, typing.Any]],
     stages: list[dict[str, typing.Any]],
     today: dt.date,
@@ -1417,40 +1463,48 @@ def build_deps_data(
     open_items = [item for item in items if item["state"] == "open"]
     closed_items = [item for item in items if item["state"] == "closed"]
     return {
-        "full_name": repo_meta["full_name"],
-        "name": repo_meta["name"],
-        "description": repo_meta["description"] or "",
-        "html_url": repo_meta["html_url"],
+        "full_name": repository_metadata["full_name"],
+        "name": repository_metadata["name"],
+        "description": repository_metadata["description"] or "",
+        "html_url": repository_metadata["html_url"],
         "stages": stages,
         "summary": {
-            "open_issues": sum(1 for item in open_items if not item["is_pr"]),
-            "open_prs": sum(1 for item in open_items if item["is_pr"]),
+            "open_issues": sum(1 for item in open_items if not item["is_pull_request"]),
+            "open_pull_requests": sum(
+                1 for item in open_items if item["is_pull_request"]
+            ),
             "open_total": len(open_items),
-            "closed_issues": sum(1 for item in closed_items if not item["is_pr"]),
-            "closed_prs": sum(1 for item in closed_items if item["is_pr"]),
-            "opened_90d": count_after(items, "created", today, 90),
-            "closed_90d": count_after(items, "closed", today, 90),
+            "closed_issues": sum(
+                1 for item in closed_items if not item["is_pull_request"]
+            ),
+            "closed_pull_requests": sum(
+                1 for item in closed_items if item["is_pull_request"]
+            ),
+            "opened_90d": count_in_last_days(items, "created", today, 90),
+            "closed_90d": count_in_last_days(items, "closed", today, 90),
         },
         "open_items": serialize_open_items(items),
     }
 
 
-def build_new_features_data(
-    repo_meta: dict[str, typing.Any],
+def create_new_features_data(
+    repository_metadata: dict[str, typing.Any],
     items: list[dict[str, typing.Any]],
     board: dict[str, typing.Any],
     today: dt.date,
 ) -> dict[str, typing.Any]:
     open_issues = [
-        item for item in items if item["state"] == "open" and not item["is_pr"]
+        item
+        for item in items
+        if item["state"] == "open" and not item["is_pull_request"]
     ]
-    all_issues = [item for item in items if not item["is_pr"]]
+    all_issues = [item for item in items if not item["is_pull_request"]]
     oldest = min(item["created"] for item in open_issues)
     labels = collections.Counter(
         label for item in open_issues for label in item["labels"]
     )
     top_labels = [name for name, _ in labels.most_common(8)]
-    months = month_keys(min(item["created"] for item in all_issues), today)
+    months = create_month_keys(min(item["created"] for item in all_issues), today)
     month_index = {key: index for index, key in enumerate(months)}
     label_series = []
     for label in top_labels:
@@ -1458,21 +1512,21 @@ def build_new_features_data(
         for item in all_issues:
             if label not in item["labels"]:
                 continue
-            start = month_index[month_key(item["created"])]
+            start = month_index[format_month_key(item["created"])]
             end = (
                 len(months)
                 if not item.get("closed")
-                else month_index[month_key(item["closed"])]
+                else month_index[format_month_key(item["closed"])]
             )
             for index in range(start, end):
                 values[index] += 1
         label_series.append({"name": label, "data": values})
     statuses = board["statuses"]
     return {
-        "full_name": repo_meta["full_name"],
-        "name": repo_meta["name"],
-        "description": repo_meta["description"] or "",
-        "html_url": repo_meta["html_url"],
+        "full_name": repository_metadata["full_name"],
+        "name": repository_metadata["name"],
+        "description": repository_metadata["description"] or "",
+        "html_url": repository_metadata["html_url"],
         "board": {
             "title": board["title"],
             "url": board["url"],
@@ -1489,6 +1543,14 @@ def build_new_features_data(
             "open_issues": len(open_issues),
             "oldest_open": format_date(oldest),
             "oldest_open_days": (today - oldest).days,
+            "opened_90d": count_in_last_days(all_issues, "created", today, 90),
+            "closed_90d": count_in_last_days(all_issues, "closed", today, 90),
+            "opened_previous_90d": count_in_date_range(
+                all_issues, "created", *calculate_previous_window(today, 90)
+            ),
+            "closed_previous_90d": count_in_date_range(
+                all_issues, "closed", *calculate_previous_window(today, 90)
+            ),
         },
         "labels": [
             {"name": name, "count": count} for name, count in labels.most_common()
@@ -1499,8 +1561,8 @@ def build_new_features_data(
 
 
 def fetch_new_features_board() -> dict[str, typing.Any]:
-    raw, _ = http_request(NEW_FEATURES_BOARD_URL)
-    match = BOARD_JSON_RE.search(raw.decode("utf-8"))
+    raw, _ = send_http_request(NEW_FEATURES_BOARD_URL)
+    match = BOARD_JSON_PATTERN.search(raw.decode("utf-8"))
     payload = json.loads(match.group(1))
     statuses = []
     for group in payload["groups"]["nodes"]:
@@ -1516,7 +1578,7 @@ def fetch_new_features_board() -> dict[str, typing.Any]:
         )
     return {
         "title": "New Features",
-        "url": NEW_FEATURES_BOARD_CANONICAL,
+        "url": NEW_FEATURES_BOARD_CANONICAL_URL,
         "total": payload["totalCount"]["value"],
         "statuses": statuses,
     }
@@ -1555,19 +1617,21 @@ def main() -> int:
     client = GitHubClient(token)
 
     log("Fetching django organization repositories...")
-    repos = fetch_org_repos(client)
+    repositories = fetch_organization_repositories(client)
 
-    log(f"Fetching issues and pull requests for {len(repos)} repositories...")
-    items_by_repo: dict[str, list[dict[str, typing.Any]]] = {}
+    log(f"Fetching issues and pull requests for {len(repositories)} repositories...")
+    items_by_repository: dict[str, list[dict[str, typing.Any]]] = {}
     with ThreadPoolExecutor(max_workers=4) as executor:
         futures = {
-            executor.submit(fetch_repo_items, client, repo["full_name"]): repo
-            for repo in repos
+            executor.submit(
+                fetch_repository_items, client, repository["full_name"]
+            ): repository
+            for repository in repositories
         }
         for future in as_completed(futures):
             full_name = futures[future]["full_name"]
             items = future.result()
-            items_by_repo[full_name] = items
+            items_by_repository[full_name] = items
             log(f"  {full_name}: {len(items)} items")
 
     log("Fetching Django release tags...")
@@ -1575,7 +1639,7 @@ def main() -> int:
 
     scatter_cutoff = today - dt.timedelta(days=730)
     log("Fetching django/django PR metrics...")
-    pr_metrics = fetch_pr_metrics(client, scatter_cutoff)
+    pull_request_metrics = fetch_pull_request_metrics(client, scatter_cutoff)
 
     reviews_cutoff = today - dt.timedelta(days=5 * 365)
     log("Fetching django/django pull request reviews...")
@@ -1591,32 +1655,34 @@ def main() -> int:
     closed_rows = fetch_trac_rows("closed", TRAC_CLOSED_COLUMNS)
     log(f"  Trac: {len(open_rows)} open, {len(closed_rows)} closed tickets")
 
-    all_items = [item for items in items_by_repo.values() for item in items]
-    django_items = items_by_repo["django/django"]
-    other_items = [item for item in all_items if item["repo"] != "django/django"]
+    all_items = [item for items in items_by_repository.values() for item in items]
+    django_items = items_by_repository["django/django"]
+    other_items = [item for item in all_items if item["repository"] != "django/django"]
 
     org_stats = aggregate_github_items(all_items, today)
     other_stats = aggregate_github_items(other_items, today)
     django_stats = aggregate_github_items(django_items, today)
-    ai_stats = build_ai_stats(django_items, today)
-    repos_by_name = {repo["full_name"]: repo for repo in repos}
+    ai_stats = create_ai_stats(django_items, today)
+    repositories_by_name = {
+        repository["full_name"]: repository for repository in repositories
+    }
     proposals = {
-        "django/deps": build_deps_data(
-            repos_by_name["django/deps"],
-            items_by_repo["django/deps"],
+        "django/deps": create_deps_data(
+            repositories_by_name["django/deps"],
+            items_by_repository["django/deps"],
             deps_stages,
             today,
         ),
-        "django/new-features": build_new_features_data(
-            repos_by_name["django/new-features"],
-            items_by_repo["django/new-features"],
+        "django/new-features": create_new_features_data(
+            repositories_by_name["django/new-features"],
+            items_by_repository["django/new-features"],
             board,
             today,
         ),
     }
-    trac_data = build_trac_data(open_rows, closed_rows, today)
-    scatter_points = build_resolution_scatter(
-        closed_rows, pr_metrics, django_items, scatter_cutoff, today
+    trac_data = create_trac_data(open_rows, closed_rows, today)
+    scatter_points = create_resolution_scatter(
+        closed_rows, pull_request_metrics, scatter_cutoff, today
     )
 
     github_payload = {
@@ -1642,14 +1708,14 @@ def main() -> int:
         "generated_at": generated_at,
         "releases": releases,
     }
-    meta_payload = {
+    metadata_payload = {
         "generated_at": generated_at,
         "generated_date": format_date(today),
         "schedule": "0 0 * * *",
         "timezone": "UTC",
         "sources": {
-            "github_org": ORG,
-            "repos": len(repos),
+            "github_organization": DJANGO_ORGANIZATION,
+            "repositories": len(repositories),
             "github_items": len(all_items),
             "trac_open": len(open_rows),
             "trac_closed": len(closed_rows),
@@ -1667,13 +1733,13 @@ def main() -> int:
     write_json(output_dir / "events.json", events_payload)
     write_json(
         output_dir / "proposals.json",
-        {"generated_at": generated_at, "repos": proposals},
+        {"generated_at": generated_at, "repositories": proposals},
     )
     write_json(
         output_dir / "scatter.json",
         {"generated_at": generated_at, "points": scatter_points},
     )
-    write_json(output_dir / "meta.json", meta_payload)
+    write_json(output_dir / "meta.json", metadata_payload)
     log(f"Wrote dashboard data to {output_dir}")
     return 0
 

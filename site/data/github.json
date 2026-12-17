@@ -59,17 +59,24 @@
           80
         ]
       },
+      "previous_90d": {
+        "disclosed": 334,
+        "not_used": 111,
+        "undisclosed": 123,
+        "used": 223,
+        "used_share": 0.6677
+      },
       "recent_90d": {
         "disclosed": 406,
         "not_used": 96,
-        "unknown": 89,
+        "undisclosed": 89,
         "used": 310,
         "used_share": 0.7635
       },
       "summary": {
         "disclosed": 1430,
         "not_used": 555,
-        "unknown": 20883,
+        "undisclosed": 20883,
         "used": 875,
         "used_share": 0.6119
       }
@@ -1176,7 +1183,7 @@
         5,
         3
       ],
-      "closed_prs": [
+      "closed_pull_requests": [
         4,
         9,
         3,
@@ -1543,7 +1550,7 @@
         6,
         3
       ],
-      "closed_unmerged": [
+      "closed_without_merge": [
         3,
         2,
         3,
@@ -3011,7 +3018,7 @@
         0,
         0
       ],
-      "opened_prs": [
+      "opened_pull_requests": [
         8,
         2,
         5,
@@ -4284,7 +4291,7 @@
         92,
         58
       ],
-      "closed_prs": [
+      "closed_pull_requests": [
         20,
         43,
         54,
@@ -4463,7 +4470,7 @@
         147,
         93
       ],
-      "closed_unmerged": [
+      "closed_without_merge": [
         9,
         29,
         45,
@@ -5716,7 +5723,7 @@
         0,
         0
       ],
-      "opened_prs": [
+      "opened_pull_requests": [
         30,
         71,
         76,
@@ -6077,69 +6084,6 @@
     },
     "reviews": {
       "monthly": {
-        "committers_5plus": [
-          0,
-          3,
-          6,
-          1,
-          2,
-          0,
-          1,
-          0,
-          3,
-          0,
-          3,
-          2,
-          0,
-          1,
-          1,
-          0,
-          4,
-          0,
-          5,
-          0,
-          0,
-          0,
-          3,
-          0,
-          7,
-          3,
-          5,
-          6,
-          7,
-          0,
-          0,
-          3,
-          6,
-          8,
-          12,
-          15,
-          3,
-          28,
-          3,
-          1,
-          29,
-          7,
-          8,
-          0,
-          0,
-          4,
-          4,
-          0,
-          0,
-          6,
-          7,
-          24,
-          13,
-          17,
-          1,
-          2,
-          4,
-          9,
-          8,
-          21,
-          2
-        ],
         "dates": [
           "2021-12",
           "2022-01",
@@ -6203,6 +6147,69 @@
           "2026-11",
           "2026-12"
         ],
+        "non_members": [
+          1,
+          11,
+          20,
+          8,
+          7,
+          2,
+          4,
+          6,
+          9,
+          3,
+          17,
+          12,
+          10,
+          18,
+          16,
+          18,
+          9,
+          5,
+          7,
+          3,
+          11,
+          4,
+          24,
+          7,
+          19,
+          7,
+          10,
+          9,
+          13,
+          13,
+          11,
+          8,
+          19,
+          25,
+          28,
+          73,
+          17,
+          36,
+          23,
+          9,
+          70,
+          31,
+          15,
+          18,
+          5,
+          16,
+          12,
+          24,
+          16,
+          18,
+          10,
+          58,
+          56,
+          62,
+          24,
+          28,
+          56,
+          40,
+          45,
+          67,
+          28
+        ],
         "org_members": [
           79,
           191,
@@ -6265,78 +6272,17 @@
           221,
           196,
           130
-        ],
-        "under_5_commits": [
-          1,
-          8,
-          14,
-          7,
-          5,
-          2,
-          3,
-          6,
-          6,
-          3,
-          14,
-          10,
-          10,
-          17,
-          15,
-          18,
-          5,
-          5,
-          2,
-          3,
-          11,
-          4,
-          21,
-          7,
-          12,
-          4,
-          5,
-          3,
-          6,
-          13,
-          11,
-          5,
-          13,
-          17,
-          16,
-          58,
-          14,
-          8,
-          20,
-          8,
-          41,
-          24,
-          7,
-          18,
-          5,
-          12,
-          8,
-          24,
-          16,
-          12,
-          3,
-          34,
-          43,
-          45,
-          23,
-          26,
-          52,
-          31,
-          37,
-          46,
-          26
         ]
       },
       "summary": {
         "by_group": {
-          "committers_5plus": 308,
-          "org_members": 14353,
-          "under_5_commits": 943
+          "non_members": 1251,
+          "org_members": 14353
         },
         "last_365d": 3669,
+        "last_90d": 778,
+        "reviewers_90d": 70,
+        "reviewers_previous_90d": 58,
         "total": 15604
       }
     },
@@ -6345,24 +6291,27 @@
         "30d": 124,
         "365d": 699,
         "90d": 251,
-        "all": 5951
+        "all": 5951,
+        "previous_90d": 153
       },
       "closed": 21762,
       "closed_30d": 160,
       "closed_90d": 445,
       "closed_other_30d": 108,
       "closed_other_90d": 255,
-      "closed_unmerged_30d": 108,
-      "closed_unmerged_90d": 255,
+      "closed_without_merge_30d": 108,
+      "closed_without_merge_90d": 255,
       "issues": 0,
       "merged_30d": 52,
       "merged_90d": 190,
       "open": 551,
       "open_issues": 0,
-      "open_prs": 551,
+      "open_pull_requests": 551,
       "opened_30d": 186,
       "opened_90d": 495,
-      "prs": 22313,
+      "pull_request_submitters_90d": 244,
+      "pull_request_submitters_previous_90d": 150,
+      "pull_requests": 22313,
       "resolved_30d": 52,
       "resolved_90d": 190,
       "total": 22313
@@ -7472,7 +7421,7 @@
         5,
         3
       ],
-      "closed_prs": [
+      "closed_pull_requests": [
         12,
         10,
         3,
@@ -7839,7 +7788,7 @@
         7,
         3
       ],
-      "closed_unmerged": [
+      "closed_without_merge": [
         5,
         3,
         3,
@@ -9307,7 +9256,7 @@
         1,
         1
       ],
-      "opened_prs": [
+      "opened_pull_requests": [
         15,
         3,
         6,
@@ -10649,7 +10598,7 @@
         107,
         68
       ],
-      "closed_prs": [
+      "closed_pull_requests": [
         0,
         0,
         0,
@@ -10851,7 +10800,7 @@
         202,
         129
       ],
-      "closed_unmerged": [
+      "closed_without_merge": [
         0,
         0,
         0,
@@ -12265,7 +12214,7 @@
         21,
         16
       ],
-      "opened_prs": [
+      "opened_pull_requests": [
         0,
         0,
         0,
@@ -13278,7 +13227,7 @@
           15,
           10
         ],
-        "closed_prs": [
+        "closed_pull_requests": [
           0,
           0,
           0,
@@ -13480,7 +13429,7 @@
           55,
           36
         ],
-        "closed_unmerged": [
+        "closed_without_merge": [
           0,
           0,
           0,
@@ -14894,7 +14843,7 @@
           21,
           16
         ],
-        "opened_prs": [
+        "opened_pull_requests": [
           0,
           0,
           0,
@@ -15311,17 +15260,17 @@
         "closed_90d": 221,
         "closed_other_30d": 17,
         "closed_other_90d": 59,
-        "closed_unmerged_30d": 15,
-        "closed_unmerged_90d": 40,
+        "closed_without_merge_30d": 15,
+        "closed_without_merge_90d": 40,
         "issues": 4236,
         "merged_30d": 39,
         "merged_90d": 135,
         "open": 1010,
         "open_issues": 689,
-        "open_prs": 321,
+        "open_pull_requests": 321,
         "opened_30d": 108,
         "opened_90d": 320,
-        "prs": 5478,
+        "pull_requests": 5478,
         "resolved_30d": 52,
         "resolved_90d": 162,
         "total": 9714
@@ -15332,24 +15281,25 @@
         "30d": 176,
         "365d": 950,
         "90d": 362,
-        "all": 8400
+        "all": 8400,
+        "previous_90d": 228
       },
       "closed": 30466,
       "closed_30d": 229,
       "closed_90d": 666,
       "closed_other_30d": 125,
       "closed_other_90d": 314,
-      "closed_unmerged_30d": 123,
-      "closed_unmerged_90d": 295,
+      "closed_without_merge_30d": 123,
+      "closed_without_merge_90d": 295,
       "issues": 4236,
       "merged_30d": 91,
       "merged_90d": 325,
       "open": 1561,
       "open_issues": 689,
-      "open_prs": 872,
+      "open_pull_requests": 872,
       "opened_30d": 294,
       "opened_90d": 815,
-      "prs": 27791,
+      "pull_requests": 27791,
       "resolved_30d": 104,
       "resolved_90d": 352,
       "total": 32027

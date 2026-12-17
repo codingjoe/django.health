@@ -8430,7 +8430,8 @@
       "30d": 174,
       "365d": 754,
       "90d": 335,
-      "all": 15940
+      "all": 15940,
+      "previous_90d": 202
     },
     "closed": 35683,
     "closed_30d": 76,
@@ -8442,8 +8443,13 @@
     "closed_not_fixed_30d": 29,
     "closed_not_fixed_90d": 72,
     "closed_with_patch": 17490,
+    "closed_with_patch_90d": 170,
     "closed_without_patch": 18193,
+    "closed_without_patch_90d": 56,
+    "closed_without_patch_previous_90d": 42,
     "closed_without_patch_share": 0.5099,
+    "closed_without_patch_share_90d": 0.2478,
+    "closed_without_patch_share_previous_90d": 0.2246,
     "fixed": 19468,
     "fixed_30d": 47,
     "fixed_90d": 154,

@@ -1,120 +1,127 @@
-(function () {
-  'use strict';
+;(() => {
+  "use strict"
 
   const state = {
     data: null,
     contribRange: 24,
-  };
-  const charts = new Map();
-  const transitionUpdaters = new Map();
-  const numberFormat = new Intl.NumberFormat('en-US');
-  const compactFormat = new Intl.NumberFormat('en-US', {
-    notation: 'compact',
+  }
+  const charts = new Map()
+  const transitionUpdaters = new Map()
+  const numberFormat = new Intl.NumberFormat("en-US")
+  const compactFormat = new Intl.NumberFormat("en-US", {
+    notation: "compact",
     maximumFractionDigits: 1,
-  });
+  })
 
   const HTML_ESCAPES = {
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  };
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }
 
   function escapeHtml(value) {
-    return String(value == null ? '' : value).replace(/[&<>"']/g, (char) => HTML_ESCAPES[char]);
+    return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => HTML_ESCAPES[char])
   }
 
   function formatNumber(value) {
-    return numberFormat.format(value == null ? 0 : value);
+    return numberFormat.format(value == null ? 0 : value)
   }
 
   function compactNumber(value) {
-    return compactFormat.format(value == null ? 0 : value);
+    return compactFormat.format(value == null ? 0 : value)
   }
 
   function formatPercent(value) {
-    if (value == null || Number.isNaN(value)) return 'n/a';
-    return `${Math.round(value * 1000) / 10}%`;
+    if (value == null || Number.isNaN(value)) return "n/a"
+    return `${Math.round(value * 1000) / 10}%`
   }
 
   function formatUtc(value) {
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) return value || 'n/a';
-    return parsed.toLocaleString('en-GB', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
+    const parsed = new Date(value)
+    if (Number.isNaN(parsed.getTime())) return value || "n/a"
+    return parsed.toLocaleString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
       hour12: false,
-      timeZone: 'UTC',
-    });
+      timeZone: "UTC",
+    })
   }
 
   function formatAsOfDate(value) {
-    return new Date(`${value}T00:00:00Z`).toLocaleDateString('en-GB', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'UTC',
-    });
+    return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    })
   }
 
   function rgba(color, alpha) {
-    const value = String(color || '').trim();
-    if (!value) return `rgba(128, 128, 128, ${alpha})`;
-    if (value.startsWith('#')) {
-      let hex = value.slice(1);
+    const value = String(color || "").trim()
+    if (!value) return `rgba(128, 128, 128, ${alpha})`
+    if (value.startsWith("#")) {
+      let hex = value.slice(1)
       if (hex.length === 3) {
-        hex = hex.split('').map((char) => char + char).join('');
+        hex = hex
+          .split("")
+          .map((char) => char + char)
+          .join("")
       }
-      const parsed = Number.parseInt(hex, 16);
-      if (Number.isNaN(parsed)) return `rgba(128, 128, 128, ${alpha})`;
-      return `rgba(${(parsed >> 16) & 255}, ${(parsed >> 8) & 255}, ${parsed & 255}, ${alpha})`;
+      const parsed = Number.parseInt(hex, 16)
+      if (Number.isNaN(parsed)) return `rgba(128, 128, 128, ${alpha})`
+      return `rgba(${(parsed >> 16) & 255}, ${(parsed >> 8) & 255}, ${parsed & 255}, ${alpha})`
     }
-    return value;
+    return value
   }
 
   function chartColors() {
-    const styles = getComputedStyle(document.documentElement);
-    const read = (name) => styles.getPropertyValue(name).trim();
+    const styles = getComputedStyle(document.documentElement)
+
+    function read(name) {
+      return styles.getPropertyValue(name).trim()
+    }
+
     return {
-      text: read('--text'),
-      muted: read('--muted'),
-      border: read('--border'),
-      grid: read('--grid'),
-      surface: read('--surface-solid'),
-      tooltipBg: read('--tooltip-bg'),
-      green: read('--green'),
-      greenBright: read('--green-bright'),
-      blue: read('--blue'),
-      amber: read('--amber'),
-      coral: read('--coral'),
-      purple: read('--purple'),
-      cyan: read('--cyan'),
-      slate: read('--slate'),
-      indigo: read('--indigo'),
-      cal0: read('--cal-0'),
-      cal1: read('--cal-1'),
-      cal2: read('--cal-2'),
-      cal3: read('--cal-3'),
-      cal4: read('--cal-4'),
-    };
+      text: read("--text"),
+      muted: read("--muted"),
+      border: read("--border"),
+      grid: read("--grid"),
+      surface: read("--surface-solid"),
+      tooltipBg: read("--tooltip-bg"),
+      green: read("--green"),
+      greenBright: read("--green-bright"),
+      blue: read("--blue"),
+      amber: read("--amber"),
+      coral: read("--coral"),
+      purple: read("--purple"),
+      cyan: read("--cyan"),
+      slate: read("--slate"),
+      indigo: read("--indigo"),
+      cal0: read("--cal-0"),
+      cal1: read("--cal-1"),
+      cal2: read("--cal-2"),
+      cal3: read("--cal-3"),
+      cal4: read("--cal-4"),
+    }
   }
 
   async function loadData() {
-    const names = ['meta', 'github', 'trac', 'events', 'proposals', 'scatter'];
+    const names = ["meta", "github", "trac", "events", "proposals", "scatter"]
     const entries = await Promise.all(
       names.map(async (name) => {
-        const response = await fetch(`./data/${name}.json`, { cache: 'no-store' });
+        const response = await fetch(`./data/${name}.json`, { cache: "no-store" })
         if (!response.ok) {
-          throw new Error(`Failed to load ${name}.json (${response.status})`);
+          throw new Error(`Failed to load ${name}.json (${response.status})`)
         }
-        return [name, await response.json()];
-      })
-    );
-    state.data = Object.fromEntries(entries);
+        return [name, await response.json()]
+      }),
+    )
+    state.data = Object.fromEntries(entries)
   }
 
   function axisBase(colors) {
@@ -124,54 +131,54 @@
       axisLabel: { color: colors.muted, fontSize: 11 },
       splitLine: { lineStyle: { color: colors.grid } },
       nameTextStyle: { color: colors.muted, fontSize: 11 },
-    };
+    }
   }
 
   function tooltipBase(colors, trigger) {
     return {
-      trigger: trigger || 'axis',
+      trigger: trigger || "axis",
       backgroundColor: colors.tooltipBg,
       borderColor: colors.border,
       borderWidth: 1,
       padding: [10, 12],
       textStyle: { color: colors.text, fontSize: 12 },
-      extraCssText: 'border-radius: 12px; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22);',
-      axisPointer: { type: 'line', lineStyle: { color: colors.border } },
-    };
+      extraCssText: "border-radius: 12px; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22);",
+      axisPointer: { type: "line", lineStyle: { color: colors.border } },
+    }
   }
 
   function legendBase(colors) {
     return {
-      type: 'scroll',
+      type: "scroll",
       top: 0,
       left: 0,
       right: 0,
       itemWidth: 10,
       itemHeight: 10,
       itemGap: 14,
-      icon: 'roundRect',
+      icon: "roundRect",
       textStyle: { color: colors.muted, fontSize: 11 },
       pageIconColor: colors.green,
       pageTextStyle: { color: colors.muted },
-    };
+    }
   }
 
   function defaultZoomStart(dates, monthsBack) {
-    if (!dates || dates.length <= monthsBack) return 0;
-    return ((dates.length - monthsBack) / dates.length) * 100;
+    if (!dates || dates.length <= monthsBack) return 0
+    return ((dates.length - monthsBack) / dates.length) * 100
   }
 
   function zoomBase(colors, start) {
     return [
-      { type: 'inside', start, end: 100, minValueSpan: 6 },
+      { type: "inside", start, end: 100, minValueSpan: 6 },
       {
-        type: 'slider',
+        type: "slider",
         start,
         end: 100,
         height: 16,
         bottom: 4,
         borderColor: colors.border,
-        backgroundColor: 'transparent',
+        backgroundColor: "transparent",
         fillerColor: rgba(colors.green, 0.14),
         handleStyle: { color: colors.green, borderColor: colors.green },
         moveHandleStyle: { color: colors.green },
@@ -185,74 +192,74 @@
           areaStyle: { color: rgba(colors.green, 0.18) },
         },
       },
-    ];
+    ]
   }
 
   function axisNumberTooltip(params) {
-    if (!params || !params.length) return '';
-    const header = `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(params[0].axisValue)}</div>`;
+    if (!params || !params.length) return ""
+    const header = `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(params[0].axisValue)}</div>`
     const rows = params
       .map((item) => {
-        const value = item.value == null ? 0 : item.value;
-        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:160px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatNumber(value)}</b></div>`;
+        const value = item.value == null ? 0 : item.value
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:160px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatNumber(value)}</b></div>`
       })
-      .join('');
-    return header + rows;
+      .join("")
+    return header + rows
   }
 
   function emptyChartOption(colors, message) {
     return {
       title: {
         text: message,
-        left: 'center',
-        top: 'middle',
+        left: "center",
+        top: "middle",
         textStyle: { color: colors.muted, fontSize: 13, fontWeight: 500 },
       },
-    };
+    }
   }
 
   function flowOption(colors, monthly, options) {
-    const opts = options || {};
-    const dates = monthly.dates || [];
+    const opts = options || {}
+    const dates = monthly.dates || []
     const series = [
       {
-        name: 'Opened',
-        type: 'bar',
+        name: "Opened",
+        type: "bar",
         data: monthly.opened || [],
         barMaxWidth: 12,
         itemStyle: { color: colors.green, borderRadius: [3, 3, 0, 0] },
-        emphasis: { focus: 'series' },
+        emphasis: { focus: "series" },
       },
       {
-        name: 'Closed',
-        type: 'bar',
+        name: "Closed",
+        type: "bar",
         data: monthly.closed || [],
         barMaxWidth: 12,
         itemStyle: { color: colors.coral, borderRadius: [3, 3, 0, 0] },
-        emphasis: { focus: 'series' },
+        emphasis: { focus: "series" },
       },
       {
-        name: 'Open backlog',
-        type: 'line',
+        name: "Open backlog",
+        type: "line",
         yAxisIndex: 1,
         data: monthly.open_total || [],
         smooth: true,
-        symbol: 'none',
+        symbol: "none",
         lineStyle: { width: 2.5, color: colors.slate },
         itemStyle: { color: colors.slate },
         areaStyle: { color: rgba(colors.slate, 0.07) },
       },
-    ];
+    ]
     return {
       animationDuration: 500,
       grid: { left: 10, right: 12, top: 36, bottom: 54, containLabel: true },
       legend: legendBase(colors),
       tooltip: {
-        ...tooltipBase(colors, 'axis'),
+        ...tooltipBase(colors, "axis"),
         formatter: axisNumberTooltip,
       },
       xAxis: {
-        type: 'category',
+        type: "category",
         data: dates,
         boundaryGap: true,
         ...axisBase(colors),
@@ -261,7 +268,7 @@
       },
       yAxis: [
         {
-          type: 'value',
+          type: "value",
           ...axisBase(colors),
           axisLabel: {
             color: colors.muted,
@@ -270,8 +277,8 @@
           },
         },
         {
-          type: 'value',
-          position: 'right',
+          type: "value",
+          position: "right",
           ...axisBase(colors),
           splitLine: { show: false },
           axisLabel: {
@@ -283,21 +290,21 @@
       ],
       dataZoom: zoomBase(colors, defaultZoomStart(dates, opts.monthsBack || 12)),
       series,
-    };
+    }
   }
 
   function prOutcomesOption(colors, monthly) {
-    const dates = monthly.dates || [];
+    const dates = monthly.dates || []
     return {
       animationDuration: 500,
       grid: { left: 10, right: 12, top: 36, bottom: 50, containLabel: true },
       legend: legendBase(colors),
       tooltip: {
-        ...tooltipBase(colors, 'axis'),
+        ...tooltipBase(colors, "axis"),
         formatter: axisNumberTooltip,
       },
       xAxis: {
-        type: 'category',
+        type: "category",
         data: dates,
         boundaryGap: true,
         ...axisBase(colors),
@@ -305,7 +312,7 @@
         axisLabel: { color: colors.muted, fontSize: 11, hideOverlap: true },
       },
       yAxis: {
-        type: 'value',
+        type: "value",
         ...axisBase(colors),
         axisLabel: {
           color: colors.muted,
@@ -316,48 +323,56 @@
       dataZoom: zoomBase(colors, defaultZoomStart(dates, 12)),
       series: [
         {
-          name: 'Merged',
-          type: 'bar',
-          stack: 'outcomes',
+          name: "Merged",
+          type: "bar",
+          stack: "outcomes",
           data: monthly.resolved || [],
           barMaxWidth: 14,
           itemStyle: { color: colors.green },
-          emphasis: { focus: 'series' },
+          emphasis: { focus: "series" },
         },
         {
-          name: 'Closed without merge',
-          type: 'bar',
-          stack: 'outcomes',
+          name: "Closed without merge",
+          type: "bar",
+          stack: "outcomes",
           data: monthly.closed_unmerged || [],
           barMaxWidth: 14,
           itemStyle: { color: colors.coral, borderRadius: [3, 3, 0, 0] },
-          emphasis: { focus: 'series' },
+          emphasis: { focus: "series" },
         },
       ],
-    };
+    }
   }
 
   function releasesOption(colors, releases) {
-    if (!releases || !releases.length) return emptyChartOption(colors, 'No release data is available');
+    if (!releases || !releases.length)
+      return emptyChartOption(colors, "No release data is available")
     const typeMeta = [
-      { key: 'feature', name: 'Feature', y: 0, color: colors.green, size: 11, showLabel: true },
-      { key: 'patch', name: 'Patch', y: 1, color: colors.blue, size: 6, showLabel: false },
-      { key: 'prerelease', name: 'Prerelease', y: 2, color: colors.amber, size: 5, showLabel: false },
-    ];
+      { key: "feature", name: "Feature", y: 0, color: colors.green, size: 11, showLabel: true },
+      { key: "patch", name: "Patch", y: 1, color: colors.blue, size: 6, showLabel: false },
+      {
+        key: "prerelease",
+        name: "Prerelease",
+        y: 2,
+        color: colors.amber,
+        size: 5,
+        showLabel: false,
+      },
+    ]
     const series = typeMeta.map((meta) => {
       const points = releases
         .filter((release) => release.type === meta.key)
-        .map((release) => [release.date, meta.y, release.version, release.url]);
+        .map((release) => [release.date, meta.y, release.version, release.url])
       return {
         name: meta.name,
-        type: 'scatter',
+        type: "scatter",
         data: points,
         symbolSize: meta.size,
-        itemStyle: { color: meta.color, opacity: meta.key === 'patch' ? 0.85 : 1 },
+        itemStyle: { color: meta.color, opacity: meta.key === "patch" ? 0.85 : 1 },
         label: meta.showLabel
           ? {
               show: true,
-              position: 'top',
+              position: "top",
               distance: 4,
               formatter: (params) => params.data[2],
               color: colors.muted,
@@ -367,43 +382,46 @@
           : { show: false },
         labelLayout: meta.showLabel ? { hideOverlap: true } : undefined,
         emphasis: { scale: 1.6 },
-      };
-    });
+      }
+    })
     const timestamps = releases
       .map((release) => new Date(`${release.date}T00:00:00Z`).getTime())
-      .filter((value) => !Number.isNaN(value));
-    const minTime = timestamps.length ? Math.min(...timestamps) : Date.now() - 10 * 365 * 86400000;
-    const maxTime = timestamps.length ? Math.max(...timestamps) : Date.now();
-    const cutoff = maxTime - 10 * 365 * 86400000;
+      .filter((value) => !Number.isNaN(value))
+    const minTime = timestamps.length ? Math.min(...timestamps) : Date.now() - 10 * 365 * 86_400_000
+    const maxTime = timestamps.length ? Math.max(...timestamps) : Date.now()
+    const cutoff = maxTime - 10 * 365 * 86_400_000
     const start =
       maxTime > minTime
-        ? Math.max(0, Math.min(100, ((Math.max(cutoff, minTime) - minTime) / (maxTime - minTime)) * 100))
-        : 0;
+        ? Math.max(
+            0,
+            Math.min(100, ((Math.max(cutoff, minTime) - minTime) / (maxTime - minTime)) * 100),
+          )
+        : 0
     return {
       animationDuration: 500,
       grid: { left: 10, right: 18, top: 30, bottom: 44, containLabel: true },
       legend: legendBase(colors),
       tooltip: {
-        ...tooltipBase(colors, 'item'),
+        ...tooltipBase(colors, "item"),
         formatter(params) {
-          const point = params.data || [];
-          return `<div style="font-weight:750">${escapeHtml(point[2] || params.name)}</div><div style="color:${colors.muted}">${escapeHtml(params.seriesName)} · ${escapeHtml(point[0] || '')}</div>`;
+          const point = params.data || []
+          return `<div style="font-weight:750">${escapeHtml(point[2] || params.name)}</div><div style="color:${colors.muted}">${escapeHtml(params.seriesName)} · ${escapeHtml(point[0] || "")}</div>`
         },
       },
       xAxis: {
-        type: 'time',
+        type: "time",
         ...axisBase(colors),
         splitLine: { show: false },
         axisLabel: {
           color: colors.muted,
           fontSize: 10,
-          formatter: '{yyyy}',
+          formatter: "{yyyy}",
           hideOverlap: true,
         },
       },
       yAxis: {
-        type: 'category',
-        data: ['Feature', 'Patch', 'Prerelease'],
+        type: "category",
+        data: ["Feature", "Patch", "Prerelease"],
         inverse: true,
         ...axisBase(colors),
         axisLine: { show: false },
@@ -411,21 +429,21 @@
         axisLabel: { color: colors.muted, fontSize: 10 },
       },
       dataZoom: [
-        { type: 'inside', start, end: 100 },
+        { type: "inside", start, end: 100 },
         {
-          type: 'slider',
+          type: "slider",
           start,
           end: 100,
           height: 14,
           bottom: 2,
           borderColor: colors.border,
-          backgroundColor: 'transparent',
+          backgroundColor: "transparent",
           fillerColor: rgba(colors.green, 0.14),
           handleStyle: { color: colors.green },
           textStyle: { color: colors.muted, fontSize: 10 },
           dataBackground: {
             lineStyle: { color: colors.border },
-            areaStyle: { color: rgba(colors.slate, 0.10) },
+            areaStyle: { color: rgba(colors.slate, 0.1) },
           },
           selectedDataBackground: {
             lineStyle: { color: colors.green },
@@ -434,56 +452,56 @@
         },
       ],
       series,
-    };
+    }
   }
 
   function allMonthDates(seriesList) {
-    const set = new Set();
+    const set = new Set()
     seriesList.forEach((series) => {
-      (series.dates || []).forEach((item) => set.add(item));
-    });
-    return Array.from(set).sort();
+      ;(series.dates || []).forEach((item) => set.add(item))
+    })
+    return [...set].sort()
   }
 
   function alignValues(dates, sourceDates, values) {
-    const map = new Map();
-    (sourceDates || []).forEach((key, index) => map.set(key, values[index]));
-    return dates.map((key) => (map.has(key) ? map.get(key) : null));
+    const map = new Map()
+    ;(sourceDates || []).forEach((key, index) => map.set(key, values[index]))
+    return dates.map((key) => (map.has(key) ? map.get(key) : null))
   }
 
   function contributorsOption(colors, data) {
-    const trac = data.trac.monthly;
-    const django = data.github.django.monthly;
-    const other = data.github.org.other.monthly;
-    const allDates = allMonthDates([trac, django, other]);
-    const limit = state.contribRange === 'all' ? 0 : Number(state.contribRange);
-    const dates = limit ? allDates.slice(-limit) : allDates;
+    const trac = data.trac.monthly
+    const django = data.github.django.monthly
+    const other = data.github.org.other.monthly
+    const allDates = allMonthDates([trac, django, other])
+    const limit = state.contribRange === "all" ? 0 : Number(state.contribRange)
+    const dates = limit ? allDates.slice(-limit) : allDates
     const definitions = [
-      { name: 'Trac', color: colors.green, source: trac },
-      { name: 'django/django', color: colors.blue, source: django },
-      { name: 'Other django repositories', color: colors.amber, source: other },
-    ];
+      { name: "Trac", color: colors.green, source: trac },
+      { name: "django/django", color: colors.blue, source: django },
+      { name: "Other django repositories", color: colors.amber, source: other },
+    ]
     const series = definitions.map((definition) => ({
       name: definition.name,
-      type: 'line',
+      type: "line",
       data: alignValues(dates, definition.source.dates, definition.source.contributors),
       smooth: true,
-      symbol: 'none',
+      symbol: "none",
       connectNulls: true,
       lineStyle: { width: 2.2, color: definition.color },
       itemStyle: { color: definition.color },
-      emphasis: { focus: 'series' },
-    }));
+      emphasis: { focus: "series" },
+    }))
     return {
       animationDuration: 500,
       grid: { left: 8, right: 14, top: 36, bottom: 12, containLabel: true },
       legend: legendBase(colors),
       tooltip: {
-        ...tooltipBase(colors, 'axis'),
+        ...tooltipBase(colors, "axis"),
         formatter: axisNumberTooltip,
       },
       xAxis: {
-        type: 'category',
+        type: "category",
         data: dates,
         boundaryGap: false,
         ...axisBase(colors),
@@ -491,7 +509,7 @@
         axisLabel: { color: colors.muted, fontSize: 11, hideOverlap: true },
       },
       yAxis: {
-        type: 'value',
+        type: "value",
         min: 0,
         ...axisBase(colors),
         axisLabel: {
@@ -501,36 +519,37 @@
         },
       },
       series,
-    };
+    }
   }
 
   function reviewsOption(colors, reviews) {
-    const monthly = (reviews && reviews.monthly) || { dates: [] };
-    const dates = monthly.dates || [];
+    const monthly = reviews?.monthly || { dates: [] }
+    const dates = monthly.dates || []
     const definitions = [
-      { name: 'Django organization members', key: 'org_members', color: colors.green },
-      { name: '5+ commits to main', key: 'committers_5plus', color: colors.blue },
-      { name: 'Under 5 commits', key: 'under_5_commits', color: colors.amber },
-    ];
+      { name: "Django organization members", key: "org_members", color: colors.green },
+      { name: "5+ commits to main", key: "committers_5plus", color: colors.blue },
+      { name: "Under 5 commits", key: "under_5_commits", color: colors.amber },
+    ]
     return {
       animationDuration: 500,
       grid: { left: 10, right: 14, top: 36, bottom: 50, containLabel: true },
       legend: legendBase(colors),
       tooltip: {
-        ...tooltipBase(colors, 'axis'),
+        ...tooltipBase(colors, "axis"),
         formatter(params) {
-          if (!params || !params.length) return '';
-          const total = params.reduce((sum, item) => sum + (item.value || 0), 0);
+          if (!params || !params.length) return ""
+          const total = params.reduce((sum, item) => sum + (item.value || 0), 0)
           const rows = params
             .map(
-              (item) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:220px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatNumber(item.value || 0)}</b></div>`
+              (item) =>
+                `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:220px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatNumber(item.value || 0)}</b></div>`,
             )
-            .join('');
-          return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(params[0].axisValue)}</div>${rows}<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px"><span>Total</span><b>${formatNumber(total)}</b></div>`;
+            .join("")
+          return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(params[0].axisValue)}</div>${rows}<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px"><span>Total</span><b>${formatNumber(total)}</b></div>`
         },
       },
       xAxis: {
-        type: 'category',
+        type: "category",
         data: dates,
         boundaryGap: true,
         ...axisBase(colors),
@@ -538,7 +557,7 @@
         axisLabel: { color: colors.muted, fontSize: 11, hideOverlap: true },
       },
       yAxis: {
-        type: 'value',
+        type: "value",
         ...axisBase(colors),
         axisLabel: {
           color: colors.muted,
@@ -549,71 +568,78 @@
       dataZoom: zoomBase(colors, defaultZoomStart(dates, 12)),
       series: definitions.map((definition, index) => ({
         name: definition.name,
-        type: 'bar',
-        stack: 'reviews',
+        type: "bar",
+        stack: "reviews",
         data: monthly[definition.key] || [],
         barMaxWidth: 14,
         itemStyle: {
           color: definition.color,
           borderRadius: index === definitions.length - 1 ? [3, 3, 0, 0] : [0, 0, 0, 0],
         },
-        emphasis: { focus: 'series' },
+        emphasis: { focus: "series" },
       })),
-    };
+    }
   }
 
-  function aiShareSeries(ai) {
-    const m = ai.monthly;
+  function aiShareSeries({ monthly: m }) {
     const totals = m.dates.map(
-      (_, index) => (m.used[index] || 0) + (m.not_used[index] || 0) + (m.undisclosed[index] || 0)
-    );
-    const share = (values) =>
-      values.map((value, index) => (totals[index] ? (value / totals[index]) * 100 : 0));
+      (_, index) => (m.used[index] || 0) + (m.not_used[index] || 0) + (m.undisclosed[index] || 0),
+    )
+
+    function share(values) {
+      return values.map((value, index) => (totals[index] ? (value / totals[index]) * 100 : 0))
+    }
+
     return {
       totals,
       used: share(m.used),
       not_used: share(m.not_used),
       undisclosed: share(m.undisclosed),
-    };
+    }
   }
 
   function aiOption(colors, ai) {
-    const monthly = (ai && ai.monthly) || { dates: [] };
-    const dates = monthly.dates || [];
-    if (!dates.length) return emptyChartOption(colors, 'No AI disclosure data is available');
-    const usedValues = monthly.used || [];
-    const notUsedValues = monthly.not_used || [];
-    const undisclosedValues = monthly.undisclosed || [];
-    const shares = aiShareSeries(ai);
+    const monthly = ai?.monthly || { dates: [] }
+    const dates = monthly.dates || []
+    if (!dates.length) return emptyChartOption(colors, "No AI disclosure data is available")
+    const usedValues = monthly.used || []
+    const notUsedValues = monthly.not_used || []
+    const undisclosedValues = monthly.undisclosed || []
+    const shares = aiShareSeries(ai)
     return {
       animationDuration: 500,
       grid: { left: 8, right: 14, top: 38, bottom: 16, containLabel: true },
       legend: legendBase(colors),
       tooltip: {
-        ...tooltipBase(colors, 'axis'),
+        ...tooltipBase(colors, "axis"),
         formatter(params) {
-          if (!params || !params.length) return '';
-          const index = params[0].dataIndex;
-          const total = shares.totals[index] || 0;
-          const used = usedValues[index] || 0;
-          const notUsed = notUsedValues[index] || 0;
-          const undisclosed = undisclosedValues[index] || 0;
-          const pct = (value) => (total ? `${Math.round((value / total) * 1000) / 10}%` : '0%');
-          const markerFor = (name) => {
-            const match = params.find((item) => item.seriesName === name);
-            return match ? match.marker : '';
-          };
+          if (!params || !params.length) return ""
+          const index = params[0].dataIndex
+          const total = shares.totals[index] || 0
+          const used = usedValues[index] || 0
+          const notUsed = notUsedValues[index] || 0
+          const undisclosed = undisclosedValues[index] || 0
+
+          function pct(value) {
+            return total ? `${Math.round((value / total) * 1000) / 10}%` : "0%"
+          }
+
+          function markerFor(name) {
+            const match = params.find((item) => item.seriesName === name)
+            return match ? match.marker : ""
+          }
+
           const rows = [
-            `<div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor('AI tools used')}AI tools used</span><b>${formatNumber(used)} · ${pct(used)}</b></div>`,
-            `<div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor('No AI tools')}No AI tools</span><b>${formatNumber(notUsed)} · ${pct(notUsed)}</b></div>`,
-            `<div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor('No disclosure')}No disclosure</span><b>${formatNumber(undisclosed)} · ${pct(undisclosed)}</b></div>`,
+            `<div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor("AI tools used")}AI tools used</span><b>${formatNumber(used)} · ${pct(used)}</b></div>`,
+            `<div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor("No AI tools")}No AI tools</span><b>${formatNumber(notUsed)} · ${pct(notUsed)}</b></div>`,
+            `<div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor("No disclosure")}No disclosure</span><b>${formatNumber(undisclosed)} · ${pct(undisclosed)}</b></div>`,
             `<div style="display:flex;justify-content:space-between;gap:20px;margin-top:4px"><span>Total</span><b>${formatNumber(total)}</b></div>`,
-          ];
-          return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(params[0].axisValue)}</div>${rows.join('')}`;
+          ]
+          return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(params[0].axisValue)}</div>${rows.join("")}`
         },
       },
       xAxis: {
-        type: 'category',
+        type: "category",
         data: dates,
         boundaryGap: true,
         ...axisBase(colors),
@@ -621,82 +647,84 @@
         axisLabel: { color: colors.muted, fontSize: 11, hideOverlap: true },
       },
       yAxis: {
-        type: 'value',
+        type: "value",
         min: 0,
         max: 100,
         ...axisBase(colors),
         axisLabel: {
           color: colors.muted,
           fontSize: 11,
-          formatter: '{value}%',
+          formatter: "{value}%",
         },
       },
       series: [
         {
-          name: 'AI tools used',
-          type: 'bar',
-          stack: 'prs',
+          name: "AI tools used",
+          type: "bar",
+          stack: "prs",
           data: shares.used,
           barMaxWidth: 20,
           itemStyle: { color: colors.purple },
-          emphasis: { focus: 'series' },
+          emphasis: { focus: "series" },
         },
         {
-          name: 'No AI tools',
-          type: 'bar',
-          stack: 'prs',
+          name: "No AI tools",
+          type: "bar",
+          stack: "prs",
           data: shares.not_used,
           barMaxWidth: 20,
           itemStyle: { color: colors.cyan },
-          emphasis: { focus: 'series' },
+          emphasis: { focus: "series" },
         },
         {
-          name: 'No disclosure',
-          type: 'bar',
-          stack: 'prs',
+          name: "No disclosure",
+          type: "bar",
+          stack: "prs",
           data: shares.undisclosed,
           barMaxWidth: 20,
           itemStyle: { color: rgba(colors.slate, 0.35) },
-          emphasis: { focus: 'series' },
+          emphasis: { focus: "series" },
         },
       ],
-    };
+    }
   }
 
   function patchOption(colors, trac) {
-    const monthly = trac.monthly || { dates: [] };
-    const dates = monthly.dates || [];
-    const withPatch = monthly.closed_with_patch || [];
-    const withoutPatch = monthly.closed_without_patch || [];
+    const monthly = trac.monthly || { dates: [] }
+    const dates = monthly.dates || []
+    const withPatch = monthly.closed_with_patch || []
+    const withoutPatch = monthly.closed_without_patch || []
     const shares = dates.map((_, index) => {
-      const total = (withPatch[index] || 0) + (withoutPatch[index] || 0);
-      return total ? Math.round(((withoutPatch[index] || 0) / total) * 1000) / 10 : null;
-    });
+      const total = (withPatch[index] || 0) + (withoutPatch[index] || 0)
+      return total ? Math.round(((withoutPatch[index] || 0) / total) * 1000) / 10 : null
+    })
     return {
       animationDuration: 500,
       grid: { left: 8, right: 14, top: 36, bottom: 50, containLabel: true },
       legend: legendBase(colors),
       tooltip: {
-        ...tooltipBase(colors, 'axis'),
+        ...tooltipBase(colors, "axis"),
         formatter(params) {
-          if (!params || !params.length) return '';
-          const index = params[0].dataIndex;
-          const withCount = withPatch[index] || 0;
-          const withoutCount = withoutPatch[index] || 0;
-          const total = withCount + withoutCount;
-          const shareValue = total ? `${Math.round((withoutCount / total) * 1000) / 10}%` : 'n/a';
-          const markerFor = (name) => {
-            const match = params.find((item) => item.seriesName === name);
-            return match ? match.marker : '';
-          };
+          if (!params || !params.length) return ""
+          const index = params[0].dataIndex
+          const withCount = withPatch[index] || 0
+          const withoutCount = withoutPatch[index] || 0
+          const total = withCount + withoutCount
+          const shareValue = total ? `${Math.round((withoutCount / total) * 1000) / 10}%` : "n/a"
+
+          function markerFor(name) {
+            const match = params.find((item) => item.seriesName === name)
+            return match ? match.marker : ""
+          }
+
           return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(params[0].axisValue)}</div>
-            <div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor('With patch')}With patch</span><b>${formatNumber(withCount)}</b></div>
-            <div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor('Without patch')}Without patch</span><b>${formatNumber(withoutCount)}</b></div>
-            <div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor('Share without patch')}Share without patch</span><b>${shareValue}</b></div>`;
+            <div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor("With patch")}With patch</span><b>${formatNumber(withCount)}</b></div>
+            <div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor("Without patch")}Without patch</span><b>${formatNumber(withoutCount)}</b></div>
+            <div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor("Share without patch")}Share without patch</span><b>${shareValue}</b></div>`
         },
       },
       xAxis: {
-        type: 'category',
+        type: "category",
         data: dates,
         boundaryGap: true,
         ...axisBase(colors),
@@ -705,7 +733,7 @@
       },
       yAxis: [
         {
-          type: 'value',
+          type: "value",
           min: 0,
           ...axisBase(colors),
           axisLabel: {
@@ -715,8 +743,8 @@
           },
         },
         {
-          type: 'value',
-          position: 'right',
+          type: "value",
+          position: "right",
           min: 0,
           max: 100,
           ...axisBase(colors),
@@ -724,47 +752,47 @@
           axisLabel: {
             color: colors.muted,
             fontSize: 11,
-            formatter: '{value}%',
+            formatter: "{value}%",
           },
         },
       ],
       dataZoom: zoomBase(colors, defaultZoomStart(dates, 12)),
       series: [
         {
-          name: 'With patch',
-          type: 'bar',
-          stack: 'closed',
+          name: "With patch",
+          type: "bar",
+          stack: "closed",
           data: withPatch,
           barMaxWidth: 14,
           itemStyle: { color: colors.green, borderRadius: [2, 2, 0, 0] },
-          emphasis: { focus: 'series' },
+          emphasis: { focus: "series" },
         },
         {
-          name: 'Without patch',
-          type: 'bar',
-          stack: 'closed',
+          name: "Without patch",
+          type: "bar",
+          stack: "closed",
           data: withoutPatch,
           barMaxWidth: 14,
           itemStyle: { color: colors.coral, borderRadius: [2, 2, 0, 0] },
-          emphasis: { focus: 'series' },
+          emphasis: { focus: "series" },
         },
         {
-          name: 'Share without patch',
-          type: 'line',
+          name: "Share without patch",
+          type: "line",
           yAxisIndex: 1,
           data: shares,
           smooth: true,
-          symbol: 'none',
+          symbol: "none",
           lineStyle: { width: 2.2, color: colors.slate },
           itemStyle: { color: colors.slate },
         },
       ],
-    };
+    }
   }
 
   function resolutionOption(colors, trac) {
-    const dates = trac.monthly.dates || [];
-    const rows = trac.resolution_monthly || [];
+    const dates = trac.monthly.dates || []
+    const rows = trac.resolution_monthly || []
     const palette = {
       fixed: colors.green,
       invalid: colors.slate,
@@ -774,38 +802,39 @@
       needsinfo: colors.purple,
       needsnewfeatureprocess: colors.blue,
       unset: colors.indigo,
-    };
+    }
     const series = rows.map((row, index) => ({
       name: row.resolution,
-      type: 'bar',
-      stack: 'resolutions',
+      type: "bar",
+      stack: "resolutions",
       data: row.data,
       barMaxWidth: 14,
       itemStyle: {
         color: palette[row.resolution] || colors.slate,
         borderRadius: index === rows.length - 1 ? [2, 2, 0, 0] : [0, 0, 0, 0],
       },
-      emphasis: { focus: 'series' },
-    }));
+      emphasis: { focus: "series" },
+    }))
     return {
       animationDuration: 500,
       grid: { left: 8, right: 14, top: 36, bottom: 50, containLabel: true },
       legend: legendBase(colors),
       tooltip: {
-        ...tooltipBase(colors, 'axis'),
+        ...tooltipBase(colors, "axis"),
         formatter(params) {
-          if (!params || !params.length) return '';
-          const total = params.reduce((sum, item) => sum + (item.value || 0), 0);
+          if (!params || !params.length) return ""
+          const total = params.reduce((sum, item) => sum + (item.value || 0), 0)
           const rows = params
             .map(
-              (item) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:170px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatNumber(item.value || 0)}</b></div>`
+              (item) =>
+                `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:170px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatNumber(item.value || 0)}</b></div>`,
             )
-            .join('');
-          return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(params[0].axisValue)}</div>${rows}<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px"><span>Total</span><b>${formatNumber(total)}</b></div>`;
+            .join("")
+          return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(params[0].axisValue)}</div>${rows}<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px"><span>Total</span><b>${formatNumber(total)}</b></div>`
         },
       },
       xAxis: {
-        type: 'category',
+        type: "category",
         data: dates,
         boundaryGap: true,
         ...axisBase(colors),
@@ -813,7 +842,7 @@
         axisLabel: { color: colors.muted, fontSize: 11, hideOverlap: true },
       },
       yAxis: {
-        type: 'value',
+        type: "value",
         ...axisBase(colors),
         axisLabel: {
           color: colors.muted,
@@ -823,24 +852,24 @@
       },
       dataZoom: zoomBase(colors, defaultZoomStart(dates, 12)),
       series,
-    };
+    }
   }
 
   function openTypeOption(colors, summary) {
-    const entries = Object.entries(summary.open_by_type || {}).sort((a, b) => b[1] - a[1]);
-    const total = entries.reduce((sum, entry) => sum + entry[1], 0);
+    const entries = Object.entries(summary.open_by_type || {}).sort((a, b) => b[1] - a[1])
+    const total = entries.reduce((sum, entry) => sum + entry[1], 0)
     return {
       tooltip: {
-        ...tooltipBase(colors, 'item'),
+        ...tooltipBase(colors, "item"),
         formatter: (params) =>
           `${params.marker}${escapeHtml(params.name)}<br><b>${formatNumber(params.value)}</b> · ${params.percent}%`,
       },
       legend: {
-        type: 'plain',
-        orient: 'vertical',
+        type: "plain",
+        orient: "vertical",
         left: 0,
-        top: 'middle',
-        icon: 'circle',
+        top: "middle",
+        icon: "circle",
         itemWidth: 8,
         itemHeight: 8,
         itemGap: 8,
@@ -848,114 +877,125 @@
       },
       title: {
         text: formatNumber(total),
-        subtext: 'open tickets',
-        left: 'center',
-        top: '36%',
+        subtext: "open tickets",
+        left: "center",
+        top: "36%",
         textStyle: { color: colors.text, fontSize: 24, fontWeight: 800 },
         subtextStyle: { color: colors.muted, fontSize: 11 },
       },
       series: [
         {
-          type: 'pie',
-          radius: ['50%', '72%'],
-          center: ['50%', '45%'],
+          type: "pie",
+          radius: ["50%", "72%"],
+          center: ["50%", "45%"],
           avoidLabelOverlap: true,
           itemStyle: { borderColor: colors.surface, borderWidth: 2, borderRadius: 4 },
           label: { show: false },
           labelLine: { show: false },
           emphasis: { scale: true, scaleSize: 4 },
           data: entries.map(([name, value]) => ({ name, value })),
-          color: [colors.green, colors.blue, colors.amber, colors.slate, colors.purple, colors.coral],
+          color: [
+            colors.green,
+            colors.blue,
+            colors.amber,
+            colors.slate,
+            colors.purple,
+            colors.coral,
+          ],
         },
       ],
-    };
+    }
   }
 
   function openFlagsOption(colors, summary) {
-    const flags = summary.open_flags || {};
-    const hasPatch = flags.has_patch || 0;
-    const noPatch = flags.no_patch || 0;
-    const needsAttention = flags.needs_attention || 0;
-    const readyForReview = hasPatch - needsAttention;
+    const flags = summary.open_flags || {}
+    const hasPatch = flags.has_patch || 0
+    const noPatch = flags.no_patch || 0
+    const needsAttention = flags.needs_attention || 0
+    const readyForReview = hasPatch - needsAttention
     return {
       tooltip: {
-        ...tooltipBase(colors, 'item'),
+        ...tooltipBase(colors, "item"),
         formatter: (params) => {
-          if (params.name === 'Has patch') {
-            return `${params.marker}Has patch<br><b>${formatNumber(hasPatch)}</b> open tickets · ${params.percent}%`;
+          if (params.name === "Has patch") {
+            return `${params.marker}Has patch<br><b>${formatNumber(hasPatch)}</b> open tickets · ${params.percent}%`
           }
-          if (params.name === 'No patch') {
-            return `${params.marker}No patch<br><b>${formatNumber(noPatch)}</b> open tickets · ${params.percent}%<br>Easy pickings: ${formatNumber(flags.easy_pickings || 0)}`;
+          if (params.name === "No patch") {
+            return `${params.marker}No patch<br><b>${formatNumber(noPatch)}</b> open tickets · ${params.percent}%<br>Easy pickings: ${formatNumber(flags.easy_pickings || 0)}`
           }
-          if (params.name === 'Needs attention') {
-            return `${params.marker}Needs attention<br><b>${formatNumber(needsAttention)}</b> open tickets<br>Needs better patch ${formatNumber(flags.needs_better_patch || 0)}<br>Needs tests ${formatNumber(flags.needs_tests || 0)}<br>Needs docs ${formatNumber(flags.needs_docs || 0)}`;
+          if (params.name === "Needs attention") {
+            return `${params.marker}Needs attention<br><b>${formatNumber(needsAttention)}</b> open tickets<br>Needs better patch ${formatNumber(flags.needs_better_patch || 0)}<br>Needs tests ${formatNumber(flags.needs_tests || 0)}<br>Needs docs ${formatNumber(flags.needs_docs || 0)}`
           }
-          if (params.name === 'Ready for review') {
-            return `${params.marker}Ready for review<br><b>${formatNumber(readyForReview)}</b> open tickets · has patch and no requested changes`;
+          if (params.name === "Ready for review") {
+            return `${params.marker}Ready for review<br><b>${formatNumber(readyForReview)}</b> open tickets · has patch and no requested changes`
           }
-          return `${params.marker}No patch<br><b>${formatNumber(noPatch)}</b> open tickets`;
+          return `${params.marker}No patch<br><b>${formatNumber(noPatch)}</b> open tickets`
         },
       },
       legend: {
-        type: 'plain',
-        orient: 'vertical',
+        type: "plain",
+        orient: "vertical",
         left: 0,
-        top: 'middle',
-        icon: 'circle',
+        top: "middle",
+        icon: "circle",
         itemWidth: 8,
         itemHeight: 8,
         itemGap: 8,
         textStyle: { color: colors.muted, fontSize: 10 },
-        data: ['No patch', 'Has patch', 'Needs attention', 'Ready for review'],
+        data: ["No patch", "Has patch", "Needs attention", "Ready for review"],
       },
       title: {
         text: formatNumber(summary.open),
-        subtext: 'open tickets',
-        left: 'center',
-        top: '36%',
+        subtext: "open tickets",
+        left: "center",
+        top: "36%",
         textStyle: { color: colors.text, fontSize: 24, fontWeight: 800 },
         subtextStyle: { color: colors.muted, fontSize: 11 },
       },
       series: [
         {
-          name: 'Patch state',
-          type: 'pie',
-          radius: ['32%', '50%'],
-          center: ['50%', '45%'],
+          name: "Patch state",
+          type: "pie",
+          radius: ["32%", "50%"],
+          center: ["50%", "45%"],
           avoidLabelOverlap: true,
           itemStyle: { borderColor: colors.surface, borderWidth: 2, borderRadius: 4 },
           label: { show: false },
           labelLine: { show: false },
           emphasis: { scale: true, scaleSize: 4 },
           data: [
-            { name: 'No patch', value: noPatch, itemStyle: { color: colors.slate } },
-            { name: 'Has patch', value: hasPatch, itemStyle: { color: colors.blue } },
+            { name: "No patch", value: noPatch, itemStyle: { color: colors.slate } },
+            { name: "Has patch", value: hasPatch, itemStyle: { color: colors.blue } },
           ],
         },
         {
-          name: 'Review state',
-          type: 'pie',
-          radius: ['54%', '74%'],
-          center: ['50%', '45%'],
+          name: "Review state",
+          type: "pie",
+          radius: ["54%", "74%"],
+          center: ["50%", "45%"],
           avoidLabelOverlap: true,
           itemStyle: { borderColor: colors.surface, borderWidth: 2, borderRadius: 4 },
           label: { show: false },
           labelLine: { show: false },
           emphasis: { scale: true, scaleSize: 4 },
           data: [
-            { name: 'No patch base', value: noPatch, itemStyle: { color: rgba(colors.slate, 0.22) } },
-            { name: 'Needs attention', value: needsAttention, itemStyle: { color: colors.coral } },
-            { name: 'Ready for review', value: readyForReview, itemStyle: { color: colors.green } },
+            {
+              name: "No patch base",
+              value: noPatch,
+              itemStyle: { color: rgba(colors.slate, 0.22) },
+            },
+            { name: "Needs attention", value: needsAttention, itemStyle: { color: colors.coral } },
+            { name: "Ready for review", value: readyForReview, itemStyle: { color: colors.green } },
           ],
         },
       ],
-    };
+    }
   }
 
   function componentsOption(colors, summary) {
-    const rows = summary.open_top_components || [];
-    const topSum = rows.reduce((sum, row) => sum + row.count, 0);
-    const otherCount = summary.open - topSum;
+    const rows = summary.open_top_components || []
+    const topSum = rows.reduce((sum, row) => sum + row.count, 0)
+    const otherCount = summary.open - topSum
     const palette = [
       colors.green,
       colors.blue,
@@ -965,32 +1005,32 @@
       colors.coral,
       colors.indigo,
       colors.slate,
-    ];
-    const isDark = document.documentElement.dataset.theme === 'dark';
-    const labelColor = isDark ? '#0b1a13' : '#ffffff';
+    ]
+    const isDark = document.documentElement.dataset.theme === "dark"
+    const labelColor = isDark ? "#0b1a13" : "#ffffff"
     const data = rows.map((row, index) => ({
       name: row.component,
       value: row.count,
       itemStyle: { color: palette[index % palette.length] },
-    }));
+    }))
     if (otherCount > 0) {
       data.push({
-        name: 'Other components',
+        name: "Other components",
         value: otherCount,
         itemStyle: { color: colors.slate },
-      });
+      })
     }
     return {
       tooltip: {
-        ...tooltipBase(colors, 'item'),
+        ...tooltipBase(colors, "item"),
         formatter: (params) => {
-          const share = ((params.value / summary.open) * 100).toFixed(1);
-          return `<b>${escapeHtml(params.name)}</b><br><b>${formatNumber(params.value)}</b> open tickets · ${share}%`;
+          const share = ((params.value / summary.open) * 100).toFixed(1)
+          return `<b>${escapeHtml(params.name)}</b><br><b>${formatNumber(params.value)}</b> open tickets · ${share}%`
         },
       },
       series: [
         {
-          type: 'treemap',
+          type: "treemap",
           roam: false,
           nodeClick: false,
           breadcrumb: { show: false },
@@ -1006,17 +1046,17 @@
             fontSize: 11,
             fontWeight: 650,
             lineHeight: 14,
-            overflow: 'truncate',
+            overflow: "truncate",
           },
           upperLabel: { show: false },
           data,
         },
       ],
-    };
+    }
   }
 
   function triageQueuesOption(colors, trac) {
-    const queues = trac.summary.triage_queues || [];
+    const queues = trac.summary.triage_queues || []
     const palette = {
       unreviewed: colors.amber,
       needs_patch: colors.blue,
@@ -1025,15 +1065,15 @@
       ready_for_checkin: colors.purple,
       design_decision_needed: colors.cyan,
       someday_maybe: colors.indigo,
-    };
-    const total = queues.reduce((sum, row) => sum + row.count, 0);
+    }
+    const total = queues.reduce((sum, row) => sum + row.count, 0)
     const buckets = [
       {
-        name: 'Total open',
+        name: "Total open",
         value: total,
         color: colors.slate,
         total: true,
-        description: 'All open Trac tickets.',
+        description: "All open Trac tickets.",
       },
       ...queues.map((row) => ({
         name: row.queue,
@@ -1041,43 +1081,49 @@
         color: palette[row.key] || colors.slate,
         description: row.description,
       })),
-    ];
-    let running = total;
-    const base = [];
-    const values = [];
-    const meta = [];
+    ]
+    let running = total
+    const base = []
+    const values = []
+    const meta = []
     buckets.forEach((bucket) => {
       if (bucket.total) {
-        base.push(0);
-        values.push({ value: bucket.value, itemStyle: { color: bucket.color, borderRadius: [4, 4, 0, 0] } });
-        meta.push({ ...bucket, remaining: bucket.value });
+        base.push(0)
+        values.push({
+          value: bucket.value,
+          itemStyle: { color: bucket.color, borderRadius: [4, 4, 0, 0] },
+        })
+        meta.push({ ...bucket, remaining: bucket.value })
       } else {
-        running -= bucket.value;
-        base.push(running);
-        values.push({ value: bucket.value, itemStyle: { color: bucket.color, borderRadius: [4, 4, 0, 0] } });
-        meta.push({ ...bucket, remaining: running });
+        running -= bucket.value
+        base.push(running)
+        values.push({
+          value: bucket.value,
+          itemStyle: { color: bucket.color, borderRadius: [4, 4, 0, 0] },
+        })
+        meta.push({ ...bucket, remaining: running })
       }
-    });
+    })
     return {
       animationDuration: 500,
       grid: { left: 10, right: 14, top: 30, bottom: 40, containLabel: true },
       tooltip: {
-        ...tooltipBase(colors, 'axis'),
+        ...tooltipBase(colors, "axis"),
         formatter(params) {
-          const row = meta[params[0].dataIndex];
-          const remaining = row.total ? '' : `<br>Remaining: <b>${formatNumber(row.remaining)}</b>`;
-          return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(row.name)}</div><b>${formatNumber(row.value)}</b> open tickets${remaining}<br>${escapeHtml(row.description)}`;
+          const row = meta[params[0].dataIndex]
+          const remaining = row.total ? "" : `<br>Remaining: <b>${formatNumber(row.remaining)}</b>`
+          return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(row.name)}</div><b>${formatNumber(row.value)}</b> open tickets${remaining}<br>${escapeHtml(row.description)}`
         },
       },
       xAxis: {
-        type: 'category',
+        type: "category",
         data: buckets.map((bucket) => bucket.name),
         ...axisBase(colors),
         splitLine: { show: false },
         axisLabel: { color: colors.muted, fontSize: 10, interval: 0 },
       },
       yAxis: {
-        type: 'value',
+        type: "value",
         ...axisBase(colors),
         axisLabel: {
           color: colors.muted,
@@ -1087,57 +1133,64 @@
       },
       series: [
         {
-          name: 'Base',
-          type: 'bar',
-          stack: 'waterfall',
+          name: "Base",
+          type: "bar",
+          stack: "waterfall",
           data: base,
-          itemStyle: { color: 'transparent' },
+          itemStyle: { color: "transparent" },
           emphasis: { disabled: true },
           tooltip: { show: false },
           silent: true,
         },
         {
-          name: 'Open tickets',
-          type: 'bar',
-          stack: 'waterfall',
+          name: "Open tickets",
+          type: "bar",
+          stack: "waterfall",
           data: values,
           barMaxWidth: 46,
           label: {
             show: true,
-            position: 'top',
+            position: "top",
             color: colors.muted,
             fontSize: 11,
-            formatter: (params) => (params.value ? formatNumber(params.value) : ''),
+            formatter: (params) => (params.value ? formatNumber(params.value) : ""),
           },
-          emphasis: { focus: 'series' },
+          emphasis: { focus: "series" },
         },
       ],
-    };
+    }
   }
 
   function scatterOption(colors, scatter) {
-    const points = (scatter && scatter.points) || [];
-    const toPoint = (point) => [point.days, point.loc, point.files, point];
-    const firstTime = points.filter((point) => point.first_time).map(toPoint);
-    const returning = points.filter((point) => !point.first_time).map(toPoint);
-    const formatDays = (days) =>
-      days < 1 ? `${Math.max(1, Math.round(days * 24))}h` : `${Math.round(days * 10) / 10}d`;
+    const points = scatter?.points || []
+
+    function toPoint(point) {
+      return [point.days, point.loc, point.files, point]
+    }
+
+    const firstTime = points.filter((point) => point.first_time).map(toPoint)
+    const returning = points.filter((point) => !point.first_time).map(toPoint)
+
+    function formatDays(days) {
+      return days < 1 ? `${Math.max(1, Math.round(days * 24))}h` : `${Math.round(days * 10) / 10}d`
+    }
+
     return {
       animationDuration: 500,
       grid: { left: 12, right: 32, top: 44, bottom: 48, containLabel: true },
       legend: legendBase(colors),
       tooltip: {
-        ...tooltipBase(colors, 'item'),
+        ...tooltipBase(colors, "item"),
         formatter: (params) => {
-          const point = params.data[3];
-          return `<b>Ticket #${point.ticket} · PR #${point.pr}</b><br>${escapeHtml(point.author)} · ${point.first_time ? 'first-time contributor' : 'returning contributor'}<br>Resolution time: ${formatDays(point.days)}<br>Lines of code: ${formatNumber(point.loc)}<br>Files changed: ${formatNumber(point.files)}`;
+          const point = params.data[3]
+          return `<b>Ticket #${point.ticket} · PR #${point.pr}</b><br>${escapeHtml(point.author)} · ${point.first_time ? "first-time contributor" : "returning contributor"}<br>Resolution time: ${formatDays(point.days)}<br>Lines of code: ${formatNumber(point.loc)}<br>Files changed: ${formatNumber(point.files)}`
         },
       },
       xAxis: {
-        type: 'log',
+        type: "log",
         logBase: 10,
-        name: 'Resolution time (log days)',
-        nameLocation: 'middle',
+        name: "Resolution time (log days)",
+        nameLocation: "middle",
         nameGap: 30,
         nameTextStyle: { color: colors.muted, fontSize: 11 },
         ...axisBase(colors),
@@ -1150,10 +1203,10 @@
         },
       },
       yAxis: {
-        type: 'log',
+        type: "log",
         logBase: 10,
-        name: 'Lines of code',
-        nameLocation: 'end',
+        name: "Lines of code",
+        nameLocation: "end",
         nameGap: 12,
         nameTextStyle: { color: colors.muted, fontSize: 11 },
         ...axisBase(colors),
@@ -1165,62 +1218,63 @@
       },
       series: [
         {
-          name: 'First-time contributor',
-          type: 'scatter',
+          name: "First-time contributor",
+          type: "scatter",
           data: firstTime,
           symbolSize: 9,
           itemStyle: { color: colors.green, opacity: 0.72 },
-          emphasis: { focus: 'series' },
+          emphasis: { focus: "series" },
         },
         {
-          name: 'Returning contributor',
-          type: 'scatter',
+          name: "Returning contributor",
+          type: "scatter",
           data: returning,
           symbolSize: 9,
           itemStyle: { color: colors.blue, opacity: 0.62 },
-          emphasis: { focus: 'series' },
+          emphasis: { focus: "series" },
         },
       ],
-    };
+    }
   }
 
   function featureLabelColors(colors) {
     return {
-      'Django Core': colors.green,
-      'Third Party Package': colors.blue,
-      'Needs team': colors.amber,
-      'Needs requirements': colors.coral,
-      'Models/ORM': colors.purple,
+      "Django Core": colors.green,
+      "Third Party Package": colors.blue,
+      "Needs team": colors.amber,
+      "Needs requirements": colors.coral,
+      "Models/ORM": colors.purple,
       Admin: colors.cyan,
-      'Frontend/JavaScript': colors.indigo,
+      "Frontend/JavaScript": colors.indigo,
       Views: colors.slate,
       Documentation: colors.amber,
       Templates: colors.coral,
-    };
+    }
   }
 
   function featureLabelsOption(colors, repo) {
-    const monthly = repo.label_monthly || { dates: [], series: [] };
-    const palette = featureLabelColors(colors);
+    const monthly = repo.label_monthly || { dates: [], series: [] }
+    const palette = featureLabelColors(colors)
     return {
       animationDuration: 500,
       grid: { left: 8, right: 14, top: 36, bottom: 16, containLabel: true },
       legend: legendBase(colors),
       tooltip: {
-        ...tooltipBase(colors, 'axis'),
+        ...tooltipBase(colors, "axis"),
         formatter(params) {
-          if (!params || !params.length) return '';
+          if (!params || !params.length) return ""
           const rows = params
             .filter((item) => item.value)
             .map(
-              (item) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:160px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatNumber(item.value)}</b></div>`
+              (item) =>
+                `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:160px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatNumber(item.value)}</b></div>`,
             )
-            .join('');
-          return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(params[0].axisValue)}</div>${rows}`;
+            .join("")
+          return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(params[0].axisValue)}</div>${rows}`
         },
       },
       xAxis: {
-        type: 'category',
+        type: "category",
         data: monthly.dates,
         boundaryGap: true,
         ...axisBase(colors),
@@ -1228,7 +1282,7 @@
         axisLabel: { color: colors.muted, fontSize: 10, hideOverlap: true },
       },
       yAxis: {
-        type: 'value',
+        type: "value",
         ...axisBase(colors),
         axisLabel: {
           color: colors.muted,
@@ -1238,75 +1292,83 @@
       },
       series: monthly.series.map((row) => ({
         name: row.name,
-        type: 'bar',
-        stack: 'labels',
+        type: "bar",
+        stack: "labels",
         data: row.data,
         barMaxWidth: 18,
         itemStyle: { color: palette[row.name] || colors.slate },
-        emphasis: { focus: 'series' },
+        emphasis: { focus: "series" },
       })),
-    };
+    }
   }
 
   function calendarSeries(data) {
-    const github = data.github.org.daily;
-    const trac = data.trac.daily;
+    const github = data.github.org.daily
+    const trac = data.trac.daily
     const tracMap = new Map(
-      trac.dates.map((day, index) => [day, (trac.opened[index] || 0) + (trac.closed[index] || 0)])
-    );
+      trac.dates.map((day, index) => [day, (trac.opened[index] || 0) + (trac.closed[index] || 0)]),
+    )
     return github.dates.map((day, index) => {
-      const githubCount = (github.opened[index] || 0) + (github.closed[index] || 0);
-      const tracCount = tracMap.get(day) || 0;
-      return [day, githubCount + tracCount];
-    });
+      const githubCount = (github.opened[index] || 0) + (github.closed[index] || 0)
+      const tracCount = tracMap.get(day) || 0
+      return [day, githubCount + tracCount]
+    })
   }
 
   function calendarOption(colors, data) {
-    const points = calendarSeries(data);
-    const counts = points.map((point) => point[1]);
-    const positive = counts.filter((value) => value > 0).sort((a, b) => a - b);
-    const quantile = (fraction) =>
-      positive.length
+    const points = calendarSeries(data)
+    const counts = points.map((point) => point[1])
+    const positive = counts.filter((value) => value > 0).sort((a, b) => a - b)
+
+    function quantile(fraction) {
+      return positive.length
         ? positive[Math.min(positive.length - 1, Math.floor((positive.length - 1) * fraction))]
-        : 1;
-    const t1 = Math.max(1, quantile(0.25));
-    const t2 = Math.max(t1, quantile(0.5));
-    const t3 = Math.max(t2, quantile(0.75));
-    const pieces = [{ value: 0, color: colors.cal0 }, { min: 1, max: t1, color: colors.cal1 }];
-    if (t2 > t1) pieces.push({ min: t1 + 1, max: t2, color: colors.cal2 });
-    if (t3 > t2) pieces.push({ min: t2 + 1, max: t3, color: colors.cal3 });
-    pieces.push({ min: t3 + 1, color: colors.cal4 });
-    const container = document.getElementById('chart-calendar');
-    const width = (container && container.clientWidth) || 860;
-    const parseDate = (value) => {
-      const [year, month, day] = value.split('-').map(Number);
-      return new Date(year, month - 1, day);
-    };
-    const rangeStart = parseDate(points[0][0]);
-    const rangeEnd = parseDate(points[points.length - 1][0]);
-    const allDays = Math.round((rangeEnd - rangeStart) / 86400000) + 1;
-    const weeks = Math.floor((allDays + rangeStart.getDay() + 6) / 7);
-    const labelSpace = 32;
-    const cellSize = Math.max(5, Math.floor((width - labelSpace - 16) / weeks));
-    const chartTop = 24;
-    const chartBottom = 6;
-    if (container) {
-      container.style.height = `${chartTop + cellSize * 7 + chartBottom}px`;
+        : 1
     }
-    const contentWidth = labelSpace + cellSize * weeks;
-    const calendarLeft = Math.round((width - contentWidth) / 2) + labelSpace;
+
+    const t1 = Math.max(1, quantile(0.25))
+    const t2 = Math.max(t1, quantile(0.5))
+    const t3 = Math.max(t2, quantile(0.75))
+    const pieces = [
+      { value: 0, color: colors.cal0 },
+      { min: 1, max: t1, color: colors.cal1 },
+    ]
+    if (t2 > t1) pieces.push({ min: t1 + 1, max: t2, color: colors.cal2 })
+    if (t3 > t2) pieces.push({ min: t2 + 1, max: t3, color: colors.cal3 })
+    pieces.push({ min: t3 + 1, color: colors.cal4 })
+    const container = document.getElementById("chart-calendar")
+    const width = container?.clientWidth || 860
+
+    function parseDate(value) {
+      const [year, month, day] = value.split("-").map(Number)
+      return new Date(year, month - 1, day)
+    }
+
+    const rangeStart = parseDate(points[0][0])
+    const rangeEnd = parseDate(points[points.length - 1][0])
+    const allDays = Math.round((rangeEnd - rangeStart) / 86_400_000) + 1
+    const weeks = Math.floor((allDays + rangeStart.getDay() + 6) / 7)
+    const labelSpace = 32
+    const cellSize = Math.max(5, Math.floor((width - labelSpace - 16) / weeks))
+    const chartTop = 24
+    const chartBottom = 6
+    if (container) {
+      container.style.height = `${chartTop + cellSize * 7 + chartBottom}px`
+    }
+    const contentWidth = labelSpace + cellSize * weeks
+    const calendarLeft = Math.round((width - contentWidth) / 2) + labelSpace
     return {
       animationDuration: 500,
       tooltip: {
-        ...tooltipBase(colors, 'item'),
+        ...tooltipBase(colors, "item"),
         formatter: (params) => {
-          const point = params.value || [];
-          return `<b>${escapeHtml(point[0])}</b><br><b>${formatNumber(point[1])}</b> contribution events`;
+          const point = params.value || []
+          return `<b>${escapeHtml(point[0])}</b><br><b>${formatNumber(point[1])}</b> contribution events`
         },
       },
       visualMap: {
         show: false,
-        type: 'piecewise',
+        type: "piecewise",
         pieces,
       },
       calendar: {
@@ -1314,18 +1376,18 @@
         left: calendarLeft,
         top: chartTop,
         cellSize: [cellSize, cellSize],
-        orient: 'horizontal',
+        orient: "horizontal",
         splitLine: { show: false },
-        itemStyle: { color: 'transparent', borderWidth: 0 },
+        itemStyle: { color: "transparent", borderWidth: 0 },
         dayLabel: {
           firstDay: 0,
           margin: 8,
           color: colors.muted,
           fontSize: 10,
-          nameMap: ['', 'Mon', '', 'Wed', '', 'Fri', ''],
+          nameMap: ["", "Mon", "", "Wed", "", "Fri", ""],
         },
         monthLabel: {
-          nameMap: 'en',
+          nameMap: "en",
           margin: 8,
           color: colors.muted,
           fontSize: 10,
@@ -1334,8 +1396,8 @@
       },
       series: [
         {
-          type: 'heatmap',
-          coordinateSystem: 'calendar',
+          type: "heatmap",
+          coordinateSystem: "calendar",
           data: points,
           itemStyle: {
             borderColor: colors.surface,
@@ -1345,93 +1407,103 @@
           emphasis: { itemStyle: { borderColor: colors.text } },
         },
       ],
-    };
+    }
   }
 
   function pipelineWaterfallOption(colors, data) {
-    const deps = data.proposals.repos['django/deps'];
-    const board = data.proposals.repos['django/new-features'].board;
-    const statusCount = (name) => {
-      const found = (board.statuses || []).find((item) => item.name === name);
-      return found ? found.count : 0;
-    };
-    const stageCount = (name) => {
-      const found = (deps.stages || []).find((item) => item.stage === name);
-      return found ? found.count : 0;
-    };
-    const depTotal = (deps.stages || []).reduce((sum, item) => sum + item.count, 0);
-    const total = board.total + depTotal;
+    const deps = data.proposals.repos["django/deps"]
+    const board = data.proposals.repos["django/new-features"].board
+
+    function statusCount(name) {
+      const found = (board.statuses || []).find((item) => item.name === name)
+      return found ? found.count : 0
+    }
+
+    function stageCount(name) {
+      const found = (deps.stages || []).find((item) => item.stage === name)
+      return found ? found.count : 0
+    }
+
+    const depTotal = (deps.stages || []).reduce((sum, item) => sum + item.count, 0)
+    const total = board.total + depTotal
     const buckets = [
-      { name: 'Total tracked', value: total, color: colors.slate, total: true },
-      { name: 'Idea', value: statusCount('Idea'), color: colors.blue },
+      { name: "Total tracked", value: total, color: colors.slate, total: true },
+      { name: "Idea", value: statusCount("Idea"), color: colors.blue },
       {
-        name: 'Refinement / DEP draft',
-        value:
-          statusCount('Idea refinement - Team creation - For approval') + stageCount('draft'),
+        name: "Refinement / DEP draft",
+        value: statusCount("Idea refinement - Team creation - For approval") + stageCount("draft"),
         color: colors.cyan,
       },
       {
-        name: 'In progress / DEP accepted',
-        value: statusCount('In progress') + stageCount('accepted'),
+        name: "In progress / DEP accepted",
+        value: statusCount("In progress") + stageCount("accepted"),
         color: colors.amber,
       },
       {
-        name: 'Working solution',
-        value: statusCount('Working solution - Review - Feedback'),
+        name: "Working solution",
+        value: statusCount("Working solution - Review - Feedback"),
         color: colors.purple,
       },
       {
-        name: 'Needs maintainer',
-        value: statusCount('Needs maintainer (Django only)'),
+        name: "Needs maintainer",
+        value: statusCount("Needs maintainer (Django only)"),
         color: colors.coral,
       },
       {
-        name: 'Done / DEP final',
-        value: statusCount('Done') + stageCount('final'),
+        name: "Done / DEP final",
+        value: statusCount("Done") + stageCount("final"),
         color: colors.green,
       },
       {
-        name: 'Other closed',
-        value: stageCount('rejected') + stageCount('superseded') + stageCount('withdrawn'),
+        name: "Other closed",
+        value: stageCount("rejected") + stageCount("superseded") + stageCount("withdrawn"),
         color: colors.coral,
       },
-    ];
-    let running = total;
-    const base = [];
-    const values = [];
-    const meta = [];
+    ]
+    let running = total
+    const base = []
+    const values = []
+    const meta = []
     buckets.forEach((bucket) => {
       if (bucket.total) {
-        base.push(0);
-        values.push({ value: bucket.value, itemStyle: { color: bucket.color, borderRadius: [4, 4, 0, 0] } });
-        meta.push({ ...bucket, remaining: bucket.value });
+        base.push(0)
+        values.push({
+          value: bucket.value,
+          itemStyle: { color: bucket.color, borderRadius: [4, 4, 0, 0] },
+        })
+        meta.push({ ...bucket, remaining: bucket.value })
       } else {
-        running -= bucket.value;
-        base.push(running);
-        values.push({ value: bucket.value, itemStyle: { color: bucket.color, borderRadius: [4, 4, 0, 0] } });
-        meta.push({ ...bucket, remaining: running });
+        running -= bucket.value
+        base.push(running)
+        values.push({
+          value: bucket.value,
+          itemStyle: { color: bucket.color, borderRadius: [4, 4, 0, 0] },
+        })
+        meta.push({ ...bucket, remaining: running })
       }
-    });
+    })
     return {
       animationDuration: 500,
       grid: { left: 10, right: 14, top: 30, bottom: 40, containLabel: true },
       tooltip: {
-        ...tooltipBase(colors, 'axis'),
+        ...tooltipBase(colors, "axis"),
         formatter(params) {
-          const row = meta[params[0].dataIndex];
-          const remaining = row.total ? '' : `<br>Remaining items: <b>${formatNumber(row.remaining)}</b>`;
-          return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(row.name)}</div><b>${formatNumber(row.value)}</b> items${remaining}`;
+          const row = meta[params[0].dataIndex]
+          const remaining = row.total
+            ? ""
+            : `<br>Remaining items: <b>${formatNumber(row.remaining)}</b>`
+          return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(row.name)}</div><b>${formatNumber(row.value)}</b> items${remaining}`
         },
       },
       xAxis: {
-        type: 'category',
+        type: "category",
         data: buckets.map((bucket) => bucket.name),
         ...axisBase(colors),
         splitLine: { show: false },
         axisLabel: { color: colors.muted, fontSize: 10, interval: 0 },
       },
       yAxis: {
-        type: 'value',
+        type: "value",
         ...axisBase(colors),
         axisLabel: {
           color: colors.muted,
@@ -1441,47 +1513,47 @@
       },
       series: [
         {
-          name: 'Base',
-          type: 'bar',
-          stack: 'waterfall',
+          name: "Base",
+          type: "bar",
+          stack: "waterfall",
           data: base,
-          itemStyle: { color: 'transparent' },
+          itemStyle: { color: "transparent" },
           emphasis: { disabled: true },
           tooltip: { show: false },
           silent: true,
         },
         {
-          name: 'Items',
-          type: 'bar',
-          stack: 'waterfall',
+          name: "Items",
+          type: "bar",
+          stack: "waterfall",
           data: values,
           barMaxWidth: 46,
           label: {
             show: true,
-            position: 'top',
+            position: "top",
             color: colors.muted,
             fontSize: 11,
-            formatter: (params) => (params.value ? formatNumber(params.value) : ''),
+            formatter: (params) => (params.value ? formatNumber(params.value) : ""),
           },
-          emphasis: { focus: 'series' },
+          emphasis: { focus: "series" },
         },
       ],
-    };
+    }
   }
 
   function newFeatureOption(colors, trac) {
-    const monthly = trac.monthly || { dates: [] };
-    const dates = monthly.dates || [];
+    const monthly = trac.monthly || { dates: [] }
+    const dates = monthly.dates || []
     return {
       animationDuration: 500,
       grid: { left: 8, right: 14, top: 36, bottom: 46, containLabel: true },
       legend: legendBase(colors),
       tooltip: {
-        ...tooltipBase(colors, 'axis'),
+        ...tooltipBase(colors, "axis"),
         formatter: axisNumberTooltip,
       },
       xAxis: {
-        type: 'category',
+        type: "category",
         data: dates,
         boundaryGap: true,
         ...axisBase(colors),
@@ -1490,7 +1562,7 @@
       },
       yAxis: [
         {
-          type: 'value',
+          type: "value",
           min: 0,
           ...axisBase(colors),
           axisLabel: {
@@ -1500,8 +1572,8 @@
           },
         },
         {
-          type: 'value',
-          position: 'right',
+          type: "value",
+          position: "right",
           min: 0,
           ...axisBase(colors),
           splitLine: { show: false },
@@ -1515,152 +1587,165 @@
       dataZoom: zoomBase(colors, defaultZoomStart(dates, 12)),
       series: [
         {
-          name: 'Opened',
-          type: 'bar',
+          name: "Opened",
+          type: "bar",
           data: monthly.new_feature_opened || [],
           barMaxWidth: 12,
           itemStyle: { color: colors.green, borderRadius: [3, 3, 0, 0] },
-          emphasis: { focus: 'series' },
+          emphasis: { focus: "series" },
         },
         {
-          name: 'Closed',
-          type: 'bar',
+          name: "Closed",
+          type: "bar",
           data: monthly.new_feature_closed || [],
           barMaxWidth: 12,
           itemStyle: { color: colors.coral, borderRadius: [3, 3, 0, 0] },
-          emphasis: { focus: 'series' },
+          emphasis: { focus: "series" },
         },
         {
-          name: 'Open new feature tickets',
-          type: 'line',
+          name: "Open new feature tickets",
+          type: "line",
           yAxisIndex: 1,
           data: monthly.new_feature_open_total || [],
           smooth: true,
-          symbol: 'none',
+          symbol: "none",
           lineStyle: { width: 2.4, color: colors.slate },
           itemStyle: { color: colors.slate },
           areaStyle: { color: rgba(colors.slate, 0.07) },
         },
       ],
-    };
+    }
   }
 
   function renderSummary(data) {
-    const meta = data.meta;
-    const sources = meta.sources || {};
-    const tracSummary = data.trac.summary;
-    const djangoSummary = data.github.django.summary;
-    const orgSummary = data.github.org.summary;
-    const ai = data.github.django.ai;
-    const deps = data.proposals.repos['django/deps'];
-    const newFeatures = data.proposals.repos['django/new-features'];
-    const board = newFeatures.board;
+    const meta = data.meta
+    const sources = meta.sources || {}
+    const tracSummary = data.trac.summary
+    const djangoSummary = data.github.django.summary
+    const orgSummary = data.github.org.summary
+    const ai = data.github.django.ai
+    const deps = data.proposals.repos["django/deps"]
+    const newFeatures = data.proposals.repos["django/new-features"]
+    const board = newFeatures.board
 
-    document.getElementById('freshness-text').textContent = `Updated ${formatUtc(meta.generated_at)} UTC`;
-    document.getElementById('freshness').title = 'Data refreshes every day at 00:00 UTC';
-    const asOfDate = formatAsOfDate(meta.generated_date);
-    document.getElementById('components-description').textContent = `The chart shows current open Trac tickets by component as of ${asOfDate}.`;
-    document.getElementById('open-type-description').textContent = `The chart splits current open Trac tickets by type as of ${asOfDate}.`;
-    document.getElementById('open-flags-description').textContent = `The chart shows current open Trac tickets as of ${asOfDate}. The nested rings show patch state and review state.`;
-    document.getElementById('triage-queues-description').textContent = `The chart groups current open Trac tickets by triage queue as of ${asOfDate}.`;
-    document.getElementById('scatter-description').textContent = `The chart matches fixed Trac tickets to merged django/django pull requests from the last 2 years as of ${asOfDate}. Both axes use a log scale. Color shows first-time and returning pull request authors.`;
-    const calendarPoints = calendarSeries(data);
-    const calendarCounts = calendarPoints.map((point) => point[1]);
-    const calendarTotal = calendarCounts.reduce((sum, value) => sum + value, 0);
-    const activeDays = calendarCounts.filter((value) => value > 0).length;
+    document.getElementById("freshness-text").textContent =
+      `Updated ${formatUtc(meta.generated_at)} UTC`
+    document.getElementById("freshness").title = "Data refreshes every day at 00:00 UTC"
+    const asOfDate = formatAsOfDate(meta.generated_date)
+    document.getElementById("components-description").textContent =
+      `The chart shows current open Trac tickets by component as of ${asOfDate}.`
+    document.getElementById("open-type-description").textContent =
+      `The chart splits current open Trac tickets by type as of ${asOfDate}.`
+    document.getElementById("open-flags-description").textContent =
+      `The chart shows current open Trac tickets as of ${asOfDate}. The nested rings show patch state and review state.`
+    document.getElementById("triage-queues-description").textContent =
+      `The chart groups current open Trac tickets by triage queue as of ${asOfDate}.`
+    document.getElementById("scatter-description").textContent =
+      `The chart matches fixed Trac tickets to merged django/django pull requests from the last 2 years as of ${asOfDate}. Both axes use a log scale. Color shows first-time and returning pull request authors.`
+    const calendarPoints = calendarSeries(data)
+    const calendarCounts = calendarPoints.map((point) => point[1])
+    const calendarTotal = calendarCounts.reduce((sum, value) => sum + value, 0)
+    const activeDays = calendarCounts.filter((value) => value > 0).length
     const busiest = calendarPoints.reduce(
       (best, point) => (point[1] > best[1] ? point : best),
-      calendarPoints[0]
-    );
-    document.getElementById('calendar-description').textContent = `The chart shows the last 365 days as of ${asOfDate}. It counts GitHub issues and pull requests opened or closed, plus Trac tickets opened or closed.`;
-    document.getElementById('calendar-stats').innerHTML = `
+      calendarPoints[0],
+    )
+    document.getElementById("calendar-description").textContent =
+      `The chart shows the last 365 days as of ${asOfDate}. It counts GitHub issues and pull requests opened or closed, plus Trac tickets opened or closed.`
+    document.getElementById("calendar-stats").innerHTML = `
       <div class="mini-stat"><span class="mini-label">Contribution events</span><span class="mini-value">${formatNumber(calendarTotal)}</span><span class="mini-sub">GitHub + Trac</span></div>
       <div class="mini-stat"><span class="mini-label">Active days</span><span class="mini-value">${formatNumber(activeDays)}</span><span class="mini-sub">of 365 days</span></div>
       <div class="mini-stat"><span class="mini-label">Busiest day</span><span class="mini-value">${formatNumber(busiest[1])}</span><span class="mini-sub">${escapeHtml(busiest[0])}</span></div>
-    `;
-    document.getElementById('hero-meta').innerHTML = `
+    `
+    document.getElementById("hero-meta").innerHTML = `
       <span class="hero-chip"><b>${formatNumber(sources.repos)}</b> django repositories</span>
       <span class="hero-chip"><b>${formatNumber(sources.github_items)}</b> GitHub issues and pull requests</span>
       <span class="hero-chip"><b>${formatNumber(sources.trac_tickets)}</b> Trac tickets</span>
       <span class="hero-chip"><b>${formatNumber(sources.releases)}</b> Django releases</span>
       <span class="hero-chip"><b>${formatNumber(board.total)}</b> feature ideas</span>
-    `;
+    `
 
-    const useRecentAi = ai.recent_90d.disclosed > 0;
-    const aiShare = useRecentAi ? ai.recent_90d.used_share : ai.summary.used_share;
-    const aiUsed = useRecentAi ? ai.recent_90d.used : ai.summary.used;
-    const aiDisclosed = useRecentAi ? ai.recent_90d.disclosed : ai.summary.disclosed;
-    const statusCount = (name) => {
-      const found = (board.statuses || []).find((status) => status.name === name);
-      return found ? found.count : 0;
-    };
-    const delta = (sign, value) =>
-      `<span class="delta delta-${sign === '+' ? 'plus' : 'minus'}">${sign}${formatNumber(value)}</span>`;
+    const useRecentAi = ai.recent_90d.disclosed > 0
+    const aiShare = useRecentAi ? ai.recent_90d.used_share : ai.summary.used_share
+    const aiUsed = useRecentAi ? ai.recent_90d.used : ai.summary.used
+    const aiDisclosed = useRecentAi ? ai.recent_90d.disclosed : ai.summary.disclosed
+
+    function statusCount(name) {
+      const found = (board.statuses || []).find((status) => status.name === name)
+      return found ? found.count : 0
+    }
+
+    function delta(sign, value) {
+      return `<span class="delta delta-${sign === "+" ? "plus" : "minus"}">${sign}${formatNumber(value)}</span>`
+    }
 
     const cards = [
       {
-        accent: 'green',
-        label: 'Open Trac tickets',
+        accent: "green",
+        label: "Open Trac tickets",
         value: formatNumber(tracSummary.open),
-        sub: `${delta('+', tracSummary.opened_90d)} opened in 90 days<br>${delta('-', tracSummary.fixed_90d)} fixed<br>${delta('-', tracSummary.closed_not_fixed_90d)} other closed`,
+        sub: `${delta("+", tracSummary.opened_90d)} opened in 90 days<br>${delta("-", tracSummary.fixed_90d)} fixed<br>${delta("-", tracSummary.closed_not_fixed_90d)} other closed`,
       },
       {
-        accent: 'blue',
-        label: 'Open django/django pull requests',
+        accent: "blue",
+        label: "Open django/django pull requests",
         value: formatNumber(djangoSummary.open_prs),
-        sub: `${delta('+', djangoSummary.opened_90d)} opened in 90 days<br>${delta('-', djangoSummary.resolved_90d)} merged<br>${delta('-', djangoSummary.closed_unmerged_90d)} closed without merge`,
+        sub: `${delta("+", djangoSummary.opened_90d)} opened in 90 days<br>${delta("-", djangoSummary.resolved_90d)} merged<br>${delta("-", djangoSummary.closed_unmerged_90d)} closed without merge`,
       },
       {
-        accent: 'amber',
-        label: 'GitHub contributors, 90 days',
-        value: formatNumber(orgSummary.active_contributors['90d']),
-        sub: 'Unique people across all django repositories',
+        accent: "amber",
+        label: "GitHub contributors, 90 days",
+        value: formatNumber(orgSummary.active_contributors["90d"]),
+        sub: "Unique people across all django repositories",
       },
       {
-        accent: 'purple',
-        label: 'AI-assisted pull request share',
+        accent: "purple",
+        label: "AI-assisted pull request share",
         value: formatPercent(aiShare),
         sub: `Self-reported<br>${formatNumber(aiUsed)} of ${formatNumber(aiDisclosed)} disclosed in 90 days`,
       },
       {
-        accent: 'coral',
-        label: 'Closed without patch',
+        accent: "coral",
+        label: "Closed without patch",
         value: formatPercent(tracSummary.closed_without_patch_share),
         sub: `${formatNumber(tracSummary.closed_without_patch)} of ${formatNumber(tracSummary.closed)} closed Trac tickets`,
       },
       {
-        accent: 'cyan',
-        label: 'Feature ideas on board',
+        accent: "cyan",
+        label: "Feature ideas on board",
         value: formatNumber(board.open),
-        sub: `Idea ${formatNumber(statusCount('Idea'))}<br>Refine ${formatNumber(statusCount('Idea refinement - Team creation - For approval'))}<br>In progress ${formatNumber(statusCount('In progress'))}<br>Review ${formatNumber(statusCount('Working solution - Review - Feedback'))}`,
+        sub: `Idea ${formatNumber(statusCount("Idea"))}<br>Refine ${formatNumber(statusCount("Idea refinement - Team creation - For approval"))}<br>In progress ${formatNumber(statusCount("In progress"))}<br>Review ${formatNumber(statusCount("Working solution - Review - Feedback"))}`,
       },
-    ];
-    document.getElementById('stat-grid').innerHTML = cards
+    ]
+    document.getElementById("stat-grid").innerHTML = cards
       .map(
         (card) => `<article class="stat-card accent-${card.accent}">
           <div class="stat-label">${escapeHtml(card.label)}</div>
           <div class="stat-value">${escapeHtml(card.value)}</div>
           <div class="stat-sub">${card.sub}</div>
-        </article>`
+        </article>`,
       )
-      .join('');
+      .join("")
 
     const contributorSources = [
-      { label: 'Trac', data: tracSummary.active_contributors },
-      { label: 'django/django', data: djangoSummary.active_contributors },
-      { label: 'Other django repositories', data: data.github.org.other.summary.active_contributors },
-    ];
-    document.getElementById('contrib-stats').innerHTML = contributorSources
+      { label: "Trac", data: tracSummary.active_contributors },
+      { label: "django/django", data: djangoSummary.active_contributors },
+      {
+        label: "Other django repositories",
+        data: data.github.org.other.summary.active_contributors,
+      },
+    ]
+    document.getElementById("contrib-stats").innerHTML = contributorSources
       .map(
         (source) => `<div class="mini-stat">
           <span class="mini-label">${escapeHtml(source.label)}</span>
-          <span class="mini-value">${formatNumber(source.data['90d'])}</span>
-          <span class="mini-sub">30 days ${formatNumber(source.data['30d'])} · 1 year ${formatNumber(source.data['365d'])}</span>
-        </div>`
+          <span class="mini-value">${formatNumber(source.data["90d"])}</span>
+          <span class="mini-sub">30 days ${formatNumber(source.data["30d"])} · 1 year ${formatNumber(source.data["365d"])}</span>
+        </div>`,
       )
-      .join('');
+      .join("")
 
-    document.getElementById('ai-stats').innerHTML = `
+    document.getElementById("ai-stats").innerHTML = `
       <div class="mini-stat">
         <span class="mini-label">AI tools used</span>
         <span class="mini-value">${formatNumber(ai.summary.used)}</span>
@@ -1676,12 +1761,12 @@
         <span class="mini-value">${formatPercent(ai.summary.used_share)}</span>
         <span class="mini-sub">last 90 days ${formatPercent(ai.recent_90d.used_share)}</span>
       </div>
-    `;
+    `
 
-    const closedTotal = tracSummary.closed;
-    const fixedShare = closedTotal ? tracSummary.fixed / closedTotal : 0;
-    const notFixedShare = closedTotal ? tracSummary.closed_not_fixed / closedTotal : 0;
-    document.getElementById('resolution-stats').innerHTML = `
+    const closedTotal = tracSummary.closed
+    const fixedShare = closedTotal ? tracSummary.fixed / closedTotal : 0
+    const notFixedShare = closedTotal ? tracSummary.closed_not_fixed / closedTotal : 0
+    document.getElementById("resolution-stats").innerHTML = `
       <div class="mini-stat">
         <span class="mini-label">Fixed</span>
         <span class="mini-value">${formatNumber(tracSummary.fixed)}</span>
@@ -1697,9 +1782,9 @@
         <span class="mini-value">${formatNumber(tracSummary.closed_no_resolution)}</span>
         <span class="mini-sub">closed without resolution</span>
       </div>
-    `;
+    `
 
-    document.getElementById('patch-stats').innerHTML = `
+    document.getElementById("patch-stats").innerHTML = `
       <div class="mini-stat">
         <span class="mini-label">Without patch</span>
         <span class="mini-value">${formatPercent(tracSummary.closed_without_patch_share)}</span>
@@ -1715,66 +1800,73 @@
         <span class="mini-value">${formatNumber(tracSummary.fixed_without_patch)}</span>
         <span class="mini-sub">fixed with patch ${formatNumber(tracSummary.fixed_with_patch)}</span>
       </div>
-    `;
+    `
   }
 
   function renderReleases(data) {
-    const list = document.getElementById('release-list');
-    const recent = (data.events.releases || []).slice().reverse().slice(0, 8);
+    const list = document.getElementById("release-list")
+    const recent = (data.events.releases || []).slice().reverse().slice(0, 8)
     list.innerHTML = recent
       .map(
-        (release) => `<a class="release-row" href="${escapeHtml(release.url)}" target="_blank" rel="noopener">
+        (
+          release,
+        ) => `<a class="release-row" href="${escapeHtml(release.url)}" target="_blank" rel="noopener">
           <span><span class="release-version">${escapeHtml(release.version)}</span><span class="release-kind">${escapeHtml(release.type)}</span></span>
           <span>${escapeHtml(release.date)}</span>
-        </a>`
+        </a>`,
       )
-      .join('');
+      .join("")
   }
 
   function openItemsHtml(items, emptyText) {
     if (!items || !items.length) {
-      return `<div class="proposal-item"><span style="color: var(--muted); font-size: 0.82rem">${escapeHtml(emptyText || 'No open items.')}</span></div>`;
+      return `<div class="proposal-item"><span style="color: var(--muted); font-size: 0.82rem">${escapeHtml(emptyText || "No open items.")}</span></div>`
     }
     return items
       .map((item) => {
         const labels = (item.labels || [])
           .slice(0, 4)
           .map((label) => `<span class="label-chip">${escapeHtml(label)}</span>`)
-          .join('');
+          .join("")
         return `<div class="proposal-item">
           <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">#${escapeHtml(item.number)} ${escapeHtml(item.title)}</a>
           <div class="proposal-meta">
-            ${item.is_pr ? '<span class="pr-badge">Pull request</span>' : ''}
-            <span>${escapeHtml(item.author || 'ghost')}</span>
-            <span>updated ${escapeHtml(item.updated || item.created || 'n/a')}</span>
-            ${item.comments ? `<span>${formatNumber(item.comments)} comments</span>` : ''}
+            ${item.is_pr ? '<span class="pr-badge">Pull request</span>' : ""}
+            <span>${escapeHtml(item.author || "ghost")}</span>
+            <span>updated ${escapeHtml(item.updated || item.created || "n/a")}</span>
+            ${item.comments ? `<span>${formatNumber(item.comments)} comments</span>` : ""}
             ${labels}
           </div>
-        </div>`;
+        </div>`
       })
-      .join('');
+      .join("")
   }
 
   function renderProposals(data) {
-    const grid = document.getElementById('proposal-grid');
-    const asOfDate = formatAsOfDate(data.meta.generated_date);
-    const deps = data.proposals.repos['django/deps'];
-    const newFeatures = data.proposals.repos['django/new-features'];
-    const stageCount = (name) => {
-      const found = (deps.stages || []).find((stage) => stage.stage === name);
-      return found ? found.count : 0;
-    };
-    const board = newFeatures.board;
-    const statusCount = (name) => {
-      const found = (board.statuses || []).find((status) => status.name === name);
-      return found ? found.count : 0;
-    };
-    const labelCount = (name) => {
-      const found = (newFeatures.labels || []).find((label) => label.name === name);
-      return found ? found.count : 0;
-    };
-    const depTotal = (deps.stages || []).reduce((sum, stage) => sum + stage.count, 0);
-    const doneOrFinal = statusCount('Done') + stageCount('final');
+    const grid = document.getElementById("proposal-grid")
+    const asOfDate = formatAsOfDate(data.meta.generated_date)
+    const deps = data.proposals.repos["django/deps"]
+    const newFeatures = data.proposals.repos["django/new-features"]
+
+    function stageCount(name) {
+      const found = (deps.stages || []).find((stage) => stage.stage === name)
+      return found ? found.count : 0
+    }
+
+    const board = newFeatures.board
+
+    function statusCount(name) {
+      const found = (board.statuses || []).find((status) => status.name === name)
+      return found ? found.count : 0
+    }
+
+    function labelCount(name) {
+      const found = (newFeatures.labels || []).find((label) => label.name === name)
+      return found ? found.count : 0
+    }
+
+    const depTotal = (deps.stages || []).reduce((sum, stage) => sum + stage.count, 0)
+    const doneOrFinal = statusCount("Done") + stageCount("final")
     grid.innerHTML = `
       <article class="card proposal-card wide">
         <div class="card-head">
@@ -1791,83 +1883,83 @@
           <div class="mini-stat"><span class="mini-label">Oldest open idea</span><span class="mini-value">${formatNumber(newFeatures.summary.oldest_open_days)} days</span><span class="mini-sub">started ${escapeHtml(newFeatures.summary.oldest_open)}</span></div>
         </div>
         <div class="chart" id="chart-pipeline-waterfall"></div>
-        <div class="process-note">This mapping aligns DEP draft with refinement, DEP accepted with in progress, and DEP final with done. Needs maintainer is currently ${formatNumber(statusCount('Needs maintainer (Django only)'))}.</div>
+        <div class="process-note">This mapping aligns DEP draft with refinement, DEP accepted with in progress, and DEP final with done. Needs maintainer is currently ${formatNumber(statusCount("Needs maintainer (Django only)"))}.</div>
       </article>
       <article class="card proposal-card">
         <div class="card-head">
           <div>
             <h3><a href="${escapeHtml(deps.html_url)}" target="_blank" rel="noopener">${escapeHtml(deps.full_name)}</a></h3>
-            <p>${escapeHtml(deps.description || 'Django Enhancement Proposals')}. This card shows current DEP stages as of ${escapeHtml(asOfDate)}. The data comes from the DEP repository directories.</p>
+            <p>${escapeHtml(deps.description || "Django Enhancement Proposals")}. This card shows current DEP stages as of ${escapeHtml(asOfDate)}. The data comes from the DEP repository directories.</p>
           </div>
           <span class="tag blue">DEPs</span>
         </div>
         <div class="proposal-stats">
-          <div class="proposal-stat"><div class="label">Final</div><div class="value">${formatNumber(stageCount('final'))}</div></div>
-          <div class="proposal-stat"><div class="label">Accepted</div><div class="value">${formatNumber(stageCount('accepted'))}</div></div>
-          <div class="proposal-stat"><div class="label">Draft</div><div class="value">${formatNumber(stageCount('draft'))}</div></div>
+          <div class="proposal-stat"><div class="label">Final</div><div class="value">${formatNumber(stageCount("final"))}</div></div>
+          <div class="proposal-stat"><div class="label">Accepted</div><div class="value">${formatNumber(stageCount("accepted"))}</div></div>
+          <div class="proposal-stat"><div class="label">Draft</div><div class="value">${formatNumber(stageCount("draft"))}</div></div>
           <div class="proposal-stat"><div class="label">Open pull requests</div><div class="value">${formatNumber(deps.summary.open_prs)}</div></div>
         </div>
         <div class="process-heading">Open DEP pull requests and issues</div>
-        <div class="proposal-list">${openItemsHtml(deps.open_items, 'No open DEP items.')}</div>
+        <div class="proposal-list">${openItemsHtml(deps.open_items, "No open DEP items.")}</div>
         <div class="process-note">The list shows ${formatNumber(deps.open_items.length)} open items. Open pull requests are proposals in review.</div>
       </article>
       <article class="card proposal-card">
         <div class="card-head">
           <div>
             <h3><a href="${escapeHtml(newFeatures.html_url)}" target="_blank" rel="noopener">${escapeHtml(newFeatures.full_name)}</a></h3>
-            <p>${escapeHtml(newFeatures.description || 'New feature proposals')}. This card shows current board stages as of ${escapeHtml(asOfDate)}. The data comes from the public <a class="inline-link" href="${escapeHtml(board.url)}" target="_blank" rel="noopener">New Features board</a>.</p>
+            <p>${escapeHtml(newFeatures.description || "New feature proposals")}. This card shows current board stages as of ${escapeHtml(asOfDate)}. The data comes from the public <a class="inline-link" href="${escapeHtml(board.url)}" target="_blank" rel="noopener">New Features board</a>.</p>
           </div>
           <span class="tag purple">Board</span>
         </div>
         <div class="proposal-stats">
           <div class="proposal-stat"><div class="label">Open on board</div><div class="value">${formatNumber(board.open)}</div></div>
           <div class="proposal-stat"><div class="label">Done</div><div class="value">${formatNumber(board.done)}</div></div>
-          <div class="proposal-stat"><div class="label">Needs team</div><div class="value">${formatNumber(labelCount('Needs team'))}</div></div>
+          <div class="proposal-stat"><div class="label">Needs team</div><div class="value">${formatNumber(labelCount("Needs team"))}</div></div>
           <div class="proposal-stat"><div class="label">Oldest open idea</div><div class="value">${formatNumber(newFeatures.summary.oldest_open_days)} days</div></div>
         </div>
         <div class="process-heading">Recently updated open ideas</div>
-        <div class="proposal-list">${openItemsHtml(newFeatures.open_items, 'No open ideas.')}</div>
+        <div class="proposal-list">${openItemsHtml(newFeatures.open_items, "No open ideas.")}</div>
         <div class="process-note">This list shows the ${newFeatures.open_items.length} most recently updated of ${formatNumber(newFeatures.summary.open_issues)} open issues.</div>
       </article>
-    `;
+    `
   }
 
   function applyStackTransitions(chart, spec) {
-    if (!spec || !spec.series || !spec.series.length) return;
-    const dates = spec.dates || [];
-    const count = dates.length;
-    if (count < 2) return;
-    const grid = chart.getModel().getComponent('grid');
-    const rect = grid.coordinateSystem.getRect();
-    const x0 = chart.convertToPixel({ xAxisIndex: 0 }, 0);
-    const x1 = chart.convertToPixel({ xAxisIndex: 0 }, 1);
-    if (x0 == null || x1 == null) return;
-    const categoryWidth = x1 - x0;
-    if (!categoryWidth) return;
-    const barWidth = Math.min(spec.barMaxWidth || 14, categoryWidth * 0.8);
-    const elements = [];
+    if (!spec || !spec.series || !spec.series.length) return
+    const dates = spec.dates || []
+    const count = dates.length
+    if (count < 2) return
+    const grid = chart.getModel().getComponent("grid")
+    const rect = grid.coordinateSystem.getRect()
+    const x0 = chart.convertToPixel({ xAxisIndex: 0 }, 0)
+    const x1 = chart.convertToPixel({ xAxisIndex: 0 }, 1)
+    if (x0 == null || x1 == null) return
+    const categoryWidth = x1 - x0
+    if (!categoryWidth) return
+    const barWidth = Math.min(spec.barMaxWidth || 14, categoryWidth * 0.8)
+    const elements = []
     for (let j = 1; j < count; j += 1) {
-      const leftCenter = chart.convertToPixel({ xAxisIndex: 0 }, j - 1);
-      const rightCenter = chart.convertToPixel({ xAxisIndex: 0 }, j);
-      if (leftCenter == null || rightCenter == null) continue;
-      if (leftCenter < rect.x || rightCenter > rect.x + rect.width) continue;
-      const leftX = leftCenter + barWidth / 2;
-      const rightX = rightCenter - barWidth / 2;
-      if (rightX <= leftX) continue;
-      let bottomLeft = 0;
-      let bottomRight = 0;
+      const leftCenter = chart.convertToPixel({ xAxisIndex: 0 }, j - 1)
+      const rightCenter = chart.convertToPixel({ xAxisIndex: 0 }, j)
+      if (leftCenter == null || rightCenter == null) continue
+      if (leftCenter < rect.x || rightCenter > rect.x + rect.width) continue
+      const leftX = leftCenter + barWidth / 2
+      const rightX = rightCenter - barWidth / 2
+      if (rightX <= leftX) continue
+      let bottomLeft = 0
+      let bottomRight = 0
       for (const layer of spec.series) {
-        const leftValue = layer.data[j - 1] || 0;
-        const rightValue = layer.data[j] || 0;
-        const leftTopValue = bottomLeft + leftValue;
-        const rightTopValue = bottomRight + rightValue;
-        const leftBottomY = chart.convertToPixel({ yAxisIndex: 0 }, bottomLeft);
-        const leftTopY = chart.convertToPixel({ yAxisIndex: 0 }, leftTopValue);
-        const rightBottomY = chart.convertToPixel({ yAxisIndex: 0 }, bottomRight);
-        const rightTopY = chart.convertToPixel({ yAxisIndex: 0 }, rightTopValue);
+        const leftValue = layer.data[j - 1] || 0
+        const rightValue = layer.data[j] || 0
+        const leftTopValue = bottomLeft + leftValue
+        const rightTopValue = bottomRight + rightValue
+        const leftBottomY = chart.convertToPixel({ yAxisIndex: 0 }, bottomLeft)
+        const leftTopY = chart.convertToPixel({ yAxisIndex: 0 }, leftTopValue)
+        const rightBottomY = chart.convertToPixel({ yAxisIndex: 0 }, bottomRight)
+        const rightTopY = chart.convertToPixel({ yAxisIndex: 0 }, rightTopValue)
         if (leftBottomY != null && leftTopY != null && rightBottomY != null && rightTopY != null) {
           elements.push({
-            type: 'polygon',
+            type: "polygon",
             shape: {
               points: [
                 [leftX, leftBottomY],
@@ -1883,62 +1975,74 @@
             },
             silent: true,
             z: 1,
-          });
+          })
         }
-        bottomLeft = leftTopValue;
-        bottomRight = rightTopValue;
+        bottomLeft = leftTopValue
+        bottomRight = rightTopValue
       }
     }
-    chart.setOption({ graphic: elements }, { replaceMerge: ['graphic'] });
+    chart.setOption({ graphic: elements }, { replaceMerge: ["graphic"] })
   }
 
   function setChart(id, builder, transitionBuilder) {
-    if (!window.echarts) return;
-    const element = document.getElementById(id);
-    if (!element) return;
-    let chart = charts.get(id);
+    if (!globalThis.echarts) return
+    const element = document.getElementById(id)
+    if (!element) return
+    let chart = charts.get(id)
     if (!chart) {
-      chart = window.echarts.init(element, null, { renderer: 'canvas' });
-      charts.set(id, chart);
+      chart = globalThis.echarts.init(element, null, { renderer: "canvas" })
+      charts.set(id, chart)
     }
-    const colors = chartColors();
-    chart.setOption(builder(colors), true);
+    const colors = chartColors()
+    chart.setOption(builder(colors), true)
     if (transitionBuilder) {
-      const spec = transitionBuilder(colors);
-      const draw = () => applyStackTransitions(chart, spec);
-      transitionUpdaters.set(id, draw);
-      chart.off('datazoom');
-      chart.on('datazoom', draw);
-      window.requestAnimationFrame(draw);
+      const spec = transitionBuilder(colors)
+
+      function draw() {
+        return applyStackTransitions(chart, spec)
+      }
+
+      transitionUpdaters.set(id, draw)
+      chart.off("datazoom")
+      chart.on("datazoom", draw)
+      globalThis.requestAnimationFrame(draw)
     } else {
-      transitionUpdaters.delete(id);
+      transitionUpdaters.delete(id)
     }
   }
 
   function renderCharts() {
-    if (!state.data) return;
-    const { github, trac, events, proposals } = state.data;
-    setChart('chart-trac-flow', (colors) => flowOption(colors, trac.monthly, { monthsBack: 12 }));
-    setChart('chart-django-flow', (colors) => flowOption(colors, github.django.monthly, { monthsBack: 12 }));
-    setChart('chart-org-flow', (colors) => flowOption(colors, github.org.monthly, { monthsBack: 12 }));
-    setChart('chart-pr-outcomes', (colors) => prOutcomesOption(colors, github.django.monthly), (colors) => ({
-      dates: github.django.monthly.dates,
-      barMaxWidth: 14,
-      opacity: 0.18,
-      series: [
-        { data: github.django.monthly.resolved, color: colors.green },
-        { data: github.django.monthly.closed_unmerged, color: colors.coral },
-      ],
-    }));
-    setChart('chart-calendar', (colors) => calendarOption(colors, state.data));
-    setChart('chart-resolution-scatter', (colors) => scatterOption(colors, state.data.scatter));
-    setChart('chart-releases', (colors) => releasesOption(colors, events.releases));
-    setChart('chart-contributors', (colors) => contributorsOption(colors, state.data));
+    if (!state.data) return
+    const { github, trac, events, proposals } = state.data
+    setChart("chart-trac-flow", (colors) => flowOption(colors, trac.monthly, { monthsBack: 12 }))
+    setChart("chart-django-flow", (colors) =>
+      flowOption(colors, github.django.monthly, { monthsBack: 12 }),
+    )
+    setChart("chart-org-flow", (colors) =>
+      flowOption(colors, github.org.monthly, { monthsBack: 12 }),
+    )
     setChart(
-      'chart-reviews',
+      "chart-pr-outcomes",
+      (colors) => prOutcomesOption(colors, github.django.monthly),
+      (colors) => ({
+        dates: github.django.monthly.dates,
+        barMaxWidth: 14,
+        opacity: 0.18,
+        series: [
+          { data: github.django.monthly.resolved, color: colors.green },
+          { data: github.django.monthly.closed_unmerged, color: colors.coral },
+        ],
+      }),
+    )
+    setChart("chart-calendar", (colors) => calendarOption(colors, state.data))
+    setChart("chart-resolution-scatter", (colors) => scatterOption(colors, state.data.scatter))
+    setChart("chart-releases", (colors) => releasesOption(colors, events.releases))
+    setChart("chart-contributors", (colors) => contributorsOption(colors, state.data))
+    setChart(
+      "chart-reviews",
       (colors) => reviewsOption(colors, github.django.reviews),
       (colors) => {
-        const monthly = (github.django.reviews && github.django.reviews.monthly) || { dates: [] };
+        const monthly = github.django.reviews?.monthly || { dates: [] }
         return {
           dates: monthly.dates || [],
           barMaxWidth: 14,
@@ -1948,64 +2052,76 @@
             { data: monthly.committers_5plus || [], color: colors.blue },
             { data: monthly.under_5_commits || [], color: colors.amber },
           ],
-        };
-      }
-    );
-    setChart('chart-ai', (colors) => aiOption(colors, github.django.ai), (colors) => {
-      const shares = aiShareSeries(github.django.ai);
-      return {
-        dates: github.django.ai.monthly.dates,
-        barMaxWidth: 20,
-        opacity: 0.18,
-        series: [
-          { data: shares.used, color: colors.purple },
-          { data: shares.not_used, color: colors.cyan },
-          { data: shares.undisclosed, color: colors.slate },
-        ],
-      };
-    });
-    setChart('chart-patch', (colors) => patchOption(colors, trac), (colors) => ({
-      dates: trac.monthly.dates,
-      barMaxWidth: 14,
-      opacity: 0.18,
-      series: [
-        { data: trac.monthly.closed_with_patch, color: colors.green },
-        { data: trac.monthly.closed_without_patch, color: colors.coral },
-      ],
-    }));
-    setChart('chart-resolution', (colors) => resolutionOption(colors, trac), (colors) => {
-      const palette = {
-        fixed: colors.green,
-        invalid: colors.slate,
-        duplicate: colors.amber,
-        wontfix: colors.coral,
-        worksforme: colors.cyan,
-        needsinfo: colors.purple,
-        needsnewfeatureprocess: colors.blue,
-        unset: colors.indigo,
-      };
-      return {
+        }
+      },
+    )
+    setChart(
+      "chart-ai",
+      (colors) => aiOption(colors, github.django.ai),
+      (colors) => {
+        const shares = aiShareSeries(github.django.ai)
+        return {
+          dates: github.django.ai.monthly.dates,
+          barMaxWidth: 20,
+          opacity: 0.18,
+          series: [
+            { data: shares.used, color: colors.purple },
+            { data: shares.not_used, color: colors.cyan },
+            { data: shares.undisclosed, color: colors.slate },
+          ],
+        }
+      },
+    )
+    setChart(
+      "chart-patch",
+      (colors) => patchOption(colors, trac),
+      (colors) => ({
         dates: trac.monthly.dates,
         barMaxWidth: 14,
-        opacity: 0.16,
-        series: (trac.resolution_monthly || []).map((row) => ({
-          data: row.data,
-          color: palette[row.resolution] || colors.slate,
-        })),
-      };
-    });
-    setChart('chart-open-type', (colors) => openTypeOption(colors, trac.summary));
-    setChart('chart-open-flags', (colors) => openFlagsOption(colors, trac.summary));
-    setChart('chart-components', (colors) => componentsOption(colors, trac.summary));
-    setChart('chart-triage-queues', (colors) => triageQueuesOption(colors, trac));
-    setChart('chart-nf-open', (colors) => newFeatureOption(colors, trac));
-    setChart('chart-pipeline-waterfall', (colors) => pipelineWaterfallOption(colors, state.data));
+        opacity: 0.18,
+        series: [
+          { data: trac.monthly.closed_with_patch, color: colors.green },
+          { data: trac.monthly.closed_without_patch, color: colors.coral },
+        ],
+      }),
+    )
     setChart(
-      'chart-feature-labels',
-      (colors) => featureLabelsOption(colors, state.data.proposals.repos['django/new-features']),
+      "chart-resolution",
+      (colors) => resolutionOption(colors, trac),
       (colors) => {
-        const repo = state.data.proposals.repos['django/new-features'];
-        const palette = featureLabelColors(colors);
+        const palette = {
+          fixed: colors.green,
+          invalid: colors.slate,
+          duplicate: colors.amber,
+          wontfix: colors.coral,
+          worksforme: colors.cyan,
+          needsinfo: colors.purple,
+          needsnewfeatureprocess: colors.blue,
+          unset: colors.indigo,
+        }
+        return {
+          dates: trac.monthly.dates,
+          barMaxWidth: 14,
+          opacity: 0.16,
+          series: (trac.resolution_monthly || []).map((row) => ({
+            data: row.data,
+            color: palette[row.resolution] || colors.slate,
+          })),
+        }
+      },
+    )
+    setChart("chart-open-type", (colors) => openTypeOption(colors, trac.summary))
+    setChart("chart-open-flags", (colors) => openFlagsOption(colors, trac.summary))
+    setChart("chart-components", (colors) => componentsOption(colors, trac.summary))
+    setChart("chart-triage-queues", (colors) => triageQueuesOption(colors, trac))
+    setChart("chart-nf-open", (colors) => newFeatureOption(colors, trac))
+    setChart("chart-pipeline-waterfall", (colors) => pipelineWaterfallOption(colors, state.data))
+    setChart(
+      "chart-feature-labels",
+      (colors) => featureLabelsOption(colors, state.data.proposals.repos["django/new-features"]),
+      (colors) => {
+        const repo = state.data.proposals.repos["django/new-features"]
+        const palette = featureLabelColors(colors)
         return {
           dates: repo.label_monthly.dates,
           barMaxWidth: 18,
@@ -2014,66 +2130,68 @@
             data: row.data,
             color: palette[row.name] || colors.slate,
           })),
-        };
-      }
-    );
-    charts.forEach((chart) => chart.resize());
+        }
+      },
+    )
+    charts.forEach((chart) => chart.resize())
   }
 
   function bindControls() {
-    const themeToggle = document.getElementById('theme-toggle');
-    themeToggle.addEventListener('click', () => {
-      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-      document.documentElement.dataset.theme = next;
+    const themeToggle = document.getElementById("theme-toggle")
+    themeToggle.addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark"
+      document.documentElement.dataset.theme = next
       try {
-        localStorage.setItem('django-health-theme', next);
+        localStorage.setItem("django-health-theme", next)
       } catch (error) {
         // Ignore storage errors in private browsing contexts.
       }
-      renderCharts();
-    });
+      renderCharts()
+    })
 
-    document.querySelectorAll('#contrib-range button').forEach((button) => {
-      button.addEventListener('click', () => {
-        state.contribRange = button.dataset.range === 'all' ? 'all' : Number(button.dataset.range);
-        document.querySelectorAll('#contrib-range button').forEach((other) => {
-          other.classList.toggle('active', other === button);
-        });
-        renderCharts();
-      });
-    });
+    for (const button of document.querySelectorAll("#contrib-range button")) {
+      button.addEventListener("click", () => {
+        state.contribRange = button.dataset.range === "all" ? "all" : Number(button.dataset.range)
 
-    let resizeTimer = 0;
-    window.addEventListener('resize', () => {
-      window.clearTimeout(resizeTimer);
-      resizeTimer = window.setTimeout(() => {
-        if (state.data) setChart('chart-calendar', (colors) => calendarOption(colors, state.data));
-        charts.forEach((chart) => chart.resize());
-        transitionUpdaters.forEach((draw) => draw());
-      }, 120);
-    });
+        for (const other of document.querySelectorAll("#contrib-range button")) {
+          other.classList.toggle("active", other === button)
+        }
+
+        renderCharts()
+      })
+    }
+
+    let resizeTimer = 0
+    globalThis.addEventListener("resize", () => {
+      globalThis.clearTimeout(resizeTimer)
+      resizeTimer = globalThis.setTimeout(() => {
+        if (state.data) setChart("chart-calendar", (colors) => calendarOption(colors, state.data))
+        charts.forEach((chart) => chart.resize())
+        transitionUpdaters.forEach((draw) => draw())
+      }, 120)
+    })
   }
 
   async function boot() {
-    bindControls();
+    bindControls()
     try {
-      await loadData();
-      renderSummary(state.data);
-      renderReleases(state.data);
-      renderProposals(state.data);
-      renderCharts();
+      await loadData()
+      renderSummary(state.data)
+      renderReleases(state.data)
+      renderProposals(state.data)
+      renderCharts()
     } catch (error) {
-      console.error(error);
-      const banner = document.getElementById('error-banner');
-      banner.hidden = false;
-      banner.textContent = `The page failed to load the dashboard data: ${error.message}. Serve the site over HTTP to load the JSON files.`;
-      document.getElementById('freshness-text').textContent = 'Data is not available';
+      console.error(error)
+      const banner = document.getElementById("error-banner")
+      banner.hidden = false
+      banner.textContent = `The page failed to load the dashboard data: ${error.message}. Serve the site over HTTP to load the JSON files.`
+      document.getElementById("freshness-text").textContent = "Data is not available"
     }
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot)
   } else {
-    boot();
+    boot()
   }
-})();
+})()

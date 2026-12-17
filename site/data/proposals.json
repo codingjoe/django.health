@@ -2,441 +2,317 @@
   "generated_at": "2026-12-17T17:17:48Z",
   "repos": {
     "django/deps": {
-      "full_name": "django/deps",
-      "name": "deps",
       "description": "Django Enhancement Proposals",
+      "full_name": "django/deps",
       "html_url": "https://github.com/django/deps",
+      "name": "deps",
+      "open_items": [
+        {
+          "author": "tim-schilling",
+          "comments": 9,
+          "created": "2026-12-12",
+          "is_pr": true,
+          "labels": [],
+          "number": 128,
+          "title": "Add an AI policy for the Django project.",
+          "updated": "2026-12-17",
+          "url": "https://github.com/django/deps/pull/128"
+        },
+        {
+          "author": "matthiask",
+          "comments": 6,
+          "created": "2025-02-14",
+          "is_pr": true,
+          "labels": [
+            "Django on the Med \ud83c\udfd6\ufe0f"
+          ],
+          "number": 101,
+          "title": "DEP0022 -- Adding import maps to Django",
+          "updated": "2026-11-25",
+          "url": "https://github.com/django/deps/pull/101"
+        },
+        {
+          "author": "codingjoe",
+          "comments": 1,
+          "created": "2026-09-24",
+          "is_pr": true,
+          "labels": [
+            "Django on the Med \ud83c\udfd6\ufe0f"
+          ],
+          "number": 122,
+          "title": "DEP0021 -- Subresource Integrity (SRI)",
+          "updated": "2026-11-20",
+          "url": "https://github.com/django/deps/pull/122"
+        },
+        {
+          "author": "codingjoe",
+          "comments": 0,
+          "created": "2026-09-25",
+          "is_pr": true,
+          "labels": [
+            "Django on the Med \ud83c\udfd6\ufe0f"
+          ],
+          "number": 123,
+          "title": "DEP0023 -- Explicit, unit-aware durations via `datetime.timedelta`",
+          "updated": "2026-11-16",
+          "url": "https://github.com/django/deps/pull/123"
+        },
+        {
+          "author": "jonbiemond",
+          "comments": 12,
+          "created": "2026-10-28",
+          "is_pr": false,
+          "labels": [],
+          "number": 125,
+          "title": "Add required Discussions-To field to DEP metadata",
+          "updated": "2026-11-04",
+          "url": "https://github.com/django/deps/issues/125"
+        },
+        {
+          "author": "jonbiemond",
+          "comments": 5,
+          "created": "2026-10-30",
+          "is_pr": true,
+          "labels": [],
+          "number": 126,
+          "title": "Added Discussions-To field to the DEP metadata.",
+          "updated": "2026-11-02",
+          "url": "https://github.com/django/deps/pull/126"
+        },
+        {
+          "author": "frankwiles",
+          "comments": 0,
+          "created": "2026-09-30",
+          "is_pr": true,
+          "labels": [],
+          "number": 124,
+          "title": "DEP 24 - Vector Fields",
+          "updated": "2026-10-23",
+          "url": "https://github.com/django/deps/pull/124"
+        },
+        {
+          "author": "nanorepublica",
+          "comments": 7,
+          "created": "2026-05-21",
+          "is_pr": true,
+          "labels": [],
+          "number": 112,
+          "title": "Prototype static sphinx website for the DEPs",
+          "updated": "2026-10-21",
+          "url": "https://github.com/django/deps/pull/112"
+        },
+        {
+          "author": "auvipy",
+          "comments": 6,
+          "created": "2017-03-18",
+          "is_pr": true,
+          "labels": [],
+          "number": 39,
+          "title": "[WIP] - Refactor ORM with VirtualField and CompositeField",
+          "updated": "2026-09-20",
+          "url": "https://github.com/django/deps/pull/39"
+        },
+        {
+          "author": "prafulgulani",
+          "comments": 4,
+          "created": "2026-08-21",
+          "is_pr": true,
+          "labels": [],
+          "number": 118,
+          "title": "Adding Third-Party Packages as Package Extras",
+          "updated": "2026-09-20",
+          "url": "https://github.com/django/deps/pull/118"
+        },
+        {
+          "author": "prafulgulani",
+          "comments": 2,
+          "created": "2026-06-18",
+          "is_pr": true,
+          "labels": [],
+          "number": 114,
+          "title": "Experimental APIs",
+          "updated": "2026-08-22",
+          "url": "https://github.com/django/deps/pull/114"
+        },
+        {
+          "author": "prafulgulani",
+          "comments": 0,
+          "created": "2026-08-21",
+          "is_pr": true,
+          "labels": [],
+          "number": 117,
+          "title": "Feature Flags Framework",
+          "updated": "2026-08-22",
+          "url": "https://github.com/django/deps/pull/117"
+        },
+        {
+          "author": "smithdc1",
+          "comments": 19,
+          "created": "2024-05-29",
+          "is_pr": true,
+          "labels": [],
+          "number": 88,
+          "title": "DEP 0017 Content Type Parsing",
+          "updated": "2026-08-05",
+          "url": "https://github.com/django/deps/pull/88"
+        },
+        {
+          "author": "Genarito",
+          "comments": 2,
+          "created": "2026-03-01",
+          "is_pr": true,
+          "labels": [],
+          "number": 106,
+          "title": "Added draft DEP for ORM support for Common Table Expressions (CTE)",
+          "updated": "2026-05-28",
+          "url": "https://github.com/django/deps/pull/106"
+        },
+        {
+          "author": "Arfey",
+          "comments": 9,
+          "created": "2025-11-06",
+          "is_pr": true,
+          "labels": [],
+          "number": 103,
+          "title": "Added a draft introduction for the Hybrid Signal handler",
+          "updated": "2026-05-27",
+          "url": "https://github.com/django/deps/pull/103"
+        },
+        {
+          "author": "massover",
+          "comments": 0,
+          "created": "2025-11-23",
+          "is_pr": true,
+          "labels": [],
+          "number": 104,
+          "title": "Http method routing",
+          "updated": "2025-11-23",
+          "url": "https://github.com/django/deps/pull/104"
+        },
+        {
+          "author": "mjtamlyn",
+          "comments": 5,
+          "created": "2016-11-05",
+          "is_pr": false,
+          "labels": [],
+          "number": 28,
+          "title": "\"Getting to a draft DEP\" process should be simplified",
+          "updated": "2025-05-14",
+          "url": "https://github.com/django/deps/issues/28"
+        },
+        {
+          "author": "thibaudcolas",
+          "comments": 0,
+          "created": "2024-10-25",
+          "is_pr": false,
+          "labels": [],
+          "number": 96,
+          "title": "DEP 12 Steering Council eligibility criteria feedback",
+          "updated": "2024-10-25",
+          "url": "https://github.com/django/deps/issues/96"
+        },
+        {
+          "author": "ssteinerx",
+          "comments": 1,
+          "created": "2016-11-07",
+          "is_pr": false,
+          "labels": [],
+          "number": 32,
+          "title": "DEP 7, incomplete sentence/thought line 28",
+          "updated": "2023-11-08",
+          "url": "https://github.com/django/deps/issues/32"
+        },
+        {
+          "author": "Nepherhotep",
+          "comments": 8,
+          "created": "2017-03-31",
+          "is_pr": true,
+          "labels": [],
+          "number": 40,
+          "title": "Added draft DEP for external query languages support by Django ORM",
+          "updated": "2021-02-25",
+          "url": "https://github.com/django/deps/pull/40"
+        }
+      ],
       "stages": [
         {
-          "stage": "final",
-          "count": 13
+          "count": 13,
+          "stage": "final"
         },
         {
-          "stage": "accepted",
-          "count": 7
+          "count": 7,
+          "stage": "accepted"
         },
         {
-          "stage": "draft",
-          "count": 5
+          "count": 5,
+          "stage": "draft"
         },
         {
-          "stage": "rejected",
-          "count": 0
+          "count": 0,
+          "stage": "rejected"
         },
         {
-          "stage": "superseded",
-          "count": 1
+          "count": 1,
+          "stage": "superseded"
         },
         {
-          "stage": "withdrawn",
-          "count": 1
+          "count": 1,
+          "stage": "withdrawn"
         }
       ],
       "summary": {
+        "closed_90d": 2,
+        "closed_issues": 11,
+        "closed_prs": 95,
         "open_issues": 4,
         "open_prs": 16,
         "open_total": 20,
-        "closed_issues": 11,
-        "closed_prs": 95,
-        "opened_90d": 6,
-        "closed_90d": 2
-      },
-      "open_items": [
-        {
-          "number": 128,
-          "title": "Add an AI policy for the Django project.",
-          "url": "https://github.com/django/deps/pull/128",
-          "created": "2026-12-12",
-          "updated": "2026-12-17",
-          "labels": [],
-          "is_pr": true,
-          "author": "tim-schilling",
-          "comments": 9
-        },
-        {
-          "number": 101,
-          "title": "DEP0022 -- Adding import maps to Django",
-          "url": "https://github.com/django/deps/pull/101",
-          "created": "2025-02-14",
-          "updated": "2026-11-25",
-          "labels": [
-            "Django on the Med 🏖️"
-          ],
-          "is_pr": true,
-          "author": "matthiask",
-          "comments": 6
-        },
-        {
-          "number": 122,
-          "title": "DEP0021 -- Subresource Integrity (SRI)",
-          "url": "https://github.com/django/deps/pull/122",
-          "created": "2026-09-24",
-          "updated": "2026-11-20",
-          "labels": [
-            "Django on the Med 🏖️"
-          ],
-          "is_pr": true,
-          "author": "codingjoe",
-          "comments": 1
-        },
-        {
-          "number": 123,
-          "title": "DEP0023 -- Explicit, unit-aware durations via `datetime.timedelta`",
-          "url": "https://github.com/django/deps/pull/123",
-          "created": "2026-09-25",
-          "updated": "2026-11-16",
-          "labels": [
-            "Django on the Med 🏖️"
-          ],
-          "is_pr": true,
-          "author": "codingjoe",
-          "comments": 0
-        },
-        {
-          "number": 125,
-          "title": "Add required Discussions-To field to DEP metadata",
-          "url": "https://github.com/django/deps/issues/125",
-          "created": "2026-10-28",
-          "updated": "2026-11-04",
-          "labels": [],
-          "is_pr": false,
-          "author": "jonbiemond",
-          "comments": 12
-        },
-        {
-          "number": 126,
-          "title": "Added Discussions-To field to the DEP metadata.",
-          "url": "https://github.com/django/deps/pull/126",
-          "created": "2026-10-30",
-          "updated": "2026-11-02",
-          "labels": [],
-          "is_pr": true,
-          "author": "jonbiemond",
-          "comments": 5
-        },
-        {
-          "number": 124,
-          "title": "DEP 24 - Vector Fields",
-          "url": "https://github.com/django/deps/pull/124",
-          "created": "2026-09-30",
-          "updated": "2026-10-23",
-          "labels": [],
-          "is_pr": true,
-          "author": "frankwiles",
-          "comments": 0
-        },
-        {
-          "number": 112,
-          "title": "Prototype static sphinx website for the DEPs",
-          "url": "https://github.com/django/deps/pull/112",
-          "created": "2026-05-21",
-          "updated": "2026-10-21",
-          "labels": [],
-          "is_pr": true,
-          "author": "nanorepublica",
-          "comments": 7
-        },
-        {
-          "number": 39,
-          "title": "[WIP] - Refactor ORM with VirtualField and CompositeField",
-          "url": "https://github.com/django/deps/pull/39",
-          "created": "2017-03-18",
-          "updated": "2026-09-20",
-          "labels": [],
-          "is_pr": true,
-          "author": "auvipy",
-          "comments": 6
-        },
-        {
-          "number": 118,
-          "title": "Adding Third-Party Packages as Package Extras",
-          "url": "https://github.com/django/deps/pull/118",
-          "created": "2026-08-21",
-          "updated": "2026-09-20",
-          "labels": [],
-          "is_pr": true,
-          "author": "prafulgulani",
-          "comments": 4
-        },
-        {
-          "number": 114,
-          "title": "Experimental APIs",
-          "url": "https://github.com/django/deps/pull/114",
-          "created": "2026-06-18",
-          "updated": "2026-08-22",
-          "labels": [],
-          "is_pr": true,
-          "author": "prafulgulani",
-          "comments": 2
-        },
-        {
-          "number": 117,
-          "title": "Feature Flags Framework",
-          "url": "https://github.com/django/deps/pull/117",
-          "created": "2026-08-21",
-          "updated": "2026-08-22",
-          "labels": [],
-          "is_pr": true,
-          "author": "prafulgulani",
-          "comments": 0
-        },
-        {
-          "number": 88,
-          "title": "DEP 0017 Content Type Parsing",
-          "url": "https://github.com/django/deps/pull/88",
-          "created": "2024-05-29",
-          "updated": "2026-08-05",
-          "labels": [],
-          "is_pr": true,
-          "author": "smithdc1",
-          "comments": 19
-        },
-        {
-          "number": 106,
-          "title": "Added draft DEP for ORM support for Common Table Expressions (CTE)",
-          "url": "https://github.com/django/deps/pull/106",
-          "created": "2026-03-01",
-          "updated": "2026-05-28",
-          "labels": [],
-          "is_pr": true,
-          "author": "Genarito",
-          "comments": 2
-        },
-        {
-          "number": 103,
-          "title": "Added a draft introduction for the Hybrid Signal handler",
-          "url": "https://github.com/django/deps/pull/103",
-          "created": "2025-11-06",
-          "updated": "2026-05-27",
-          "labels": [],
-          "is_pr": true,
-          "author": "Arfey",
-          "comments": 9
-        },
-        {
-          "number": 104,
-          "title": "Http method routing",
-          "url": "https://github.com/django/deps/pull/104",
-          "created": "2025-11-23",
-          "updated": "2025-11-23",
-          "labels": [],
-          "is_pr": true,
-          "author": "massover",
-          "comments": 0
-        },
-        {
-          "number": 28,
-          "title": "\"Getting to a draft DEP\" process should be simplified",
-          "url": "https://github.com/django/deps/issues/28",
-          "created": "2016-11-05",
-          "updated": "2025-05-14",
-          "labels": [],
-          "is_pr": false,
-          "author": "mjtamlyn",
-          "comments": 5
-        },
-        {
-          "number": 96,
-          "title": "DEP 12 Steering Council eligibility criteria feedback",
-          "url": "https://github.com/django/deps/issues/96",
-          "created": "2024-10-25",
-          "updated": "2024-10-25",
-          "labels": [],
-          "is_pr": false,
-          "author": "thibaudcolas",
-          "comments": 0
-        },
-        {
-          "number": 32,
-          "title": "DEP 7, incomplete sentence/thought line 28",
-          "url": "https://github.com/django/deps/issues/32",
-          "created": "2016-11-07",
-          "updated": "2023-11-08",
-          "labels": [],
-          "is_pr": false,
-          "author": "ssteinerx",
-          "comments": 1
-        },
-        {
-          "number": 40,
-          "title": "Added draft DEP for external query languages support by Django ORM",
-          "url": "https://github.com/django/deps/pull/40",
-          "created": "2017-03-31",
-          "updated": "2021-02-25",
-          "labels": [],
-          "is_pr": true,
-          "author": "Nepherhotep",
-          "comments": 8
-        }
-      ]
+        "opened_90d": 6
+      }
     },
     "django/new-features": {
-      "full_name": "django/new-features",
-      "name": "new-features",
-      "description": "New feature proposals for Django and third-party ecosystem",
-      "html_url": "https://github.com/django/new-features",
       "board": {
-        "title": "New Features",
-        "url": "https://github.com/orgs/django/projects/24",
-        "total": 225,
-        "open": 176,
         "done": 49,
+        "open": 176,
         "statuses": [
           {
-            "name": "Idea",
             "count": 125,
-            "description": "This is an idea, a proposal, it's only a few lines to gauge the community's interest. At this stage, the feature is discussed actively."
+            "description": "This is an idea, a proposal, it's only a few lines to gauge the community's interest. At this stage, the feature is discussed actively.",
+            "name": "Idea"
           },
           {
-            "name": "Idea refinement - Team creation - For approval",
             "count": 33,
-            "description": "The community has shown interest in this either directly in Django or as a 3rd party package. At this stage, the idea may need to be fleshed-out (maybe with a DEP). A team might need to be formed. If you are part of the implementation team, you can already start working on the idea, in your own fork or in a separate repo for 3rd party apps."
+            "description": "The community has shown interest in this either directly in Django or as a 3rd party package. At this stage, the idea may need to be fleshed-out (maybe with a DEP). A team might need to be formed. If you are part of the implementation team, you can already start working on the idea, in your own fork or in a separate repo for 3rd party apps.",
+            "name": "Idea refinement - Team creation - For approval"
           },
           {
-            "name": "In progress",
             "count": 12,
-            "description": "This is actively being worked on by one or more people. If a DEP was required, it has been written and accepted. If a team was needed, it has been formed."
+            "description": "This is actively being worked on by one or more people. If a DEP was required, it has been written and accepted. If a team was needed, it has been formed.",
+            "name": "In progress"
           },
           {
-            "name": "Working solution - Review - Feedback",
             "count": 6,
-            "description": "This item has a working implementation and needs community approval and/or changes."
+            "description": "This item has a working implementation and needs community approval and/or changes.",
+            "name": "Working solution - Review - Feedback"
           },
           {
-            "name": "Needs maintainer (Django only)",
             "count": 0,
-            "description": "This item has passed all the other hurdles. In order to be merged, it needs to be gather maintainers who are familiar enough with the code and willing to be available if a change is required"
+            "description": "This item has passed all the other hurdles. In order to be merged, it needs to be gather maintainers who are familiar enough with the code and willing to be available if a change is required",
+            "name": "Needs maintainer (Django only)"
           },
           {
-            "name": "Done",
             "count": 49,
-            "description": "This has been completed and either released as a 3rd party package or will be merged into the next release of Django"
+            "description": "This has been completed and either released as a 3rd party package or will be merged into the next release of Django",
+            "name": "Done"
           }
-        ]
+        ],
+        "title": "New Features",
+        "total": 225,
+        "url": "https://github.com/orgs/django/projects/24"
       },
-      "summary": {
-        "open_issues": 177,
-        "oldest_open": "2025-04-24",
-        "oldest_open_days": 602
-      },
-      "labels": [
-        {
-          "name": "Django Core",
-          "count": 57
-        },
-        {
-          "name": "Models/ORM",
-          "count": 24
-        },
-        {
-          "name": "Admin",
-          "count": 21
-        },
-        {
-          "name": "Third Party Package",
-          "count": 17
-        },
-        {
-          "name": "Frontend/JavaScript",
-          "count": 8
-        },
-        {
-          "name": "Views",
-          "count": 7
-        },
-        {
-          "name": "Documentation",
-          "count": 7
-        },
-        {
-          "name": "Templates",
-          "count": 6
-        },
-        {
-          "name": "Authentication/Users",
-          "count": 6
-        },
-        {
-          "name": "Tasks",
-          "count": 6
-        },
-        {
-          "name": "Django on the Med 🏖️",
-          "count": 6
-        },
-        {
-          "name": "Async",
-          "count": 5
-        },
-        {
-          "name": "Middleware",
-          "count": 5
-        },
-        {
-          "name": "Needs team",
-          "count": 4
-        },
-        {
-          "name": "Migrations",
-          "count": 4
-        },
-        {
-          "name": "CLI / Management Commands",
-          "count": 4
-        },
-        {
-          "name": "Forms",
-          "count": 4
-        },
-        {
-          "name": "Needs requirements",
-          "count": 3
-        },
-        {
-          "name": "Checks",
-          "count": 3
-        },
-        {
-          "name": "Email",
-          "count": 3
-        },
-        {
-          "name": "Settings / Configuration",
-          "count": 3
-        },
-        {
-          "name": "URLs",
-          "count": 2
-        },
-        {
-          "name": "Testing",
-          "count": 2
-        },
-        {
-          "name": "Internationalization",
-          "count": 2
-        },
-        {
-          "name": "Historical Interest",
-          "count": 1
-        },
-        {
-          "name": "GeoDjango",
-          "count": 1
-        },
-        {
-          "name": "Contributing to Django",
-          "count": 1
-        },
-        {
-          "name": "Caches",
-          "count": 1
-        },
-        {
-          "name": "Rest APIs",
-          "count": 1
-        }
-      ],
+      "description": "New feature proposals for Django and third-party ecosystem",
+      "full_name": "django/new-features",
+      "html_url": "https://github.com/django/new-features",
       "label_monthly": {
         "dates": [
           "2025-04",
@@ -463,7 +339,6 @@
         ],
         "series": [
           {
-            "name": "Django Core",
             "data": [
               2,
               4,
@@ -486,10 +361,10 @@
               54,
               57,
               57
-            ]
+            ],
+            "name": "Django Core"
           },
           {
-            "name": "Models/ORM",
             "data": [
               2,
               5,
@@ -512,10 +387,10 @@
               22,
               23,
               24
-            ]
+            ],
+            "name": "Models/ORM"
           },
           {
-            "name": "Admin",
             "data": [
               1,
               5,
@@ -538,10 +413,10 @@
               17,
               19,
               21
-            ]
+            ],
+            "name": "Admin"
           },
           {
-            "name": "Third Party Package",
             "data": [
               1,
               5,
@@ -564,10 +439,10 @@
               15,
               17,
               17
-            ]
+            ],
+            "name": "Third Party Package"
           },
           {
-            "name": "Frontend/JavaScript",
             "data": [
               0,
               3,
@@ -590,10 +465,10 @@
               7,
               8,
               8
-            ]
+            ],
+            "name": "Frontend/JavaScript"
           },
           {
-            "name": "Views",
             "data": [
               0,
               1,
@@ -616,10 +491,10 @@
               7,
               7,
               7
-            ]
+            ],
+            "name": "Views"
           },
           {
-            "name": "Documentation",
             "data": [
               0,
               4,
@@ -642,10 +517,10 @@
               7,
               7,
               7
-            ]
+            ],
+            "name": "Documentation"
           },
           {
-            "name": "Templates",
             "data": [
               2,
               2,
@@ -668,220 +543,339 @@
               6,
               6,
               6
-            ]
+            ],
+            "name": "Templates"
           }
         ]
       },
+      "labels": [
+        {
+          "count": 57,
+          "name": "Django Core"
+        },
+        {
+          "count": 24,
+          "name": "Models/ORM"
+        },
+        {
+          "count": 21,
+          "name": "Admin"
+        },
+        {
+          "count": 17,
+          "name": "Third Party Package"
+        },
+        {
+          "count": 8,
+          "name": "Frontend/JavaScript"
+        },
+        {
+          "count": 7,
+          "name": "Views"
+        },
+        {
+          "count": 7,
+          "name": "Documentation"
+        },
+        {
+          "count": 6,
+          "name": "Templates"
+        },
+        {
+          "count": 6,
+          "name": "Authentication/Users"
+        },
+        {
+          "count": 6,
+          "name": "Tasks"
+        },
+        {
+          "count": 6,
+          "name": "Django on the Med \ud83c\udfd6\ufe0f"
+        },
+        {
+          "count": 5,
+          "name": "Async"
+        },
+        {
+          "count": 5,
+          "name": "Middleware"
+        },
+        {
+          "count": 4,
+          "name": "Needs team"
+        },
+        {
+          "count": 4,
+          "name": "Migrations"
+        },
+        {
+          "count": 4,
+          "name": "CLI / Management Commands"
+        },
+        {
+          "count": 4,
+          "name": "Forms"
+        },
+        {
+          "count": 3,
+          "name": "Needs requirements"
+        },
+        {
+          "count": 3,
+          "name": "Checks"
+        },
+        {
+          "count": 3,
+          "name": "Email"
+        },
+        {
+          "count": 3,
+          "name": "Settings / Configuration"
+        },
+        {
+          "count": 2,
+          "name": "URLs"
+        },
+        {
+          "count": 2,
+          "name": "Testing"
+        },
+        {
+          "count": 2,
+          "name": "Internationalization"
+        },
+        {
+          "count": 1,
+          "name": "Historical Interest"
+        },
+        {
+          "count": 1,
+          "name": "GeoDjango"
+        },
+        {
+          "count": 1,
+          "name": "Contributing to Django"
+        },
+        {
+          "count": 1,
+          "name": "Caches"
+        },
+        {
+          "count": 1,
+          "name": "Rest APIs"
+        }
+      ],
+      "name": "new-features",
       "open_items": [
         {
-          "number": 217,
-          "title": "Support non-blocking index builds on Oracle (and other backends such as MySQL) by moving `AddIndexConcurrently` / `RemoveIndexConcurrently` into core",
-          "url": "https://github.com/django/new-features/issues/217",
+          "author": "marwanH1998",
+          "comments": 5,
           "created": "2026-09-29",
-          "updated": "2026-12-15",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Models/ORM"
           ],
-          "is_pr": false,
-          "author": "marwanH1998",
-          "comments": 5
+          "number": 217,
+          "title": "Support non-blocking index builds on Oracle (and other backends such as MySQL) by moving `AddIndexConcurrently` / `RemoveIndexConcurrently` into core",
+          "updated": "2026-12-15",
+          "url": "https://github.com/django/new-features/issues/217"
         },
         {
+          "author": "Wyntevo",
+          "comments": 1,
+          "created": "2026-12-11",
+          "is_pr": false,
+          "labels": [],
           "number": 237,
           "title": "Add a deployment check for __Host- session and CSRF cookie scopes",
-          "url": "https://github.com/django/new-features/issues/237",
-          "created": "2026-12-11",
           "updated": "2026-12-11",
-          "labels": [],
-          "is_pr": false,
-          "author": "Wyntevo",
-          "comments": 1
+          "url": "https://github.com/django/new-features/issues/237"
         },
         {
-          "number": 238,
-          "title": "Allow reverse foreign keys in filter_horizontal",
-          "url": "https://github.com/django/new-features/issues/238",
+          "author": "andreaepivent",
+          "comments": 1,
           "created": "2026-12-11",
-          "updated": "2026-12-11",
+          "is_pr": false,
           "labels": [
             "Admin",
             "Models/ORM"
           ],
-          "is_pr": false,
-          "author": "andreaepivent",
-          "comments": 1
+          "number": 238,
+          "title": "Allow reverse foreign keys in filter_horizontal",
+          "updated": "2026-12-11",
+          "url": "https://github.com/django/new-features/issues/238"
         },
         {
-          "number": 236,
-          "title": "Let `SimpleListFilter` describe each choice as a `Q`, so admin facets count in one query",
-          "url": "https://github.com/django/new-features/issues/236",
+          "author": "ldeluigi",
+          "comments": 3,
           "created": "2026-12-10",
-          "updated": "2026-12-10",
+          "is_pr": false,
           "labels": [
             "Admin"
           ],
-          "is_pr": false,
-          "author": "ldeluigi",
-          "comments": 3
+          "number": 236,
+          "title": "Let `SimpleListFilter` describe each choice as a `Q`, so admin facets count in one query",
+          "updated": "2026-12-10",
+          "url": "https://github.com/django/new-features/issues/236"
         },
         {
+          "author": "codingjoe",
+          "comments": 2,
+          "created": "2026-05-06",
+          "is_pr": false,
+          "labels": [],
           "number": 156,
           "title": "Explicit timeouts via `datetime.timedelta`",
-          "url": "https://github.com/django/new-features/issues/156",
-          "created": "2026-05-06",
           "updated": "2026-12-09",
-          "labels": [],
-          "is_pr": false,
-          "author": "codingjoe",
-          "comments": 2
+          "url": "https://github.com/django/new-features/issues/156"
         },
         {
-          "number": 193,
-          "title": "moving the process of filling request.user to authentication backends",
-          "url": "https://github.com/django/new-features/issues/193",
+          "author": "amirreza-sf80",
+          "comments": 1,
           "created": "2026-07-27",
-          "updated": "2026-12-09",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Middleware",
             "Authentication/Users"
           ],
-          "is_pr": false,
-          "author": "amirreza-sf80",
-          "comments": 1
+          "number": 193,
+          "title": "moving the process of filling request.user to authentication backends",
+          "updated": "2026-12-09",
+          "url": "https://github.com/django/new-features/issues/193"
         },
         {
-          "number": 233,
-          "title": "Protect views added in `ModelAdmin.get_urls()` with `admin_view()` by default",
-          "url": "https://github.com/django/new-features/issues/233",
+          "author": "clem-hw",
+          "comments": 4,
           "created": "2026-11-19",
-          "updated": "2026-12-08",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Admin"
           ],
-          "is_pr": false,
-          "author": "clem-hw",
-          "comments": 4
+          "number": 233,
+          "title": "Protect views added in `ModelAdmin.get_urls()` with `admin_view()` by default",
+          "updated": "2026-12-08",
+          "url": "https://github.com/django/new-features/issues/233"
         },
         {
+          "author": "RealOrangeOne",
+          "comments": 8,
+          "created": "2026-04-18",
+          "is_pr": false,
+          "labels": [
+            "Tasks"
+          ],
           "number": 144,
           "title": "Add timeout API for tasks",
-          "url": "https://github.com/django/new-features/issues/144",
-          "created": "2026-04-18",
           "updated": "2026-12-05",
+          "url": "https://github.com/django/new-features/issues/144"
+        },
+        {
+          "author": "rlaager",
+          "comments": 7,
+          "created": "2026-11-14",
+          "is_pr": false,
           "labels": [
             "Tasks"
           ],
-          "is_pr": false,
-          "author": "RealOrangeOne",
-          "comments": 8
-        },
-        {
           "number": 231,
           "title": "Task Cancellation",
-          "url": "https://github.com/django/new-features/issues/231",
-          "created": "2026-11-14",
           "updated": "2026-12-05",
-          "labels": [
-            "Tasks"
-          ],
-          "is_pr": false,
-          "author": "rlaager",
-          "comments": 7
+          "url": "https://github.com/django/new-features/issues/231"
         },
         {
+          "author": "blighj",
+          "comments": 6,
+          "created": "2026-06-09",
+          "is_pr": false,
+          "labels": [],
           "number": 173,
           "title": "Warn instead of error for missing sourcemap files during collectstatic",
-          "url": "https://github.com/django/new-features/issues/173",
-          "created": "2026-06-09",
           "updated": "2026-11-26",
-          "labels": [],
-          "is_pr": false,
-          "author": "blighj",
-          "comments": 6
+          "url": "https://github.com/django/new-features/issues/173"
         },
         {
+          "author": "PskProduction",
+          "comments": 3,
+          "created": "2026-11-25",
+          "is_pr": false,
+          "labels": [],
           "number": 234,
           "title": "Allow collapsing the admin changelist filter sidebar, like the navigation sidebar",
-          "url": "https://github.com/django/new-features/issues/234",
-          "created": "2026-11-25",
           "updated": "2026-11-25",
-          "labels": [],
-          "is_pr": false,
-          "author": "PskProduction",
-          "comments": 3
+          "url": "https://github.com/django/new-features/issues/234"
         },
         {
+          "author": "andrew-cybsafe",
+          "comments": 11,
+          "created": "2025-10-02",
+          "is_pr": false,
+          "labels": [],
           "number": 83,
           "title": "Raise a subclass of IntegrityError for duplicate key errors",
-          "url": "https://github.com/django/new-features/issues/83",
-          "created": "2025-10-02",
           "updated": "2026-11-23",
-          "labels": [],
-          "is_pr": false,
-          "author": "andrew-cybsafe",
-          "comments": 11
+          "url": "https://github.com/django/new-features/issues/83"
         },
         {
-          "number": 232,
-          "title": "Add API to opt-in to excluded constraints on ModelForm",
-          "url": "https://github.com/django/new-features/issues/232",
+          "author": "tim-schilling",
+          "comments": 4,
           "created": "2026-11-18",
-          "updated": "2026-11-20",
+          "is_pr": false,
           "labels": [
             "Forms"
           ],
-          "is_pr": false,
-          "author": "tim-schilling",
-          "comments": 4
+          "number": 232,
+          "title": "Add API to opt-in to excluded constraints on ModelForm",
+          "updated": "2026-11-20",
+          "url": "https://github.com/django/new-features/issues/232"
         },
         {
-          "number": 7,
-          "title": "Add Full Async Support for Django ORM",
-          "url": "https://github.com/django/new-features/issues/7",
+          "author": "dilroop-us",
+          "comments": 16,
           "created": "2025-04-27",
-          "updated": "2026-11-19",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Async",
             "Models/ORM"
           ],
-          "is_pr": false,
-          "author": "dilroop-us",
-          "comments": 16
+          "number": 7,
+          "title": "Add Full Async Support for Django ORM",
+          "updated": "2026-11-19",
+          "url": "https://github.com/django/new-features/issues/7"
         },
         {
-          "number": 124,
-          "title": "Allow unique indexes (via `UniqueConstraint`) to be created/dropped `CONCURRENTLY` on PostgreSQL",
-          "url": "https://github.com/django/new-features/issues/124",
+          "author": "cliffordgama",
+          "comments": 7,
           "created": "2026-02-24",
-          "updated": "2026-11-15",
+          "is_pr": false,
           "labels": [
             "Migrations"
           ],
-          "is_pr": false,
-          "author": "cliffordgama",
-          "comments": 7
+          "number": 124,
+          "title": "Allow unique indexes (via `UniqueConstraint`) to be created/dropped `CONCURRENTLY` on PostgreSQL",
+          "updated": "2026-11-15",
+          "url": "https://github.com/django/new-features/issues/124"
         },
         {
+          "author": "Siburg",
+          "comments": 6,
+          "created": "2025-08-15",
+          "is_pr": false,
+          "labels": [],
           "number": 68,
           "title": "Allow `null=True` for `LogEntry.user`",
-          "url": "https://github.com/django/new-features/issues/68",
-          "created": "2025-08-15",
           "updated": "2026-11-14",
-          "labels": [],
-          "is_pr": false,
-          "author": "Siburg",
-          "comments": 6
+          "url": "https://github.com/django/new-features/issues/68"
         },
         {
-          "number": 228,
-          "title": "Use different admin color scheme if DEBUG is True",
-          "url": "https://github.com/django/new-features/issues/228",
+          "author": "codingjoe",
+          "comments": 10,
           "created": "2026-11-01",
-          "updated": "2026-11-14",
+          "is_pr": false,
           "labels": [
             "Third Party Package",
             "Django Core",
@@ -889,463 +883,469 @@
             "Admin",
             "Settings / Configuration"
           ],
-          "is_pr": false,
-          "author": "codingjoe",
-          "comments": 10
+          "number": 228,
+          "title": "Use different admin color scheme if DEBUG is True",
+          "updated": "2026-11-14",
+          "url": "https://github.com/django/new-features/issues/228"
         },
         {
-          "number": 230,
-          "title": "Warn when a configured Content Security Policy has no Django middleware",
-          "url": "https://github.com/django/new-features/issues/230",
+          "author": "wooodenote",
+          "comments": 1,
           "created": "2026-11-12",
-          "updated": "2026-11-13",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Middleware",
             "Checks",
             "Settings / Configuration"
           ],
-          "is_pr": false,
-          "author": "wooodenote",
-          "comments": 1
+          "number": 230,
+          "title": "Warn when a configured Content Security Policy has no Django middleware",
+          "updated": "2026-11-13",
+          "url": "https://github.com/django/new-features/issues/230"
         },
         {
-          "number": 6,
-          "title": "Extract Django ORM into a Standalone Package",
-          "url": "https://github.com/django/new-features/issues/6",
+          "author": "nndnha",
+          "comments": 17,
           "created": "2025-04-26",
-          "updated": "2026-11-09",
+          "is_pr": false,
           "labels": [
             "Models/ORM",
             "Needs team",
             "Needs requirements",
             "Historical Interest"
           ],
-          "is_pr": false,
-          "author": "nndnha",
-          "comments": 17
+          "number": 6,
+          "title": "Extract Django ORM into a Standalone Package",
+          "updated": "2026-11-09",
+          "url": "https://github.com/django/new-features/issues/6"
         },
         {
-          "number": 35,
-          "title": "Document using Django's ORM in other Python projects",
-          "url": "https://github.com/django/new-features/issues/35",
+          "author": "LilyFirefly",
+          "comments": 7,
           "created": "2025-05-26",
-          "updated": "2026-11-09",
+          "is_pr": false,
           "labels": [
             "Documentation"
           ],
-          "is_pr": false,
-          "author": "LilyFirefly",
-          "comments": 7
+          "number": 35,
+          "title": "Document using Django's ORM in other Python projects",
+          "updated": "2026-11-09",
+          "url": "https://github.com/django/new-features/issues/35"
         },
         {
-          "number": 229,
-          "title": "DuckDB db backend.",
-          "url": "https://github.com/django/new-features/issues/229",
+          "author": "wieczorek1990",
+          "comments": 4,
           "created": "2026-11-07",
-          "updated": "2026-11-08",
+          "is_pr": false,
           "labels": [
             "Third Party Package",
             "Models/ORM"
           ],
-          "is_pr": false,
-          "author": "wieczorek1990",
-          "comments": 4
+          "number": 229,
+          "title": "DuckDB db backend.",
+          "updated": "2026-11-08",
+          "url": "https://github.com/django/new-features/issues/229"
         },
         {
-          "number": 157,
-          "title": "Add project metadata for all optional dependencies",
-          "url": "https://github.com/django/new-features/issues/157",
+          "author": "njgrisafi",
+          "comments": 9,
           "created": "2026-05-06",
-          "updated": "2026-11-04",
+          "is_pr": false,
           "labels": [
             "Django Core"
           ],
-          "is_pr": false,
-          "author": "njgrisafi",
-          "comments": 9
+          "number": 157,
+          "title": "Add project metadata for all optional dependencies",
+          "updated": "2026-11-04",
+          "url": "https://github.com/django/new-features/issues/157"
         },
         {
-          "number": 142,
-          "title": "Add retry / backoff API to Tasks",
-          "url": "https://github.com/django/new-features/issues/142",
+          "author": "RealOrangeOne",
+          "comments": 10,
           "created": "2026-04-18",
-          "updated": "2026-10-28",
+          "is_pr": false,
           "labels": [
             "Tasks"
           ],
-          "is_pr": false,
-          "author": "RealOrangeOne",
-          "comments": 10
+          "number": 142,
+          "title": "Add retry / backoff API to Tasks",
+          "updated": "2026-10-28",
+          "url": "https://github.com/django/new-features/issues/142"
         },
         {
-          "number": 215,
-          "title": "Allow settings argument when configuring Django",
-          "url": "https://github.com/django/new-features/issues/215",
+          "author": "meshy",
+          "comments": 3,
           "created": "2026-09-25",
-          "updated": "2026-10-23",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Settings / Configuration",
-            "Django on the Med 🏖️"
+            "Django on the Med \ud83c\udfd6\ufe0f"
           ],
-          "is_pr": false,
-          "author": "meshy",
-          "comments": 3
+          "number": 215,
+          "title": "Allow settings argument when configuring Django",
+          "updated": "2026-10-23",
+          "url": "https://github.com/django/new-features/issues/215"
         },
         {
-          "number": 227,
-          "title": "Support native date and datetime html inputs",
-          "url": "https://github.com/django/new-features/issues/227",
+          "author": "tim-schilling",
+          "comments": 3,
           "created": "2026-10-22",
-          "updated": "2026-10-22",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Admin",
             "Forms"
           ],
-          "is_pr": false,
-          "author": "tim-schilling",
-          "comments": 3
+          "number": 227,
+          "title": "Support native date and datetime html inputs",
+          "updated": "2026-10-22",
+          "url": "https://github.com/django/new-features/issues/227"
         },
         {
-          "number": 26,
-          "title": "Officially Supported Server-Driven Frontend Framework",
-          "url": "https://github.com/django/new-features/issues/26",
+          "author": "danielnieto",
+          "comments": 7,
           "created": "2025-05-10",
-          "updated": "2026-10-21",
+          "is_pr": false,
           "labels": [
             "Frontend/JavaScript"
           ],
-          "is_pr": false,
-          "author": "danielnieto",
-          "comments": 7
+          "number": 26,
+          "title": "Officially Supported Server-Driven Frontend Framework",
+          "updated": "2026-10-21",
+          "url": "https://github.com/django/new-features/issues/26"
         },
         {
+          "author": "RealOrangeOne",
+          "comments": 1,
+          "created": "2026-10-20",
+          "is_pr": false,
+          "labels": [],
           "number": 225,
           "title": "Deprecate `context.request` and the request context processor",
-          "url": "https://github.com/django/new-features/issues/225",
-          "created": "2026-10-20",
           "updated": "2026-10-20",
-          "labels": [],
-          "is_pr": false,
-          "author": "RealOrangeOne",
-          "comments": 1
+          "url": "https://github.com/django/new-features/issues/225"
         },
         {
-          "number": 226,
-          "title": "Official vscode extension",
-          "url": "https://github.com/django/new-features/issues/226",
+          "author": "tugofpeas",
+          "comments": 8,
           "created": "2026-10-20",
-          "updated": "2026-10-20",
+          "is_pr": false,
           "labels": [
             "Third Party Package"
           ],
-          "is_pr": false,
-          "author": "tugofpeas",
-          "comments": 8
+          "number": 226,
+          "title": "Official vscode extension",
+          "updated": "2026-10-20",
+          "url": "https://github.com/django/new-features/issues/226"
         },
         {
+          "author": "silgena",
+          "comments": 1,
+          "created": "2026-10-19",
+          "is_pr": false,
+          "labels": [],
           "number": 224,
           "title": "Make dumpdata read all models from a single consistent snapshot",
-          "url": "https://github.com/django/new-features/issues/224",
-          "created": "2026-10-19",
           "updated": "2026-10-19",
-          "labels": [],
-          "is_pr": false,
-          "author": "silgena",
-          "comments": 1
+          "url": "https://github.com/django/new-features/issues/224"
         },
         {
-          "number": 213,
-          "title": "Modernization of JavaScript unit testing in Django",
-          "url": "https://github.com/django/new-features/issues/213",
+          "author": "valentinogagliardi",
+          "comments": 8,
           "created": "2026-09-24",
-          "updated": "2026-10-18",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Frontend/JavaScript",
-            "Django on the Med 🏖️"
+            "Django on the Med \ud83c\udfd6\ufe0f"
           ],
-          "is_pr": false,
-          "author": "valentinogagliardi",
-          "comments": 8
+          "number": 213,
+          "title": "Modernization of JavaScript unit testing in Django",
+          "updated": "2026-10-18",
+          "url": "https://github.com/django/new-features/issues/213"
         },
         {
-          "number": 219,
-          "title": "QuerySet.keyset_iterator(): chunked iteration without a server-side cursor",
-          "url": "https://github.com/django/new-features/issues/219",
+          "author": "HosseinSayyedMousavi",
+          "comments": 10,
           "created": "2026-10-08",
-          "updated": "2026-10-17",
+          "is_pr": false,
           "labels": [
             "Third Party Package",
             "Django Core",
             "Models/ORM"
           ],
-          "is_pr": false,
-          "author": "HosseinSayyedMousavi",
-          "comments": 10
+          "number": 219,
+          "title": "QuerySet.keyset_iterator(): chunked iteration without a server-side cursor",
+          "updated": "2026-10-17",
+          "url": "https://github.com/django/new-features/issues/219"
         },
         {
-          "number": 223,
-          "title": "Remove dict-like indexing response to access headers",
-          "url": "https://github.com/django/new-features/issues/223",
+          "author": "RealOrangeOne",
+          "comments": 3,
           "created": "2026-10-15",
-          "updated": "2026-10-16",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Views"
           ],
-          "is_pr": false,
-          "author": "RealOrangeOne",
-          "comments": 3
+          "number": 223,
+          "title": "Remove dict-like indexing response to access headers",
+          "updated": "2026-10-16",
+          "url": "https://github.com/django/new-features/issues/223"
         },
         {
-          "number": 122,
-          "title": "Add the support of Lateral joins to django ORM",
-          "url": "https://github.com/django/new-features/issues/122",
+          "author": "malnossi",
+          "comments": 7,
           "created": "2026-02-18",
-          "updated": "2026-10-15",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Models/ORM"
           ],
-          "is_pr": false,
-          "author": "malnossi",
-          "comments": 7
+          "number": 122,
+          "title": "Add the support of Lateral joins to django ORM",
+          "updated": "2026-10-15",
+          "url": "https://github.com/django/new-features/issues/122"
         },
         {
-          "number": 18,
-          "title": "Admin :  Register Custom Pages and routes via an Admin URL resolver",
-          "url": "https://github.com/django/new-features/issues/18",
+          "author": "VaZark",
+          "comments": 5,
           "created": "2025-04-28",
-          "updated": "2026-10-14",
+          "is_pr": false,
           "labels": [
             "Admin"
           ],
-          "is_pr": false,
-          "author": "VaZark",
-          "comments": 5
+          "number": 18,
+          "title": "Admin :  Register Custom Pages and routes via an Admin URL resolver",
+          "updated": "2026-10-14",
+          "url": "https://github.com/django/new-features/issues/18"
         },
         {
+          "author": "adamghill",
+          "comments": 5,
+          "created": "2026-01-25",
+          "is_pr": false,
+          "labels": [],
           "number": 114,
           "title": "Merge `whitenoise` (or similar functionality) into Django",
-          "url": "https://github.com/django/new-features/issues/114",
-          "created": "2026-01-25",
           "updated": "2026-10-14",
-          "labels": [],
-          "is_pr": false,
-          "author": "adamghill",
-          "comments": 5
+          "url": "https://github.com/django/new-features/issues/114"
         },
         {
-          "number": 221,
-          "title": "Gradually move admin JavaScript to ESModules",
-          "url": "https://github.com/django/new-features/issues/221",
+          "author": "codingjoe",
+          "comments": 1,
           "created": "2026-10-12",
-          "updated": "2026-10-13",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Frontend/JavaScript",
             "Admin"
           ],
-          "is_pr": false,
-          "author": "codingjoe",
-          "comments": 1
+          "number": 221,
+          "title": "Gradually move admin JavaScript to ESModules",
+          "updated": "2026-10-13",
+          "url": "https://github.com/django/new-features/issues/221"
         },
         {
-          "number": 222,
-          "title": "Allow setting up shared state after `django.setup` in multiprocessing workers of parallel test runner",
-          "url": "https://github.com/django/new-features/issues/222",
+          "author": "niklasmohrin",
+          "comments": 1,
           "created": "2026-10-12",
-          "updated": "2026-10-13",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Testing"
           ],
-          "is_pr": false,
-          "author": "niklasmohrin",
-          "comments": 1
+          "number": 222,
+          "title": "Allow setting up shared state after `django.setup` in multiprocessing workers of parallel test runner",
+          "updated": "2026-10-13",
+          "url": "https://github.com/django/new-features/issues/222"
         },
         {
-          "number": 187,
-          "title": "Pluggable JSON serialization/deserialization backend",
-          "url": "https://github.com/django/new-features/issues/187",
+          "author": "pauloxnet",
+          "comments": 9,
           "created": "2026-07-02",
-          "updated": "2026-10-12",
+          "is_pr": false,
           "labels": [
             "Django Core"
           ],
-          "is_pr": false,
-          "author": "pauloxnet",
-          "comments": 9
+          "number": 187,
+          "title": "Pluggable JSON serialization/deserialization backend",
+          "updated": "2026-10-12",
+          "url": "https://github.com/django/new-features/issues/187"
         },
         {
-          "number": 220,
-          "title": "Allow full permission names in `@admin.action(permissions=...)`",
-          "url": "https://github.com/django/new-features/issues/220",
+          "author": "UnknownPlatypus",
+          "comments": 1,
           "created": "2026-10-12",
-          "updated": "2026-10-12",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Admin",
             "Authentication/Users"
           ],
-          "is_pr": false,
-          "author": "UnknownPlatypus",
-          "comments": 1
+          "number": 220,
+          "title": "Allow full permission names in `@admin.action(permissions=...)`",
+          "updated": "2026-10-12",
+          "url": "https://github.com/django/new-features/issues/220"
         },
         {
-          "number": 218,
-          "title": "Support Temporal Constraint For Unique Constraint",
-          "url": "https://github.com/django/new-features/issues/218",
+          "author": "ontowhee",
+          "comments": 5,
           "created": "2026-10-04",
-          "updated": "2026-10-05",
+          "is_pr": false,
           "labels": [
             "Third Party Package",
             "Django Core",
             "Models/ORM",
-            "Django on the Med 🏖️"
+            "Django on the Med \ud83c\udfd6\ufe0f"
           ],
-          "is_pr": false,
-          "author": "ontowhee",
-          "comments": 5
+          "number": 218,
+          "title": "Support Temporal Constraint For Unique Constraint",
+          "updated": "2026-10-05",
+          "url": "https://github.com/django/new-features/issues/218"
         },
         {
-          "number": 170,
-          "title": "Console EmailBackend option to show developer-readable email messages",
-          "url": "https://github.com/django/new-features/issues/170",
+          "author": "medmunds",
+          "comments": 12,
           "created": "2026-06-01",
-          "updated": "2026-10-04",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Email"
           ],
-          "is_pr": false,
-          "author": "medmunds",
-          "comments": 12
+          "number": 170,
+          "title": "Console EmailBackend option to show developer-readable email messages",
+          "updated": "2026-10-04",
+          "url": "https://github.com/django/new-features/issues/170"
         },
         {
-          "number": 181,
-          "title": "Standardize task scheduling in the Django Tasks framework",
-          "url": "https://github.com/django/new-features/issues/181",
+          "author": "f-reinsch",
+          "comments": 17,
           "created": "2026-06-25",
-          "updated": "2026-10-04",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Tasks"
           ],
-          "is_pr": false,
-          "author": "f-reinsch",
-          "comments": 17
+          "number": 181,
+          "title": "Standardize task scheduling in the Django Tasks framework",
+          "updated": "2026-10-04",
+          "url": "https://github.com/django/new-features/issues/181"
         },
         {
+          "author": "codingjoe",
+          "comments": 9,
+          "created": "2026-09-14",
+          "is_pr": false,
+          "labels": [],
           "number": 209,
           "title": "Add a `default` accessor to connection handlers for db, cache, and tasks",
-          "url": "https://github.com/django/new-features/issues/209",
-          "created": "2026-09-14",
           "updated": "2026-10-04",
-          "labels": [],
-          "is_pr": false,
-          "author": "codingjoe",
-          "comments": 9
+          "url": "https://github.com/django/new-features/issues/209"
         },
         {
-          "number": 216,
-          "title": "Make database feature support introspectable and generate an ORM compatibility matrix",
-          "url": "https://github.com/django/new-features/issues/216",
+          "author": "pauloxnet",
+          "comments": 2,
           "created": "2026-09-25",
-          "updated": "2026-10-03",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Documentation",
             "Models/ORM",
-            "Django on the Med 🏖️"
+            "Django on the Med \ud83c\udfd6\ufe0f"
           ],
-          "is_pr": false,
-          "author": "pauloxnet",
-          "comments": 2
+          "number": 216,
+          "title": "Make database feature support introspectable and generate an ORM compatibility matrix",
+          "updated": "2026-10-03",
+          "url": "https://github.com/django/new-features/issues/216"
         },
         {
+          "author": "apurvchaudhary",
+          "comments": 3,
+          "created": "2026-04-21",
+          "is_pr": false,
+          "labels": [],
           "number": 151,
           "title": "Add MariaDB 11.7+ vector field and vector distance expressions",
-          "url": "https://github.com/django/new-features/issues/151",
-          "created": "2026-04-21",
           "updated": "2026-09-29",
-          "labels": [],
-          "is_pr": false,
-          "author": "apurvchaudhary",
-          "comments": 3
+          "url": "https://github.com/django/new-features/issues/151"
         },
         {
-          "number": 212,
-          "title": "Allow foreign key constraints to be INITIALLY IMMEDIATE",
-          "url": "https://github.com/django/new-features/issues/212",
+          "author": "LilyFirefly",
+          "comments": 1,
           "created": "2026-09-24",
-          "updated": "2026-09-27",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Models/ORM",
-            "Django on the Med 🏖️"
+            "Django on the Med \ud83c\udfd6\ufe0f"
           ],
-          "is_pr": false,
-          "author": "LilyFirefly",
-          "comments": 1
+          "number": 212,
+          "title": "Allow foreign key constraints to be INITIALLY IMMEDIATE",
+          "updated": "2026-09-27",
+          "url": "https://github.com/django/new-features/issues/212"
         },
         {
+          "author": "matthiask",
+          "comments": 1,
+          "created": "2026-09-24",
+          "is_pr": false,
+          "labels": [
+            "Django on the Med \ud83c\udfd6\ufe0f"
+          ],
           "number": 214,
           "title": "Adding import maps to Django",
-          "url": "https://github.com/django/new-features/issues/214",
-          "created": "2026-09-24",
           "updated": "2026-09-27",
-          "labels": [
-            "Django on the Med 🏖️"
-          ],
-          "is_pr": false,
-          "author": "matthiask",
-          "comments": 1
+          "url": "https://github.com/django/new-features/issues/214"
         },
         {
+          "author": "codingjoe",
+          "comments": 10,
+          "created": "2026-02-26",
+          "is_pr": false,
+          "labels": [],
           "number": 125,
           "title": "Subresource Integrity",
-          "url": "https://github.com/django/new-features/issues/125",
-          "created": "2026-02-26",
           "updated": "2026-09-25",
-          "labels": [],
-          "is_pr": false,
-          "author": "codingjoe",
-          "comments": 10
+          "url": "https://github.com/django/new-features/issues/125"
         },
         {
-          "number": 147,
-          "title": "Merge Django Subatomic",
-          "url": "https://github.com/django/new-features/issues/147",
+          "author": "meshy",
+          "comments": 3,
           "created": "2026-04-19",
-          "updated": "2026-09-24",
+          "is_pr": false,
           "labels": [
             "Django Core",
             "Testing",
             "Models/ORM"
           ],
-          "is_pr": false,
-          "author": "meshy",
-          "comments": 3
+          "number": 147,
+          "title": "Merge Django Subatomic",
+          "updated": "2026-09-24",
+          "url": "https://github.com/django/new-features/issues/147"
         },
         {
-          "number": 23,
-          "title": "Add types to parts of Django",
-          "url": "https://github.com/django/new-features/issues/23",
+          "author": "smark-1",
+          "comments": 20,
           "created": "2025-05-04",
-          "updated": "2026-09-23",
+          "is_pr": false,
           "labels": [
             "Needs team",
             "Needs requirements"
           ],
-          "is_pr": false,
-          "author": "smark-1",
-          "comments": 20
+          "number": 23,
+          "title": "Add types to parts of Django",
+          "updated": "2026-09-23",
+          "url": "https://github.com/django/new-features/issues/23"
         }
-      ]
+      ],
+      "summary": {
+        "oldest_open": "2025-04-24",
+        "oldest_open_days": 602,
+        "open_issues": 177
+      }
     }
   }
 }

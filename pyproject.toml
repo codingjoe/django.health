@@ -1,0 +1,54 @@
+[project]
+name = "django-health"
+version = "0.1.0"
+description = "Daily dashboard for Django community health"
+requires-python = ">=3.12"
+classifiers = [
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+]
+
+[tool.ruff]
+[tool.ruff.lint]
+extend-select = [
+  "BLE",
+  "C90",
+  "D",
+  "D213",
+  "DJ",
+  "E",
+  "G",
+  "ICN",
+  "N",
+  "PERF",
+  "PLC0415",
+  "PT",
+  "PTH",
+  "RET",
+  "S",
+  "SIM",
+  "SLOT",
+  "T20",
+  "TRY",
+  "UP",
+  "W",
+]
+ignore = [ "D1", "D203", "D212", "E501", "RUF01" ]
+flake8-import-conventions.aliases = { datetime = "dt" }
+flake8-import-conventions.banned-from = [
+  "argparse",
+  "collections",
+  "dataclasses",
+  "datetime",
+  "decimal",
+  "json",
+  "re",
+  "subprocess",
+  "typing",
+]
+
+[tool.pyproject-fmt]
+table_format = "long"

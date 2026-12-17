@@ -1,0 +1,96 @@
+default_language_version:
+  python: python3.12
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: check-merge-conflict
+      - id: check-ast
+      - id: check-json
+      - id: pretty-format-json
+        args: [--autofix]
+      - id: check-toml
+      - id: check-xml
+      - id: check-symlinks
+      - id: debug-statements
+      - id: destroyed-symlinks
+      - id: check-executables-have-shebangs
+      - id: end-of-file-fixer
+      - id: name-tests-test
+        args: ["--pytest-test-first"]
+      - id: no-commit-to-branch
+        args: [--branch, main]
+      - id: detect-private-key
+  - repo: https://github.com/codingjoe/esupgrade
+    rev: "2026.1.3"
+    hooks:
+      - id: esupgrade
+  - repo: https://github.com/codingjoe/cssupgrade
+    rev: "2026.2.1"
+    hooks:
+      - id: cssupgrade
+  - repo: https://github.com/thibaudcolas/pre-commit-stylelint
+    rev: v18.2.0
+    hooks:
+      - id: stylelint
+        additional_dependencies:
+          - stylelint@18.2.0
+          - stylelint-config-standard@41.1.0
+          - stylelint-plugin-logical-css@2.1.1
+        args: [--fix]
+  - repo: https://github.com/oxc-project/mirrors-oxlint
+    rev: v1.60.0
+    hooks:
+      - id: oxlint
+  - repo: https://github.com/oxc-project/mirrors-oxfmt
+    rev: v0.82.0
+    hooks:
+      - id: oxfmt
+  - repo: https://github.com/asottile/pyupgrade
+    rev: v3.22.0
+    hooks:
+      - id: pyupgrade
+        args: [--py312-plus]
+  - repo: https://github.com/hukkin/mdformat
+    rev: 1.0.0
+    hooks:
+      - id: mdformat
+        additional_dependencies:
+          - mdformat-config
+          - mdformat-beautysh
+          - mdformat-footnote
+          - mdformat-gfm
+          - mdformat-gfm-alerts
+          - mdformat-ruff
+          - mdformat-web
+          - mdformat-frontmatter
+        args: ["--number"]
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix, --exit-non-zero-on-fix]
+      - id: ruff-format
+  - repo: https://github.com/tox-dev/pyproject-fmt
+    rev: v2.31.4
+    hooks:
+      - id: pyproject-fmt
+  - repo: https://github.com/google/yamlfmt
+    rev: v0.21.0
+    hooks:
+      - id: yamlfmt
+  - repo: local
+    hooks:
+      - id: svgo
+        name: svgo
+        language: node
+        additional_dependencies: [svgo]
+        entry: svgo
+        args: [--pretty, --multipass, --indent, "2"]
+        require_serial: true
+        pass_filenames: true
+        types: [svg]
+ci:
+  skip:
+    - no-commit-to-branch

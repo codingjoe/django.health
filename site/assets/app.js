@@ -1818,20 +1818,20 @@ function renderSummary(data) {
     : null
 
   function createPreviousDelta(current, previous, unit) {
-    if (!Number.isFinite(current) || !Number.isFinite(previous)) return ""
-    const factor = unit === "pp" ? 100 : unit === "ratio" ? 10 : 1
-    const diff = Math.round((current - previous) * factor)
+    const diff =
+      unit === "pp" ? Math.round((current - previous) * 100) : Math.round(current - previous)
     const sign = diff >= 0 ? "+" : "-"
     const suffix = unit === "pp" ? "%" : ""
     const direction = diff > 0 ? "up" : diff < 0 ? "down" : "flat"
-    const magnitude =
-      unit === "ratio"
-        ? formatLocalizedValue(Math.abs(diff) / 10, {
-            minimumFractionDigits: 1,
-            maximumFractionDigits: 1,
-          })
-        : formatCount(Math.abs(diff))
-    return `<sub class="stat-delta delta-${direction}">${sign}${magnitude}${suffix}</sub>`
+    return `<sub class="stat-delta delta-${direction}">${sign}${formatCount(Math.abs(diff))}${suffix}</sub>`
+  }
+
+  function createPreviousRatio(current, previous) {
+    if (!Number.isFinite(current) || !Number.isFinite(previous)) return ""
+    const currentGap = Math.abs(current - 1)
+    const previousGap = Math.abs(previous - 1)
+    const direction = currentGap < previousGap ? "up" : currentGap > previousGap ? "down" : "flat"
+    return `<sub class="stat-delta delta-${direction}">${formatRatio(previous)}</sub>`
   }
 
   const cards = [
@@ -1852,7 +1852,7 @@ function renderSummary(data) {
       href: "#pull-request-reviews",
       valueClass: "stat-value-pair",
       valueHtml: `${formatCount(reviewerCount)}${createPreviousDelta(reviewerCount, previousReviewerCount)} / ${formatCount(submitterCount)}${createPreviousDelta(submitterCount, previousSubmitterCount)}`,
-      sub: `Unique people<br>${formatRatio(submittersPerReviewer)} submitters per reviewer${createPreviousDelta(submittersPerReviewer, previousSubmittersPerReviewer, "ratio")}`,
+      sub: `Unique people<br>${formatRatio(submittersPerReviewer)} submitters per reviewer${createPreviousRatio(submittersPerReviewer, previousSubmittersPerReviewer)}`,
     },
     {
       accent: "green",

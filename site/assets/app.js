@@ -1101,139 +1101,6 @@
     };
   }
 
-  function repoActivityOption(colors, repos) {
-    const rows = (repos || [])
-      .slice()
-      .sort((a, b) => b.opened_90d + b.closed_90d - (a.opened_90d + a.closed_90d))
-      .slice(0, 12);
-    return {
-      animationDuration: 500,
-      grid: { left: 8, right: 46, top: 34, bottom: 6, containLabel: true },
-      legend: legendBase(colors),
-      tooltip: {
-        ...tooltipBase(colors, 'axis'),
-        formatter(params) {
-          if (!params || !params.length) return '';
-          const row = rows[params[0].dataIndex];
-          if (!row) return '';
-          const markerFor = (name) => {
-            const match = params.find((item) => item.seriesName === name);
-            return match ? match.marker : '';
-          };
-          return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(row.full_name)}</div>
-            <div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor('Opened')}Opened</span><b>${formatNumber(row.opened_90d)}</b></div>
-            <div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor('Closed')}Closed</span><b>${formatNumber(row.closed_90d)}</b></div>
-            <div style="display:flex;justify-content:space-between;gap:20px"><span>Total</span><b>${formatNumber(row.opened_90d + row.closed_90d)}</b></div>`;
-        },
-      },
-      xAxis: { type: 'value', show: false },
-      yAxis: {
-        type: 'category',
-        inverse: true,
-        data: rows.map((row) => row.full_name),
-        ...axisBase(colors),
-        axisLine: { show: false },
-        splitLine: { show: false },
-        axisLabel: { color: colors.text, fontSize: 11, width: 150, overflow: 'truncate' },
-      },
-      series: [
-        {
-          name: 'Opened',
-          type: 'bar',
-          stack: 'activity',
-          data: rows.map((row) => row.opened_90d),
-          barWidth: 14,
-          itemStyle: { color: colors.green },
-        },
-        {
-          name: 'Closed',
-          type: 'bar',
-          stack: 'activity',
-          data: rows.map((row) => row.closed_90d),
-          barWidth: 14,
-          itemStyle: { color: colors.coral },
-          label: {
-            show: true,
-            position: 'right',
-            color: colors.muted,
-            fontSize: 11,
-            formatter: (params) => {
-              const row = rows[params.dataIndex];
-              return row ? formatNumber(row.opened_90d + row.closed_90d) : '';
-            },
-          },
-        },
-      ],
-    };
-  }
-
-  function repoOpenOption(colors, repos) {
-    const rows = (repos || [])
-      .slice()
-      .sort((a, b) => b.open_issues + b.open_prs - (a.open_issues + a.open_prs))
-      .filter((repo) => repo.open_issues + repo.open_prs > 0)
-      .slice(0, 12);
-    return {
-      animationDuration: 500,
-      grid: { left: 8, right: 46, top: 34, bottom: 6, containLabel: true },
-      legend: legendBase(colors),
-      tooltip: {
-        ...tooltipBase(colors, 'axis'),
-        formatter(params) {
-          if (!params || !params.length) return '';
-          const row = rows[params[0].dataIndex];
-          if (!row) return '';
-          const markerFor = (name) => {
-            const match = params.find((item) => item.seriesName === name);
-            return match ? match.marker : '';
-          };
-          return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(row.full_name)}</div>
-            <div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor('Open issues')}Open issues</span><b>${formatNumber(row.open_issues)}</b></div>
-            <div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor('Open PRs')}Open PRs</span><b>${formatNumber(row.open_prs)}</b></div>
-            <div style="display:flex;justify-content:space-between;gap:20px"><span>Total open</span><b>${formatNumber(row.open_issues + row.open_prs)}</b></div>`;
-        },
-      },
-      xAxis: { type: 'value', show: false },
-      yAxis: {
-        type: 'category',
-        inverse: true,
-        data: rows.map((row) => row.full_name),
-        ...axisBase(colors),
-        axisLine: { show: false },
-        splitLine: { show: false },
-        axisLabel: { color: colors.text, fontSize: 11, width: 150, overflow: 'truncate' },
-      },
-      series: [
-        {
-          name: 'Open issues',
-          type: 'bar',
-          stack: 'open',
-          data: rows.map((row) => row.open_issues),
-          barWidth: 14,
-          itemStyle: { color: colors.green },
-        },
-        {
-          name: 'Open PRs',
-          type: 'bar',
-          stack: 'open',
-          data: rows.map((row) => row.open_prs),
-          barWidth: 14,
-          itemStyle: { color: colors.blue },
-          label: {
-            show: true,
-            position: 'right',
-            color: colors.muted,
-            fontSize: 11,
-            formatter: (params) => {
-              const row = rows[params.dataIndex];
-              return row ? formatNumber(row.open_issues + row.open_prs) : '';
-            },
-          },
-        },
-      ],
-    };
-  }
-
   function renderSummary(data) {
     const meta = data.meta;
     const sources = meta.sources || {};
@@ -1475,42 +1342,6 @@
     `;
   }
 
-  function renderTable(data) {
-    const tbody = document.getElementById('repo-table-body');
-    if (!tbody) return;
-    const repos = (data.github.repos || []).slice().sort((a, b) => {
-      const activityA = a.opened_90d + a.closed_90d;
-      const activityB = b.opened_90d + b.closed_90d;
-      if (activityB !== activityA) return activityB - activityA;
-      return b.total - a.total;
-    });
-    tbody.innerHTML = repos
-      .map((repo) => {
-        const searchText = `${repo.full_name} ${repo.description || ''}`.toLowerCase();
-        const badges = [
-          repo.archived ? '<span class="small-badge">archived</span>' : '',
-          repo.fork ? '<span class="small-badge">fork</span>' : '',
-        ]
-          .filter(Boolean)
-          .join(' ');
-        return `<tr data-search="${escapeHtml(searchText)}">
-          <td class="repo-cell">
-            <a class="repo-link" href="${escapeHtml(repo.html_url)}" target="_blank" rel="noopener">${escapeHtml(repo.full_name)} ${badges}</a>
-            ${repo.description ? `<div class="repo-desc">${escapeHtml(repo.description)}</div>` : ''}
-          </td>
-          <td>${formatNumber(repo.open_issues)}</td>
-          <td>${formatNumber(repo.open_prs)}</td>
-          <td>${formatNumber(repo.closed_issues)}</td>
-          <td>${formatNumber(repo.closed_prs)}</td>
-          <td>${formatNumber(repo.opened_90d)}</td>
-          <td>${formatNumber(repo.closed_90d)}</td>
-          <td>${formatNumber(repo.contributors_90d)}</td>
-          <td>${escapeHtml(repo.latest_activity || 'n/a')}</td>
-        </tr>`;
-      })
-      .join('');
-  }
-
   function setChart(id, builder) {
     if (!window.echarts) return;
     const element = document.getElementById(id);
@@ -1564,8 +1395,6 @@
     setChart('chart-components', (colors) => componentsOption(colors, trac.summary.open_top_components));
     setChart('chart-triage-queues', (colors) => triageQueuesOption(colors, trac));
     setChart('chart-nf-open', (colors) => newFeatureOption(colors, trac));
-    setChart('chart-repo-activity', (colors) => repoActivityOption(colors, github.repos));
-    setChart('chart-repo-open', (colors) => repoOpenOption(colors, github.repos));
     setChart('chart-proposal-deps', (colors) => stagesOption(colors, proposals.repos['django/deps'].stages));
     setChart('chart-proposal-new-features', (colors) => boardOption(colors, proposals.repos['django/new-features'].board));
     charts.forEach((chart) => chart.resize());
@@ -1594,15 +1423,6 @@
       });
     });
 
-    const search = document.getElementById('repo-search');
-    search.addEventListener('input', () => {
-      const query = search.value.trim().toLowerCase();
-      document.querySelectorAll('#repo-table-body tr').forEach((row) => {
-        const matches = !query || row.dataset.search.includes(query);
-        row.style.display = matches ? '' : 'none';
-      });
-    });
-
     let resizeTimer = 0;
     window.addEventListener('resize', () => {
       window.clearTimeout(resizeTimer);
@@ -1619,7 +1439,6 @@
       renderSummary(state.data);
       renderReleases(state.data);
       renderProposals(state.data);
-      renderTable(state.data);
       renderCharts();
     } catch (error) {
       console.error(error);

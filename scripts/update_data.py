@@ -546,44 +546,6 @@ def build_ai_stats(items: list[dict[str, Any]], today: date) -> dict[str, Any]:
     }
 
 
-def build_repo_summary(
-    repo: dict[str, Any], items: list[dict[str, Any]], today: date
-) -> dict[str, Any]:
-    open_items = [item for item in items if item.get("state") == "open"]
-    closed_items = [item for item in items if item.get("state") == "closed"]
-    events = github_events(items)
-    cutoff = window_start(today, 90)
-    latest_candidates = [
-        value
-        for item in items
-        for value in (item.get("updated"), item.get("closed"), item.get("created"))
-        if value
-    ]
-    latest = max(latest_candidates) if latest_candidates else None
-    return {
-        "full_name": repo["full_name"],
-        "name": repo["name"],
-        "description": repo["description"] or "",
-        "html_url": repo["html_url"],
-        "archived": repo["archived"],
-        "fork": repo["fork"],
-        "stars": repo["stargazers_count"],
-        "open_issues": sum(1 for item in open_items if not item["is_pr"]),
-        "open_prs": sum(1 for item in open_items if item["is_pr"]),
-        "closed_issues": sum(1 for item in closed_items if not item["is_pr"]),
-        "closed_prs": sum(1 for item in closed_items if item["is_pr"]),
-        "total": len(items),
-        "opened_90d": sum(1 for item in items if item["created"] >= cutoff),
-        "closed_90d": sum(
-            1 for item in items if item.get("closed") and item["closed"] >= cutoff
-        ),
-        "contributors_90d": len(
-            {login for day, login in events if cutoff <= day <= today}
-        ),
-        "latest_activity": format_date(latest) if latest else None,
-    }
-
-
 def fetch_org_repos(client: GitHubClient) -> list[dict[str, Any]]:
     url = f"{GITHUB_API}/orgs/{ORG}/repos?per_page=100&type=public"
     repos: list[dict[str, Any]] = []
@@ -1232,10 +1194,6 @@ def main() -> int:
     other_stats = aggregate_github_items(other_items, today)
     django_stats = aggregate_github_items(django_items, today)
     ai_stats = build_ai_stats(django_items, today)
-    repo_summaries = [
-        build_repo_summary(repo, items_by_repo[repo["full_name"]], today)
-        for repo in repos
-    ]
     repos_by_name = {repo["full_name"]: repo for repo in repos}
     proposals = {
         "django/deps": build_deps_data(
@@ -1270,7 +1228,6 @@ def main() -> int:
             "daily": django_stats["daily"],
             "ai": ai_stats,
         },
-        "repos": repo_summaries,
     }
     events_payload = {
         "generated_at": generated_at,

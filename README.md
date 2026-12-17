@@ -11,7 +11,7 @@ A daily overview of Django's community health. The static dashboard is served wi
 - Self-reported AI-assisted pull requests from the Django PR disclosure flag.
 - New Features board pipeline stages, labels, and aging ideas.
 - DEP stages and open proposals.
-- Activity and open item counts across every public repository in the django organization.
+- Organization-wide issue and pull request flow across all public django/* repositories.
 
 ## Data sources
 

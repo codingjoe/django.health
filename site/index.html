@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>django.health | Community health dashboard</title>
-  <meta name="description" content="A daily overview of Django community health: ticket flow, contributors, AI-assisted pull requests, releases, and the django/* ecosystem.">
+  <meta name="description" content="A daily overview of Django community health: ticket flow, triage queues, contributors, AI-assisted pull requests, releases, and the new feature pipeline.">
   <meta name="theme-color" content="#0c4b33">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230c4b33'/%3E%3Cpath d='M5 16h5l2.5-6 4.5 12 3-6h7' fill='none' stroke='%2344b78b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <script>
@@ -215,54 +215,6 @@
           <span class="tag green">Trac</span>
         </div>
         <div class="chart compact" id="chart-nf-open"></div>
-      </article>
-    </section>
-
-    <section class="section" id="ecosystem">
-      <div class="section-head">
-        <div>
-          <span class="kicker">Ecosystem</span>
-          <h2>All django/* repositories</h2>
-          <p>Every public repository in the Django organization. Counts include issues, pull requests, and proposals, so they measure activity rather than health.</p>
-        </div>
-      </div>
-      <div class="chart-grid two">
-        <article class="card chart-card">
-          <div class="card-head">
-            <div><h3>Most active repositories</h3><p>Opened plus closed issues and pull requests in the last 90 days. Includes process repos.</p></div>
-          </div>
-          <div class="chart tall" id="chart-repo-activity"></div>
-        </article>
-        <article class="card chart-card">
-          <div class="card-head">
-            <div><h3>Largest open item counts</h3><p>Open issues and pull requests by repository, including proposals.</p></div>
-          </div>
-          <div class="chart tall" id="chart-repo-open"></div>
-        </article>
-      </div>
-      <article class="card table-card">
-        <div class="card-head">
-          <div><h3>Repository breakdown</h3><p>Current state and the last 90 days of activity.</p></div>
-          <input id="repo-search" class="search" type="search" placeholder="Filter repositories..." aria-label="Filter repositories">
-        </div>
-        <div class="table-wrap">
-          <table id="repo-table">
-            <thead>
-              <tr>
-                <th>Repository</th>
-                <th>Open issues</th>
-                <th>Open PRs</th>
-                <th>Closed issues</th>
-                <th>Closed PRs</th>
-                <th>90d opened</th>
-                <th>90d closed</th>
-                <th>90d people</th>
-                <th>Last activity</th>
-              </tr>
-            </thead>
-            <tbody id="repo-table-body"></tbody>
-          </table>
-        </div>
       </article>
     </section>
 

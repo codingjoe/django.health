@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T14:32:19Z",
+  "generated_at": "2026-12-17T14:44:41Z",
   "generated_date": "2026-12-17",
   "schedule": "0 0 * * *",
   "timezone": "UTC",
@@ -10,6 +10,8 @@
     "trac_open": 1150,
     "trac_closed": 35683,
     "trac_tickets": 36833,
-    "releases": 468
+    "releases": 468,
+    "new_feature_board_items": 225,
+    "dep_documents": 27
   }
 }

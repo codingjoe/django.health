@@ -4,19 +4,22 @@ A daily overview of Django's community health. The static dashboard is served wi
 
 ## What it shows
 
-- Trac ticket ingress and egress, open backlog, resolutions, and patch state.
-- django/django pull request flow, merged PRs, and release timeline events.
+- Trac ticket ingress and egress, separating fixed tickets from other closures and missing resolutions.
+- Trac triage workflow queues and patch state.
+- django/django pull request flow with merged and closed unmerged outcomes.
 - Active contributors within selectable time frames.
-- AI-assisted pull requests from the Django PR disclosure flag.
-- Trac tickets closed with and without a patch.
-- Open states for django/deps and django/new-features.
-- Activity and open queues across every public repository in the django organization.
+- Self-reported AI-assisted pull requests from the Django PR disclosure flag.
+- New Features board pipeline stages, labels, and aging ideas.
+- DEP stages and open proposals.
+- Activity and open item counts across every public repository in the django organization.
 
 ## Data sources
 
 - GitHub REST API for repositories, issues, and pull requests.
 - GitHub GraphQL API for django/django version tags and release dates.
 - Django Trac CSV export at https://code.djangoproject.com/query.
+- Public Django New Features project board at https://github.com/orgs/django/projects/24.
+- DEP stage directories in django/deps.
 
 Generated chart data lives in `site/data/` as JSON files. These files are marked as generated in `.gitattributes`. The page markup, styles, and scripts in `site/` stay static.
 
@@ -45,3 +48,13 @@ The script uses only the Python standard library.
 `.github/workflows/update-data.yml` runs at 00:00 UTC every day. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on pushes to `main` and on manual dispatch.
 
 In repository settings, set Pages source to GitHub Actions.
+
+## Owner and sponsor
+
+Owner: [codingjoe.dev](https://codingjoe.dev)
+
+Sponsor: [relays.to](https://relays.to)
+
+## License
+
+[CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/). See `LICENSE`.

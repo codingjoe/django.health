@@ -23,8 +23,14 @@ GITHUB_API = "https://api.github.com"
 GITHUB_GRAPHQL = "https://api.github.com/graphql"
 TRAC_BASE = "https://code.djangoproject.com"
 USER_AGENT = "django.health-dashboard/1.0 (+https://github.com/codingjoe/django.health)"
-PROPOSAL_REPOS = ("django/deps", "django/new-features")
 RELEASE_URL = "https://github.com/django/django/tree/{version}"
+NEW_FEATURES_BOARD_URL = "https://github.com/orgs/django/projects/24/views/1"
+NEW_FEATURES_BOARD_CANONICAL = "https://github.com/orgs/django/projects/24"
+BOARD_JSON_RE = re.compile(
+    r'<script type="application/json" id="memex-paginated-items-data">(.*?)</script>',
+    re.DOTALL,
+)
+DEP_STAGES = ("final", "accepted", "draft", "rejected", "superseded", "withdrawn")
 
 AI_USED_RE = re.compile(
     r"^[ \t]*[-*]\s*\[[xX]\]\s*\*\*if ai tools were used\*\*",
@@ -253,6 +259,7 @@ def compact_github_item(repo: str, item: dict[str, Any]) -> dict[str, Any]:
         "number": item["number"],
         "is_pr": is_pr,
         "state": item["state"],
+        "state_reason": item["state_reason"],
         "created": parse_github_date(item["created_at"]),
         "closed": parse_github_date(item["closed_at"]),
         "updated": parse_github_date(item["updated_at"]),
@@ -299,6 +306,12 @@ def count_after(items: Iterable[dict[str, Any]], key: str, today: date, days: in
     return total
 
 
+def is_resolved(item: dict[str, Any]) -> bool:
+    if item["is_pr"]:
+        return item["merged"] is not None
+    return item["state_reason"] == "completed"
+
+
 def aggregate_github_items(items: list[dict[str, Any]], today: date) -> dict[str, Any]:
     earliest = min(item["created"] for item in items)
     months = month_keys(earliest, today)
@@ -308,6 +321,9 @@ def aggregate_github_items(items: list[dict[str, Any]], today: date) -> dict[str
     opened = [0] * size
     closed = [0] * size
     merged = [0] * size
+    resolved = [0] * size
+    closed_other = [0] * size
+    closed_unmerged = [0] * size
     opened_issues = [0] * size
     opened_prs = [0] * size
     closed_issues = [0] * size
@@ -318,6 +334,9 @@ def aggregate_github_items(items: list[dict[str, Any]], today: date) -> dict[str
     day_index = {key: index for index, key in enumerate(days)}
     daily_opened = [0] * len(days)
     daily_closed = [0] * len(days)
+    daily_resolved = [0] * len(days)
+    daily_closed_other = [0] * len(days)
+    daily_closed_unmerged = [0] * len(days)
     daily_opened_issues = [0] * len(days)
     daily_opened_prs = [0] * len(days)
     daily_closed_issues = [0] * len(days)
@@ -352,9 +371,17 @@ def aggregate_github_items(items: list[dict[str, Any]], today: date) -> dict[str
         closed_date = item.get("closed")
         if closed_date:
             closed_key = month_key(closed_date)
+            resolved_item = is_resolved(item)
+            unmerged_pr = item["is_pr"] and not item["merged"]
             if closed_key in month_index:
                 index = month_index[closed_key]
                 closed[index] += 1
+                if resolved_item:
+                    resolved[index] += 1
+                else:
+                    closed_other[index] += 1
+                if unmerged_pr:
+                    closed_unmerged[index] += 1
                 if item["is_pr"]:
                     closed_prs[index] += 1
                 else:
@@ -363,6 +390,12 @@ def aggregate_github_items(items: list[dict[str, Any]], today: date) -> dict[str
             if closed_day in day_index:
                 index = day_index[closed_day]
                 daily_closed[index] += 1
+                if resolved_item:
+                    daily_resolved[index] += 1
+                else:
+                    daily_closed_other[index] += 1
+                if unmerged_pr:
+                    daily_closed_unmerged[index] += 1
                 if item["is_pr"]:
                     daily_closed_prs[index] += 1
                 else:
@@ -390,6 +423,23 @@ def aggregate_github_items(items: list[dict[str, Any]], today: date) -> dict[str
     prs = [item for item in items if item["is_pr"]]
     issues = [item for item in items if not item["is_pr"]]
 
+    def egress_counts(days: int) -> dict[str, int]:
+        cutoff = window_start(today, days)
+        window = [
+            item
+            for item in items
+            if item.get("closed") and cutoff <= item["closed"] <= today
+        ]
+        return {
+            "resolved": sum(1 for item in window if is_resolved(item)),
+            "closed_other": sum(1 for item in window if not is_resolved(item)),
+            "closed_unmerged": sum(
+                1 for item in window if item["is_pr"] and not item["merged"]
+            ),
+        }
+
+    egress_30 = egress_counts(30)
+    egress_90 = egress_counts(90)
     summary = {
         "total": len(items),
         "issues": len(issues),
@@ -400,9 +450,15 @@ def aggregate_github_items(items: list[dict[str, Any]], today: date) -> dict[str
         "open_prs": sum(1 for item in open_items if item["is_pr"]),
         "opened_30d": count_after(items, "created", today, 30),
         "closed_30d": count_after(items, "closed", today, 30),
+        "resolved_30d": egress_30["resolved"],
+        "closed_other_30d": egress_30["closed_other"],
+        "closed_unmerged_30d": egress_30["closed_unmerged"],
         "merged_30d": count_after(items, "merged", today, 30),
         "opened_90d": count_after(items, "created", today, 90),
         "closed_90d": count_after(items, "closed", today, 90),
+        "resolved_90d": egress_90["resolved"],
+        "closed_other_90d": egress_90["closed_other"],
+        "closed_unmerged_90d": egress_90["closed_unmerged"],
         "merged_90d": count_after(items, "merged", today, 90),
         "active_contributors": active_counts(events, today),
     }
@@ -414,6 +470,9 @@ def aggregate_github_items(items: list[dict[str, Any]], today: date) -> dict[str
             "opened": opened,
             "closed": closed,
             "merged": merged,
+            "resolved": resolved,
+            "closed_other": closed_other,
+            "closed_unmerged": closed_unmerged,
             "opened_issues": opened_issues,
             "opened_prs": opened_prs,
             "closed_issues": closed_issues,
@@ -425,6 +484,9 @@ def aggregate_github_items(items: list[dict[str, Any]], today: date) -> dict[str
             "dates": days,
             "opened": daily_opened,
             "closed": daily_closed,
+            "resolved": daily_resolved,
+            "closed_other": daily_closed_other,
+            "closed_unmerged": daily_closed_unmerged,
             "opened_issues": daily_opened_issues,
             "opened_prs": daily_opened_prs,
             "closed_issues": daily_closed_issues,
@@ -665,6 +727,9 @@ def build_trac_data(
 
     opened = [0] * size
     closed = [0] * size
+    fixed = [0] * size
+    closed_not_fixed = [0] * size
+    closed_no_resolution = [0] * size
     closed_with_patch = [0] * size
     closed_without_patch = [0] * size
     contributor_sets = [set() for _ in range(size)]
@@ -675,6 +740,9 @@ def build_trac_data(
     day_index = {key: index for index, key in enumerate(days)}
     daily_opened = [0] * len(days)
     daily_closed = [0] * len(days)
+    daily_fixed = [0] * len(days)
+    daily_closed_not_fixed = [0] * len(days)
+    daily_closed_no_resolution = [0] * len(days)
     daily_closed_with_patch = [0] * len(days)
     daily_closed_without_patch = [0] * len(days)
 
@@ -710,6 +778,12 @@ def build_trac_data(
         if closed_key in month_index:
             index = month_index[closed_key]
             closed[index] += 1
+            if item["resolution"] == "fixed":
+                fixed[index] += 1
+            elif item["resolution"]:
+                closed_not_fixed[index] += 1
+            else:
+                closed_no_resolution[index] += 1
             if item["has_patch"]:
                 closed_with_patch[index] += 1
             else:
@@ -726,6 +800,12 @@ def build_trac_data(
         if closed_day in day_index:
             index = day_index[closed_day]
             daily_closed[index] += 1
+            if item["resolution"] == "fixed":
+                daily_fixed[index] += 1
+            elif item["resolution"]:
+                daily_closed_not_fixed[index] += 1
+            else:
+                daily_closed_no_resolution[index] += 1
             if item["has_patch"]:
                 daily_closed_with_patch[index] += 1
             else:
@@ -796,14 +876,126 @@ def build_trac_data(
         {"keyword": name, "count": count} for name, count in keyword_counts.most_common(12)
     ]
 
+    queue_counts = {
+        "unreviewed": 0,
+        "needs_patch": 0,
+        "needs_review": 0,
+        "waiting_on_author": 0,
+        "ready_for_checkin": 0,
+        "someday_maybe": 0,
+        "design_decision_needed": 0,
+    }
+    for item in open_items:
+        stage = item["stage"].lower()
+        if stage == "accepted":
+            if not item["has_patch"]:
+                queue_counts["needs_patch"] += 1
+            elif (
+                item["needs_better_patch"]
+                or item["needs_tests"]
+                or item["needs_docs"]
+            ):
+                queue_counts["waiting_on_author"] += 1
+            else:
+                queue_counts["needs_review"] += 1
+        elif stage == "unreviewed":
+            queue_counts["unreviewed"] += 1
+        elif stage == "ready for checkin":
+            queue_counts["ready_for_checkin"] += 1
+        elif stage == "someday/maybe":
+            queue_counts["someday_maybe"] += 1
+        elif stage == "design decision needed":
+            queue_counts["design_decision_needed"] += 1
+
+    triage_queues = [
+        {
+            "key": "unreviewed",
+            "queue": "Unreviewed",
+            "count": queue_counts["unreviewed"],
+            "description": "Needs a first review.",
+        },
+        {
+            "key": "needs_patch",
+            "queue": "Needs patch",
+            "count": queue_counts["needs_patch"],
+            "description": "Accepted and waiting for a patch.",
+        },
+        {
+            "key": "needs_review",
+            "queue": "Needs PR review",
+            "count": queue_counts["needs_review"],
+            "description": "Accepted with a patch and no requested changes.",
+        },
+        {
+            "key": "waiting_on_author",
+            "queue": "Waiting on author",
+            "count": queue_counts["waiting_on_author"],
+            "description": "Patch needs tests, docs, or improvement.",
+        },
+        {
+            "key": "ready_for_checkin",
+            "queue": "Ready for checkin",
+            "count": queue_counts["ready_for_checkin"],
+            "description": "Reviewed and waiting for a merger.",
+        },
+        {
+            "key": "design_decision_needed",
+            "queue": "Design decision needed",
+            "count": queue_counts["design_decision_needed"],
+            "description": "Waiting on a design decision.",
+        },
+        {
+            "key": "someday_maybe",
+            "queue": "Someday/Maybe",
+            "count": queue_counts["someday_maybe"],
+            "description": "Long-term ideas without a concrete plan.",
+        },
+    ]
+
+    def egress_window(days: int) -> dict[str, int]:
+        cutoff = window_start(today, days)
+        window = [
+            item
+            for item in closed_items
+            if cutoff <= item["modified"] <= today
+        ]
+        return {
+            "fixed": sum(1 for item in window if item["resolution"] == "fixed"),
+            "closed_not_fixed": sum(
+                1
+                for item in window
+                if item["resolution"] and item["resolution"] != "fixed"
+            ),
+            "closed_no_resolution": sum(
+                1 for item in window if not item["resolution"]
+            ),
+        }
+
+    egress_30 = egress_window(30)
+    egress_90 = egress_window(90)
+
     summary = {
         "total": len(all_items),
         "open": len(open_items),
         "closed": closed_total,
+        "fixed": len(fixed_items),
+        "closed_not_fixed": sum(
+            1
+            for item in closed_items
+            if item["resolution"] and item["resolution"] != "fixed"
+        ),
+        "closed_no_resolution": sum(1 for item in closed_items if not item["resolution"]),
         "opened_30d": count_after(all_items, "created", today, 30),
         "closed_30d": count_after(closed_items, "modified", today, 30),
+        "fixed_30d": egress_30["fixed"],
+        "closed_not_fixed_30d": egress_30["closed_not_fixed"],
+        "closed_no_resolution_30d": egress_30["closed_no_resolution"],
         "opened_90d": count_after(all_items, "created", today, 90),
         "closed_90d": count_after(closed_items, "modified", today, 90),
+        "fixed_90d": egress_90["fixed"],
+        "closed_not_fixed_90d": egress_90["closed_not_fixed"],
+        "closed_no_resolution_90d": egress_90["closed_no_resolution"],
+        "triage_queues": triage_queues,
         "closed_with_patch": closed_with_patch_total,
         "closed_without_patch": closed_without_patch_total,
         "closed_without_patch_share": round(closed_without_patch_total / closed_total, 4),
@@ -835,6 +1027,9 @@ def build_trac_data(
         "dates": months,
         "opened": opened,
         "closed": closed,
+        "fixed": fixed,
+        "closed_not_fixed": closed_not_fixed,
+        "closed_no_resolution": closed_no_resolution,
         "open_total": open_total,
         "closed_with_patch": closed_with_patch,
         "closed_without_patch": closed_without_patch,
@@ -847,6 +1042,9 @@ def build_trac_data(
         "dates": days,
         "opened": daily_opened,
         "closed": daily_closed,
+        "fixed": daily_fixed,
+        "closed_not_fixed": daily_closed_not_fixed,
+        "closed_no_resolution": daily_closed_no_resolution,
         "closed_with_patch": daily_closed_with_patch,
         "closed_without_patch": daily_closed_without_patch,
     }
@@ -858,58 +1056,13 @@ def build_trac_data(
     }
 
 
-def build_proposal_repo(
-    repo_meta: dict[str, Any], items: list[dict[str, Any]], today: date
-) -> dict[str, Any]:
-    months = month_keys(min(item["created"] for item in items), today)
-    month_index = {key: index for index, key in enumerate(months)}
-    size = len(months)
-
-    opened = [0] * size
-    closed = [0] * size
-    issue_opened = [0] * size
-    issue_closed = [0] * size
-    pr_opened = [0] * size
-    pr_closed = [0] * size
-
-    for item in items:
-        created_key = month_key(item["created"])
-        if created_key in month_index:
-            index = month_index[created_key]
-            opened[index] += 1
-            if item["is_pr"]:
-                pr_opened[index] += 1
-            else:
-                issue_opened[index] += 1
-        closed_date = item.get("closed")
-        if closed_date:
-            closed_key = month_key(closed_date)
-            if closed_key in month_index:
-                index = month_index[closed_key]
-                closed[index] += 1
-                if item["is_pr"]:
-                    pr_closed[index] += 1
-                else:
-                    issue_closed[index] += 1
-
-    open_issues_series: list[int] = []
-    open_prs_series: list[int] = []
-    open_total_series: list[int] = []
-    running_issues = 0
-    running_prs = 0
-    for index in range(size):
-        running_issues += issue_opened[index] - issue_closed[index]
-        running_prs += pr_opened[index] - pr_closed[index]
-        open_issues_series.append(running_issues)
-        open_prs_series.append(running_prs)
-        open_total_series.append(running_issues + running_prs)
-
+def serialize_open_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     open_items = [item for item in items if item["state"] == "open"]
     open_items.sort(key=lambda item: item["updated"], reverse=True)
-    serialized_open = []
+    serialized: list[dict[str, Any]] = []
     for item in open_items[:50]:
         url_prefix = "pull" if item["is_pr"] else "issues"
-        serialized_open.append(
+        serialized.append(
             {
                 "number": item["number"],
                 "title": item["title"],
@@ -922,36 +1075,109 @@ def build_proposal_repo(
                 "comments": item["comments"],
             }
         )
+    return serialized
 
-    open_issue_count = sum(1 for item in open_items if not item["is_pr"])
-    open_pr_count = sum(1 for item in open_items if item["is_pr"])
-    closed_items = [item for item in items if item.get("state") == "closed"]
 
+def build_deps_data(
+    repo_meta: dict[str, Any],
+    items: list[dict[str, Any]],
+    stages: list[dict[str, Any]],
+    today: date,
+) -> dict[str, Any]:
+    open_items = [item for item in items if item["state"] == "open"]
+    closed_items = [item for item in items if item["state"] == "closed"]
     return {
         "full_name": repo_meta["full_name"],
         "name": repo_meta["name"],
         "description": repo_meta["description"] or "",
         "html_url": repo_meta["html_url"],
+        "stages": stages,
         "summary": {
-            "open_issues": open_issue_count,
-            "open_prs": open_pr_count,
+            "open_issues": sum(1 for item in open_items if not item["is_pr"]),
+            "open_prs": sum(1 for item in open_items if item["is_pr"]),
             "open_total": len(open_items),
             "closed_issues": sum(1 for item in closed_items if not item["is_pr"]),
             "closed_prs": sum(1 for item in closed_items if item["is_pr"]),
-            "total": len(items),
             "opened_90d": count_after(items, "created", today, 90),
             "closed_90d": count_after(items, "closed", today, 90),
         },
-        "monthly": {
-            "dates": months,
-            "opened": opened,
-            "closed": closed,
-            "open_issues": open_issues_series,
-            "open_prs": open_prs_series,
-            "open_total": open_total_series,
-        },
-        "open_items": serialized_open,
+        "open_items": serialize_open_items(items),
     }
+
+
+def build_new_features_data(
+    repo_meta: dict[str, Any],
+    items: list[dict[str, Any]],
+    board: dict[str, Any],
+    today: date,
+) -> dict[str, Any]:
+    open_issues = [item for item in items if item["state"] == "open" and not item["is_pr"]]
+    oldest = min(item["created"] for item in open_issues)
+    labels = Counter(label for item in open_issues for label in item["labels"])
+    statuses = board["statuses"]
+    return {
+        "full_name": repo_meta["full_name"],
+        "name": repo_meta["name"],
+        "description": repo_meta["description"] or "",
+        "html_url": repo_meta["html_url"],
+        "board": {
+            "title": board["title"],
+            "url": board["url"],
+            "total": board["total"],
+            "open": sum(status["count"] for status in statuses if status["name"] != "Done"),
+            "done": sum(status["count"] for status in statuses if status["name"] == "Done"),
+            "statuses": statuses,
+        },
+        "summary": {
+            "open_issues": len(open_issues),
+            "oldest_open": format_date(oldest),
+            "oldest_open_days": (today - oldest).days,
+        },
+        "labels": [
+            {"name": name, "count": count} for name, count in labels.most_common()
+        ],
+        "open_items": serialize_open_items(open_issues),
+    }
+
+
+def fetch_new_features_board() -> dict[str, Any]:
+    raw, _ = http_request(NEW_FEATURES_BOARD_URL)
+    match = BOARD_JSON_RE.search(raw.decode("utf-8"))
+    payload = json.loads(match.group(1))
+    statuses = []
+    for group in payload["groups"]["nodes"]:
+        description = " ".join(
+            (group["groupMetadata"].get("description") or "").replace("**", "").split()
+        )
+        statuses.append(
+            {
+                "name": group["groupValue"],
+                "count": group["totalCount"]["value"],
+                "description": description,
+            }
+        )
+    return {
+        "title": "New Features",
+        "url": NEW_FEATURES_BOARD_CANONICAL,
+        "total": payload["totalCount"]["value"],
+        "statuses": statuses,
+    }
+
+
+def fetch_deps_stages(client: GitHubClient) -> list[dict[str, Any]]:
+    stages: list[dict[str, Any]] = []
+    for stage in DEP_STAGES:
+        data, _ = client.request(
+            f"{GITHUB_API}/repos/django/deps/contents/{stage}?ref=main"
+        )
+        count = sum(
+            1
+            for entry in data
+            if entry["type"] == "file"
+            and not entry["name"].lower().startswith("readme")
+        )
+        stages.append({"stage": stage, "count": count})
+    return stages
 
 
 def write_json(path: Path, payload: Any) -> None:
@@ -986,6 +1212,10 @@ def main() -> int:
     print("Fetching Django release tags...", file=sys.stderr)
     releases = fetch_django_releases(client)
 
+    print("Fetching new feature board and DEP stages...", file=sys.stderr)
+    board = fetch_new_features_board()
+    deps_stages = fetch_deps_stages(client)
+
     print("Fetching Trac tickets...", file=sys.stderr)
     open_rows = fetch_trac_rows("!closed", TRAC_OPEN_COLUMNS)
     closed_rows = fetch_trac_rows("closed", TRAC_CLOSED_COLUMNS)
@@ -1008,8 +1238,18 @@ def main() -> int:
     ]
     repos_by_name = {repo["full_name"]: repo for repo in repos}
     proposals = {
-        repo_name: build_proposal_repo(repos_by_name[repo_name], items_by_repo[repo_name], today)
-        for repo_name in PROPOSAL_REPOS
+        "django/deps": build_deps_data(
+            repos_by_name["django/deps"],
+            items_by_repo["django/deps"],
+            deps_stages,
+            today,
+        ),
+        "django/new-features": build_new_features_data(
+            repos_by_name["django/new-features"],
+            items_by_repo["django/new-features"],
+            board,
+            today,
+        ),
     }
     trac_data = build_trac_data(open_rows, closed_rows, today)
 
@@ -1049,6 +1289,8 @@ def main() -> int:
             "trac_closed": len(closed_rows),
             "trac_tickets": len(open_rows) + len(closed_rows),
             "releases": len(releases),
+            "new_feature_board_items": board["total"],
+            "dep_documents": sum(stage["count"] for stage in deps_stages),
         },
     }
 

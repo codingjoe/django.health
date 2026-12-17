@@ -199,46 +199,40 @@
   function flowOption(colors, monthly, options) {
     const opts = options || {};
     const dates = monthly.dates || [];
+    const egress = opts.egress || [];
     const series = [
       {
         name: 'Opened',
         type: 'bar',
         data: monthly.opened || [],
         barMaxWidth: 12,
-        itemStyle: { color: colors.green, borderRadius: [3, 3, 0, 0] },
+        itemStyle: { color: colors.blue, borderRadius: [3, 3, 0, 0] },
         emphasis: { focus: 'series' },
       },
-      {
-        name: 'Closed',
+      ...egress.map((part, index) => ({
+        name: part.name,
         type: 'bar',
-        data: monthly.closed || [],
+        stack: 'egress',
+        data: part.data || [],
         barMaxWidth: 12,
-        itemStyle: { color: colors.coral, borderRadius: [3, 3, 0, 0] },
+        itemStyle: {
+          color: part.color,
+          borderRadius: index === egress.length - 1 ? [3, 3, 0, 0] : [0, 0, 0, 0],
+        },
         emphasis: { focus: 'series' },
-      },
-    ];
-    if (opts.showMerged && monthly.merged) {
-      series.push({
-        name: 'Merged',
+      })),
+      {
+        name: 'Open backlog',
         type: 'line',
-        data: monthly.merged,
+        yAxisIndex: 1,
+        data: monthly.open_total || [],
         smooth: true,
         symbol: 'none',
-        lineStyle: { width: 2, color: colors.purple },
-        itemStyle: { color: colors.purple },
-      });
-    }
-    series.push({
-      name: 'Open backlog',
-      type: 'line',
-      yAxisIndex: 1,
-      data: monthly.open_total || [],
-      smooth: true,
-      symbol: 'none',
-      lineStyle: { width: 2.5, color: colors.indigo },
-      itemStyle: { color: colors.indigo },
-      areaStyle: { color: rgba(colors.indigo, 0.07) },
-    });
+        lineStyle: { width: 2.5, color: colors.indigo },
+        itemStyle: { color: colors.indigo },
+        areaStyle: { color: rgba(colors.indigo, 0.07) },
+      },
+    ];
     return {
       animationDuration: 500,
       grid: { left: 10, right: 12, top: 36, bottom: 54, containLabel: true },
@@ -869,22 +863,32 @@
     };
   }
 
-  function stageOption(colors, summary) {
-    const entries = Object.entries(summary.open_by_stage || {}).sort((a, b) => b[1] - a[1]);
-    const palette = [colors.amber, colors.blue, colors.purple, colors.cyan, colors.green, colors.coral];
+  function triageQueuesOption(colors, trac) {
+    const queues = trac.summary.triage_queues || [];
+    const palette = {
+      unreviewed: colors.amber,
+      needs_patch: colors.blue,
+      needs_review: colors.green,
+      waiting_on_author: colors.coral,
+      ready_for_checkin: colors.purple,
+      design_decision_needed: colors.cyan,
+      someday_maybe: colors.slate,
+    };
     return {
       animationDuration: 500,
-      grid: { left: 8, right: 44, top: 8, bottom: 8, containLabel: true },
+      grid: { left: 8, right: 44, top: 6, bottom: 6, containLabel: true },
       tooltip: {
         ...tooltipBase(colors, 'item'),
-        formatter: (params) =>
-          `${params.marker}${escapeHtml(params.name)}<br><b>${formatNumber(params.value)}</b> open tickets`,
+        formatter: (params) => {
+          const row = queues[params.dataIndex];
+          return `<b>${escapeHtml(row.queue)}</b><br>${escapeHtml(row.description)}<br><b>${formatNumber(row.count)}</b> open tickets`;
+        },
       },
       xAxis: { type: 'value', show: false },
       yAxis: {
         type: 'category',
         inverse: true,
-        data: entries.map(([name]) => name),
+        data: queues.map((row) => row.queue),
         ...axisBase(colors),
         axisLine: { show: false },
         splitLine: { show: false },
@@ -894,9 +898,9 @@
         {
           type: 'bar',
           barWidth: 16,
-          data: entries.map(([, value], index) => ({
-            value,
-            itemStyle: { color: palette[index % palette.length], borderRadius: [0, 4, 4, 0] },
+          data: queues.map((row) => ({
+            value: row.count,
+            itemStyle: { color: palette[row.key] || colors.slate, borderRadius: [0, 4, 4, 0] },
           })),
           label: {
             show: true,
@@ -910,70 +914,112 @@
     };
   }
 
-  function proposalOption(colors, repo) {
-    if (!repo || !repo.monthly || !repo.monthly.dates || !repo.monthly.dates.length) {
-      return emptyChartOption(colors, 'No history yet');
-    }
-    const monthly = repo.monthly;
+  function stagesOption(colors, stages) {
+    const rows = stages || [];
+    const palette = {
+      final: colors.green,
+      accepted: colors.cyan,
+      draft: colors.blue,
+      rejected: colors.coral,
+      superseded: colors.purple,
+      withdrawn: colors.slate,
+    };
     return {
       animationDuration: 500,
-      grid: { left: 6, right: 18, top: 28, bottom: 20, containLabel: true },
-      legend: {
-        type: 'scroll',
-        top: 0,
-        right: 0,
-        icon: 'roundRect',
-        itemWidth: 8,
-        itemHeight: 8,
-        itemGap: 10,
-        textStyle: { color: colors.muted, fontSize: 10 },
-      },
+      grid: { left: 8, right: 44, top: 6, bottom: 6, containLabel: true },
       tooltip: {
-        ...tooltipBase(colors, 'axis'),
-        formatter: axisNumberTooltip,
+        ...tooltipBase(colors, 'item'),
+        formatter: (params) => {
+          const row = rows[params.dataIndex];
+          return `<b>${escapeHtml(row.stage)}</b><br><b>${formatNumber(row.count)}</b> DEP documents`;
+        },
       },
-      xAxis: {
-        type: 'category',
-        data: monthly.dates,
-        boundaryGap: false,
-        ...axisBase(colors),
-        splitLine: { show: false },
-        axisLabel: { color: colors.muted, fontSize: 10, hideOverlap: true },
-      },
+      xAxis: { type: 'value', show: false },
       yAxis: {
-        type: 'value',
-        min: 0,
+        type: 'category',
+        inverse: true,
+        data: rows.map((row) => row.stage),
         ...axisBase(colors),
+        axisLine: { show: false },
+        splitLine: { show: false },
         axisLabel: {
-          color: colors.muted,
-          fontSize: 10,
-          formatter: (value) => compactNumber(value),
+          color: colors.text,
+          fontSize: 11,
+          formatter: (value) => value.charAt(0).toUpperCase() + value.slice(1),
         },
       },
       series: [
         {
-          name: 'Open issues',
-          type: 'line',
-          stack: 'open',
-          data: monthly.open_issues || [],
-          smooth: true,
-          symbol: 'none',
-          lineStyle: { width: 1.8, color: colors.green },
-          itemStyle: { color: colors.green },
-          areaStyle: { color: rgba(colors.green, 0.18) },
-          emphasis: { focus: 'series' },
+          type: 'bar',
+          barWidth: 16,
+          data: rows.map((row) => ({
+            value: row.count,
+            itemStyle: { color: palette[row.stage] || colors.slate, borderRadius: [0, 4, 4, 0] },
+          })),
+          label: {
+            show: true,
+            position: 'right',
+            color: colors.muted,
+            fontSize: 11,
+            formatter: (params) => formatNumber(params.value),
+          },
         },
+      ],
+    };
+  }
+
+  function shortStatus(name) {
+    return name
+      .replace('Idea refinement - Team creation - For approval', 'Idea refinement')
+      .replace('Working solution - Review - Feedback', 'Working solution')
+      .replace('Needs maintainer (Django only)', 'Needs maintainer');
+  }
+
+  function boardOption(colors, board) {
+    const statuses = (board && board.statuses) || [];
+    const palette = {
+      Idea: colors.blue,
+      'Idea refinement - Team creation - For approval': colors.cyan,
+      'In progress': colors.amber,
+      'Working solution - Review - Feedback': colors.purple,
+      'Needs maintainer (Django only)': colors.coral,
+      Done: colors.green,
+    };
+    return {
+      animationDuration: 500,
+      grid: { left: 8, right: 44, top: 6, bottom: 6, containLabel: true },
+      tooltip: {
+        ...tooltipBase(colors, 'item'),
+        formatter: (params) => {
+          const row = statuses[params.dataIndex];
+          return `<b>${escapeHtml(row.name)}</b><br>${escapeHtml(row.description)}<br><b>${formatNumber(row.count)}</b> board items`;
+        },
+      },
+      xAxis: { type: 'value', show: false },
+      yAxis: {
+        type: 'category',
+        inverse: true,
+        data: statuses.map((row) => shortStatus(row.name)),
+        ...axisBase(colors),
+        axisLine: { show: false },
+        splitLine: { show: false },
+        axisLabel: { color: colors.text, fontSize: 11 },
+      },
+      series: [
         {
-          name: 'Open PRs',
-          type: 'line',
-          stack: 'open',
-          data: monthly.open_prs || [],
-          smooth: true,
-          symbol: 'none',
-          lineStyle: { width: 1.8, color: colors.blue },
-          itemStyle: { color: colors.blue },
-          areaStyle: { color: rgba(colors.blue, 0.16) },
-          emphasis: { focus: 'series' },
+          type: 'bar',
+          barWidth: 16,
+          data: statuses.map((row) => ({
+            value: row.count,
+            itemStyle: { color: palette[row.name] || colors.slate, borderRadius: [0, 4, 4, 0] },
+          })),
+          label: {
+            show: true,
+            position: 'right',
+            color: colors.muted,
+            fontSize: 11,
+            formatter: (params) => formatNumber(params.value),
+          },
         },
       ],
     };
@@ -1197,6 +1243,7 @@
     const ai = data.github.django.ai;
     const deps = data.proposals.repos['django/deps'];
     const newFeatures = data.proposals.repos['django/new-features'];
+    const board = newFeatures.board;
 
     document.getElementById('freshness-text').textContent = `Updated ${formatUtc(meta.generated_at)} UTC`;
     document.getElementById('freshness').title = 'Data refreshes daily at 00:00 UTC';
@@ -1205,31 +1252,34 @@
       <span class="hero-chip"><b>${formatNumber(sources.github_items)}</b> GitHub items</span>
       <span class="hero-chip"><b>${formatNumber(sources.trac_tickets)}</b> Trac tickets</span>
       <span class="hero-chip"><b>${formatNumber(sources.releases)}</b> Django releases</span>
+      <span class="hero-chip"><b>${formatNumber(board.total)}</b> feature ideas</span>
     `;
 
     const useRecentAi = ai.recent_90d.disclosed > 0;
     const aiShare = useRecentAi ? ai.recent_90d.used_share : ai.summary.used_share;
     const aiUsed = useRecentAi ? ai.recent_90d.used : ai.summary.used;
     const aiDisclosed = useRecentAi ? ai.recent_90d.disclosed : ai.summary.disclosed;
-    const depsOpen = deps ? deps.summary.open_total : 0;
-    const newFeaturesOpen = newFeatures ? newFeatures.summary.open_total : 0;
+    const statusCount = (name) => {
+      const found = (board.statuses || []).find((status) => status.name === name);
+      return found ? found.count : 0;
+    };
 
     const cards = [
       {
         accent: 'green',
         label: 'Open Trac tickets',
         value: formatNumber(tracSummary.open),
-        sub: `${formatNumber(tracSummary.opened_90d)} opened · ${formatNumber(tracSummary.closed_90d)} closed in 90d`,
+        sub: `${formatNumber(tracSummary.opened_90d)} opened · ${formatNumber(tracSummary.fixed_90d)} fixed · ${formatNumber(tracSummary.closed_not_fixed_90d)} other closed in 90d`,
       },
       {
         accent: 'blue',
         label: 'Open django/django PRs',
         value: formatNumber(djangoSummary.open_prs),
-        sub: `${formatNumber(djangoSummary.opened_90d)} opened · ${formatNumber(djangoSummary.closed_90d)} closed in 90d`,
+        sub: `${formatNumber(djangoSummary.opened_90d)} opened · ${formatNumber(djangoSummary.resolved_90d)} merged · ${formatNumber(djangoSummary.closed_unmerged_90d)} closed unmerged in 90d`,
       },
       {
         accent: 'amber',
-        label: 'Contributors 90d',
+        label: 'GitHub contributors 90d',
         value: formatNumber(orgSummary.active_contributors['90d']),
         sub: `django/django ${formatNumber(djangoSummary.active_contributors['90d'])} · Trac ${formatNumber(tracSummary.active_contributors['90d'])}`,
       },
@@ -1237,7 +1287,7 @@
         accent: 'purple',
         label: 'AI-assisted PR share',
         value: formatPercent(aiShare),
-        sub: `${formatNumber(aiUsed)} of ${formatNumber(aiDisclosed)} disclosed ${useRecentAi ? 'in 90d' : 'all time'}`,
+        sub: `Self-reported · ${formatNumber(aiUsed)} of ${formatNumber(aiDisclosed)} disclosed in 90d`,
       },
       {
         accent: 'coral',
@@ -1247,9 +1297,9 @@
       },
       {
         accent: 'cyan',
-        label: 'Open proposals',
-        value: formatNumber(depsOpen + newFeaturesOpen),
-        sub: `deps ${formatNumber(depsOpen)} · new-features ${formatNumber(newFeaturesOpen)}`,
+        label: 'Feature ideas on board',
+        value: formatNumber(board.open),
+        sub: `Idea ${formatNumber(statusCount('Idea'))} · Refine ${formatNumber(statusCount('Idea refinement - Team creation - For approval'))} · In progress ${formatNumber(statusCount('In progress'))} · Review ${formatNumber(statusCount('Working solution - Review - Feedback'))}`,
       },
     ];
     document.getElementById('stat-grid').innerHTML = cards
@@ -1299,7 +1349,7 @@
       <div class="mini-stat">
         <span class="mini-label">Without patch</span>
         <span class="mini-value">${formatPercent(tracSummary.closed_without_patch_share)}</span>
-        <span class="mini-sub">${formatNumber(tracSummary.closed_without_patch)} closed tickets</span>
+        <span class="mini-sub">${formatNumber(tracSummary.closed_without_patch)} of ${formatNumber(tracSummary.closed)} closed</span>
       </div>
       <div class="mini-stat">
         <span class="mini-label">With patch</span>
@@ -1327,64 +1377,102 @@
       .join('');
   }
 
-  function renderProposals(data) {
-    const grid = document.getElementById('proposal-grid');
-    const order = [
-      ['django/deps', 'DEPs', 'blue'],
-      ['django/new-features', 'Ideas', 'purple'],
-    ];
-    grid.innerHTML = order
-      .map(([key, badge, color]) => {
-        const repo = data.proposals.repos[key];
-        if (!repo) return '';
-        const shortName = key.split('/')[1].replace(/[^a-z0-9-]/gi, '-');
-        const summary = repo.summary;
-        const openItems = repo.open_items || [];
-        const totalClosed = summary.closed_issues + summary.closed_prs;
-        const listNote =
-          summary.open_total > openItems.length
-            ? `Showing the ${openItems.length} most recently updated of ${formatNumber(summary.open_total)} open items.`
-            : `${formatNumber(openItems.length)} open items.`;
-        const itemsHtml = openItems.length
-          ? openItems
-              .map((item) => {
-                const labels = (item.labels || [])
-                  .slice(0, 4)
-                  .map((label) => `<span class="label-chip">${escapeHtml(label)}</span>`)
-                  .join('');
-                return `<div class="proposal-item">
-                  <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">#${escapeHtml(item.number)} ${escapeHtml(item.title)}</a>
-                  <div class="proposal-meta">
-                    ${item.is_pr ? '<span class="pr-badge">PR</span>' : ''}
-                    <span>${escapeHtml(item.author || 'ghost')}</span>
-                    <span>updated ${escapeHtml(item.updated || item.created || 'n/a')}</span>
-                    ${item.comments ? `<span>${formatNumber(item.comments)} comments</span>` : ''}
-                    ${labels}
-                  </div>
-                </div>`;
-              })
-              .join('')
-          : '<div class="proposal-item"><span style="color: var(--muted); font-size: 0.82rem">No open items.</span></div>';
-        return `<article class="card proposal-card">
-          <div class="card-head">
-            <div>
-              <h3><a href="${escapeHtml(repo.html_url)}" target="_blank" rel="noopener">${escapeHtml(key)}</a></h3>
-              <p>${escapeHtml(repo.description || 'Open proposals and pull requests.')}</p>
-            </div>
-            <span class="tag ${color}">${badge}</span>
+  function openItemsHtml(items, emptyText) {
+    if (!items || !items.length) {
+      return `<div class="proposal-item"><span style="color: var(--muted); font-size: 0.82rem">${escapeHtml(emptyText || 'No open items.')}</span></div>`;
+    }
+    return items
+      .map((item) => {
+        const labels = (item.labels || [])
+          .slice(0, 4)
+          .map((label) => `<span class="label-chip">${escapeHtml(label)}</span>`)
+          .join('');
+        return `<div class="proposal-item">
+          <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">#${escapeHtml(item.number)} ${escapeHtml(item.title)}</a>
+          <div class="proposal-meta">
+            ${item.is_pr ? '<span class="pr-badge">PR</span>' : ''}
+            <span>${escapeHtml(item.author || 'ghost')}</span>
+            <span>updated ${escapeHtml(item.updated || item.created || 'n/a')}</span>
+            ${item.comments ? `<span>${formatNumber(item.comments)} comments</span>` : ''}
+            ${labels}
           </div>
-          <div class="proposal-stats">
-            <div class="proposal-stat"><div class="label">Open issues</div><div class="value">${formatNumber(summary.open_issues)}</div></div>
-            <div class="proposal-stat"><div class="label">Open PRs</div><div class="value">${formatNumber(summary.open_prs)}</div></div>
-            <div class="proposal-stat"><div class="label">Closed</div><div class="value">${formatNumber(totalClosed)}</div></div>
-            <div class="proposal-stat"><div class="label">Opened 90d</div><div class="value">${formatNumber(summary.opened_90d)}</div></div>
-          </div>
-          <div class="chart mini" id="chart-proposal-${shortName}"></div>
-          <div class="proposal-list">${itemsHtml}</div>
-          <div style="margin-top: 6px; color: var(--muted); font-size: 0.7rem">${escapeHtml(listNote)}</div>
-        </article>`;
+        </div>`;
       })
       .join('');
+  }
+
+  function renderProposals(data) {
+    const grid = document.getElementById('proposal-grid');
+    const deps = data.proposals.repos['django/deps'];
+    const newFeatures = data.proposals.repos['django/new-features'];
+    const stageCount = (name) => {
+      const found = (deps.stages || []).find((stage) => stage.stage === name);
+      return found ? found.count : 0;
+    };
+    const board = newFeatures.board;
+    const statusCount = (name) => {
+      const found = (board.statuses || []).find((status) => status.name === name);
+      return found ? found.count : 0;
+    };
+    const labelCount = (name) => {
+      const found = (newFeatures.labels || []).find((label) => label.name === name);
+      return found ? found.count : 0;
+    };
+    const preferredLabels = ['Django Core', 'Third Party Package', 'Needs team', 'Needs requirements'];
+    const otherLabels = (newFeatures.labels || [])
+      .filter((label) => !preferredLabels.includes(label.name))
+      .slice(0, 4);
+    const labelTags = [
+      ...preferredLabels.map((name) => ({ name, count: labelCount(name) })),
+      ...otherLabels,
+    ]
+      .map(
+        (label) => `<span class="process-tag">${escapeHtml(label.name)} <b>${formatNumber(label.count)}</b></span>`
+      )
+      .join('');
+
+    grid.innerHTML = `
+      <article class="card proposal-card">
+        <div class="card-head">
+          <div>
+            <h3><a href="${escapeHtml(deps.html_url)}" target="_blank" rel="noopener">${escapeHtml(deps.full_name)}</a></h3>
+            <p>${escapeHtml(deps.description || 'Django Enhancement Proposals')}. Stages come from the DEP repository directories. Open PRs are proposals in review.</p>
+          </div>
+          <span class="tag blue">DEPs</span>
+        </div>
+        <div class="proposal-stats">
+          <div class="proposal-stat"><div class="label">Final</div><div class="value">${formatNumber(stageCount('final'))}</div></div>
+          <div class="proposal-stat"><div class="label">Accepted</div><div class="value">${formatNumber(stageCount('accepted'))}</div></div>
+          <div class="proposal-stat"><div class="label">Draft</div><div class="value">${formatNumber(stageCount('draft'))}</div></div>
+          <div class="proposal-stat"><div class="label">Open PRs</div><div class="value">${formatNumber(deps.summary.open_prs)}</div></div>
+        </div>
+        <div class="chart process-chart" id="chart-proposal-deps"></div>
+        <div class="process-heading">Open DEP pull requests and issues</div>
+        <div class="proposal-list">${openItemsHtml(deps.open_items, 'No open DEP items.')}</div>
+        <div class="process-note">${formatNumber(deps.open_items.length)} open items shown. Hover the chart for DEP stage counts.</div>
+      </article>
+      <article class="card proposal-card">
+        <div class="card-head">
+          <div>
+            <h3><a href="${escapeHtml(newFeatures.html_url)}" target="_blank" rel="noopener">${escapeHtml(newFeatures.full_name)}</a></h3>
+            <p>${escapeHtml(newFeatures.description || 'New feature proposals')}. Pipeline stages come from the public <a class="inline-link" href="${escapeHtml(board.url)}" target="_blank" rel="noopener">New Features board</a>.</p>
+          </div>
+          <span class="tag purple">Board</span>
+        </div>
+        <div class="proposal-stats">
+          <div class="proposal-stat"><div class="label">Open on board</div><div class="value">${formatNumber(board.open)}</div></div>
+          <div class="proposal-stat"><div class="label">Done</div><div class="value">${formatNumber(board.done)}</div></div>
+          <div class="proposal-stat"><div class="label">Needs team</div><div class="value">${formatNumber(labelCount('Needs team'))}</div></div>
+          <div class="proposal-stat"><div class="label">Oldest open</div><div class="value">${formatNumber(newFeatures.summary.oldest_open_days)}d</div></div>
+        </div>
+        <div class="chart process-chart" id="chart-proposal-new-features"></div>
+        <div class="process-heading">Labels on open ideas</div>
+        <div class="process-tags">${labelTags}</div>
+        <div class="process-note">Oldest open idea started ${escapeHtml(newFeatures.summary.oldest_open)}. Hover board stages for the official descriptions.</div>
+        <div class="proposal-list">${openItemsHtml(newFeatures.open_items, 'No open ideas.')}</div>
+        <div class="process-note">Showing the ${newFeatures.open_items.length} most recently updated of ${formatNumber(newFeatures.summary.open_issues)} open issues.</div>
+      </article>
+    `;
   }
 
   function renderTable(data) {
@@ -1438,9 +1526,34 @@
   function renderCharts() {
     if (!state.data) return;
     const { github, trac, events, proposals } = state.data;
-    setChart('chart-trac-flow', (colors) => flowOption(colors, trac.monthly, { monthsBack: 60 }));
-    setChart('chart-django-flow', (colors) => flowOption(colors, github.django.monthly, { showMerged: true, monthsBack: 60 }));
-    setChart('chart-org-flow', (colors) => flowOption(colors, github.org.monthly, { monthsBack: 60 }));
+    setChart('chart-trac-flow', (colors) =>
+      flowOption(colors, trac.monthly, {
+        monthsBack: 60,
+        egress: [
+          { name: 'Fixed', data: trac.monthly.fixed, color: colors.green },
+          { name: 'Closed not fixed', data: trac.monthly.closed_not_fixed, color: colors.coral },
+          { name: 'No resolution', data: trac.monthly.closed_no_resolution, color: colors.slate },
+        ],
+      })
+    );
+    setChart('chart-django-flow', (colors) =>
+      flowOption(colors, github.django.monthly, {
+        monthsBack: 60,
+        egress: [
+          { name: 'Merged', data: github.django.monthly.resolved, color: colors.green },
+          { name: 'Closed unmerged', data: github.django.monthly.closed_unmerged, color: colors.coral },
+        ],
+      })
+    );
+    setChart('chart-org-flow', (colors) =>
+      flowOption(colors, github.org.monthly, {
+        monthsBack: 60,
+        egress: [
+          { name: 'Resolved / merged', data: github.org.monthly.resolved, color: colors.green },
+          { name: 'Closed other', data: github.org.monthly.closed_other, color: colors.coral },
+        ],
+      })
+    );
     setChart('chart-releases', (colors) => releasesOption(colors, events.releases));
     setChart('chart-contributors', (colors) => contributorsOption(colors, state.data));
     setChart('chart-ai', (colors) => aiOption(colors, github.django.ai));
@@ -1449,12 +1562,12 @@
     setChart('chart-open-type', (colors) => openTypeOption(colors, trac.summary));
     setChart('chart-open-flags', (colors) => openFlagsOption(colors, trac.summary));
     setChart('chart-components', (colors) => componentsOption(colors, trac.summary.open_top_components));
-    setChart('chart-stage', (colors) => stageOption(colors, trac.summary));
+    setChart('chart-triage-queues', (colors) => triageQueuesOption(colors, trac));
     setChart('chart-nf-open', (colors) => newFeatureOption(colors, trac));
     setChart('chart-repo-activity', (colors) => repoActivityOption(colors, github.repos));
     setChart('chart-repo-open', (colors) => repoOpenOption(colors, github.repos));
-    setChart('chart-proposal-deps', (colors) => proposalOption(colors, proposals.repos['django/deps']));
-    setChart('chart-proposal-new-features', (colors) => proposalOption(colors, proposals.repos['django/new-features']));
+    setChart('chart-proposal-deps', (colors) => stagesOption(colors, proposals.repos['django/deps'].stages));
+    setChart('chart-proposal-new-features', (colors) => boardOption(colors, proposals.repos['django/new-features'].board));
     charts.forEach((chart) => chart.resize());
   }
 

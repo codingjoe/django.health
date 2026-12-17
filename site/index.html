@@ -57,7 +57,7 @@
     <section class="hero">
       <div class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span> Daily pulse of the Django community</div>
       <h1>Django's health,<br><span class="grad">at a glance.</span></h1>
-      <p class="lede">Ticket flow, contributor activity, AI-assisted pull requests, and the open queue across Django Trac, django/django, and every django/* repository.</p>
+      <p class="lede">Ticket flow, triage queues, contributor activity, and the new feature pipeline across Django Trac, django/django, and every django/* repository.</p>
       <div class="hero-meta" id="hero-meta" aria-label="Data sources"></div>
     </section>
 
@@ -75,20 +75,20 @@
         <div>
           <span class="kicker">Flow</span>
           <h2>Ticket ingress and egress</h2>
-          <p>Opened and closed work over time, with the open backlog and release history.</p>
+          <p>Opened work compared with meaningful outcomes: fixed Trac tickets, merged pull requests, and other closures.</p>
         </div>
       </div>
       <div class="chart-grid two">
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>Trac tickets</h3><p>Opened vs closed per month, with the open backlog.</p></div>
+            <div><h3>Trac ticket flow</h3><p>Opened vs fixed and other closures per month, with the open backlog.</p></div>
             <span class="tag green">Trac</span>
           </div>
           <div class="chart" id="chart-trac-flow"></div>
         </article>
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>django/django pull requests</h3><p>PRs opened vs closed per month, with merged PRs and backlog.</p></div>
+            <div><h3>django/django pull requests</h3><p>PRs opened vs merged and closed unmerged per month.</p></div>
             <span class="tag blue">GitHub</span>
           </div>
           <div class="chart" id="chart-django-flow"></div>
@@ -97,7 +97,7 @@
       <div class="chart-grid two">
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>All django/* repositories</h3><p>Issues and pull requests combined across the organization.</p></div>
+            <div><h3>All django/* repositories</h3><p>Issues and pull requests combined. This counts activity, not code quality.</p></div>
             <span class="tag amber">Ecosystem</span>
           </div>
           <div class="chart" id="chart-org-flow"></div>
@@ -136,7 +136,7 @@
         </article>
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>AI-assisted pull requests</h3><p>Based on the AI Assistance Disclosure checkbox in django/django PRs.</p></div>
+            <div><h3>AI-assisted pull requests</h3><p>Self-reported AI Assistance Disclosure checkbox in django/django PRs. Not an audit.</p></div>
             <span class="tag purple">Disclosure</span>
           </div>
           <div class="stat-inline" id="ai-stats"></div>
@@ -148,15 +148,15 @@
     <section class="section" id="trac">
       <div class="section-head">
         <div>
-          <span class="kicker">Trac</span>
-          <h2>Ticket quality and patch state</h2>
-          <p>Closures with and without patches, resolutions, and the shape of the open queue.</p>
+          <span class="kicker">Triage</span>
+          <h2>Ticket triage and quality</h2>
+          <p>Open queues follow Django's documented triage workflow. Closed outcomes separate fixed tickets from other closures. <a class="inline-link" href="https://docs.djangoproject.com/en/dev/internals/contributing/triaging-tickets/" target="_blank" rel="noopener">Read the triage workflow</a>.</p>
         </div>
       </div>
       <div class="chart-grid two">
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>Closed with or without a patch</h3><p>Monthly Trac closures split by the Has patch flag.</p></div>
+            <div><h3>Patch state of closed tickets</h3><p>All closed Trac tickets split by the Has patch flag. Includes invalid, duplicate, and wontfix closures.</p></div>
             <span class="tag green">Trac</span>
           </div>
           <div class="stat-inline" id="patch-stats"></div>
@@ -193,9 +193,9 @@
         </article>
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>Open Trac tickets by stage</h3><p>Triage stage for open tickets.</p></div>
+            <div><h3>Triage workflow queues</h3><p>Open tickets grouped by the documented triage queues.</p></div>
           </div>
-          <div class="chart" id="chart-stage"></div>
+          <div class="chart" id="chart-triage-queues"></div>
         </article>
       </div>
     </section>
@@ -203,15 +203,15 @@
     <section class="section" id="proposals">
       <div class="section-head">
         <div>
-          <span class="kicker">Open states</span>
-          <h2>Deps and new-features proposals</h2>
-          <p>Open items in django/deps and django/new-features, plus the open Trac New feature queue.</p>
+          <span class="kicker">Process</span>
+          <h2>New feature and DEP pipeline</h2>
+          <p>How ideas move through the Steering Council's New Features board and the DEP process. Board stages matter more than raw issue totals. <a class="inline-link" href="https://github.com/django/new-features#djangos-new-feature-process" target="_blank" rel="noopener">Read the process</a>.</p>
         </div>
       </div>
       <div class="proposal-grid" id="proposal-grid"></div>
       <article class="card chart-card">
         <div class="card-head">
-          <div><h3>Open Trac New feature tickets</h3><p>Monthly queue of open Trac tickets typed as New feature.</p></div>
+          <div><h3>Open Trac New feature tickets</h3><p>Accepted new feature tickets should first pass the New Features board or a DEP.</p></div>
           <span class="tag green">Trac</span>
         </div>
         <div class="chart compact" id="chart-nf-open"></div>
@@ -223,19 +223,19 @@
         <div>
           <span class="kicker">Ecosystem</span>
           <h2>All django/* repositories</h2>
-          <p>Every public repository in the Django organization, ranked by recent activity and open work.</p>
+          <p>Every public repository in the Django organization. Counts include issues, pull requests, and proposals, so they measure activity rather than health.</p>
         </div>
       </div>
       <div class="chart-grid two">
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>Most active repositories</h3><p>Opened plus closed items in the last 90 days.</p></div>
+            <div><h3>Most active repositories</h3><p>Opened plus closed issues and pull requests in the last 90 days. Includes process repos.</p></div>
           </div>
           <div class="chart tall" id="chart-repo-activity"></div>
         </article>
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>Largest open queues</h3><p>Open issues and pull requests by repository.</p></div>
+            <div><h3>Largest open item counts</h3><p>Open issues and pull requests by repository, including proposals.</p></div>
           </div>
           <div class="chart tall" id="chart-repo-open"></div>
         </article>
@@ -273,9 +273,13 @@
         <ul>
           <li>Trac tickets come from the public Django Trac CSV query.</li>
           <li>Trac closure dates use the last modification timestamp because the CSV export does not expose the exact transition.</li>
-          <li>GitHub issues and pull requests come from the REST API for every public repository in the django organization.</li>
+          <li>Trac egress separates fixed tickets from other closures. Tickets closed without a resolution are counted separately.</li>
+          <li>Trac triage queues follow Django's documented workflow. Accepted tickets with a patch and no flags form the PR review queue. Accepted tickets with patch flags are waiting on the author.</li>
+          <li>GitHub pull requests distinguish merged from closed unmerged. Issues closed as completed count as resolved. Other closure reasons are grouped as closed other.</li>
+          <li>The New Features board counts come from the public Django project board. Raw issue and pull request totals do not measure feature health.</li>
+          <li>DEP stage counts come from the directories in django/deps.</li>
           <li>Active contributors count unique people who opened or closed an item in the selected period. Bots are excluded.</li>
-          <li>AI-assisted PRs are detected from the AI Assistance Disclosure checkbox in django/django pull request descriptions. A PR label containing AI is also treated as a flag.</li>
+          <li>AI-assisted PRs are self-reported through the AI Assistance Disclosure checkbox in django/django pull request descriptions. This is not an audit.</li>
           <li>Release events come from version tags on django/django.</li>
           <li>The page itself is static. Chart data lives in JSON files under data/ and is regenerated during deployment.</li>
         </ul>
@@ -285,8 +289,11 @@
 
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <span>django.health <span class="footer-dot">·</span> Data from GitHub and Django Trac</span>
-      <span>Built with <a href="https://echarts.apache.org/" target="_blank" rel="noopener">Apache ECharts</a></span>
+      <span>django.health <span class="footer-dot">·</span> Owner <a href="https://codingjoe.dev" target="_blank" rel="noopener">codingjoe.dev</a></span>
+      <span>Sponsor <a href="https://relays.to" target="_blank" rel="noopener">relays.to</a> <span class="footer-dot">·</span> <a href="https://creativecommons.org/licenses/by-nd/4.0/" target="_blank" rel="noopener">CC BY-ND 4.0</a></span>
+    </div>
+    <div class="wrap footer-secondary">
+      Data from GitHub and Django Trac <span class="footer-dot">·</span> Built with <a href="https://echarts.apache.org/" target="_blank" rel="noopener">Apache ECharts</a>
     </div>
   </footer>
 

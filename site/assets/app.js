@@ -39,6 +39,11 @@ function formatPercent(value) {
   return `${formatLocalizedValue(value * 100, { maximumFractionDigits: 1 })}%`
 }
 
+function formatRatio(value) {
+  if (value == null || !Number.isFinite(value)) return "n/a"
+  return formatLocalizedValue(value, { maximumFractionDigits: 1 })
+}
+
 function formatUtcDate(value) {
   const parsed = new Date(value)
   if (Number.isNaN(parsed.getTime())) return value || "n/a"
@@ -1807,6 +1812,10 @@ function renderSummary(data) {
   const previousReviewerCount = data.github.django.reviews.summary.reviewers_previous_90d
   const submitterCount = djangoSummary.pull_request_submitters_90d
   const previousSubmitterCount = djangoSummary.pull_request_submitters_previous_90d
+  const submittersPerReviewer = reviewerCount ? submitterCount / reviewerCount : null
+  const previousSubmittersPerReviewer = previousReviewerCount
+    ? previousSubmitterCount / previousReviewerCount
+    : null
 
   function createPreviousDelta(current, previous, unit) {
     const diff =
@@ -1815,6 +1824,14 @@ function renderSummary(data) {
     const suffix = unit === "pp" ? "%" : ""
     const direction = diff > 0 ? "up" : diff < 0 ? "down" : "flat"
     return `<sub class="stat-delta delta-${direction}">${sign}${formatCount(Math.abs(diff))}${suffix}</sub>`
+  }
+
+  function createPreviousRatio(current, previous) {
+    if (!Number.isFinite(current) || !Number.isFinite(previous)) return ""
+    const currentGap = Math.abs(current - 1)
+    const previousGap = Math.abs(previous - 1)
+    const direction = currentGap < previousGap ? "up" : currentGap > previousGap ? "down" : "flat"
+    return `<sub class="stat-delta delta-${direction}">${formatRatio(previous)}</sub>`
   }
 
   const cards = [
@@ -1835,7 +1852,7 @@ function renderSummary(data) {
       href: "#pull-request-reviews",
       valueClass: "stat-value-pair",
       valueHtml: `${formatCount(reviewerCount)}${createPreviousDelta(reviewerCount, previousReviewerCount)} / ${formatCount(submitterCount)}${createPreviousDelta(submitterCount, previousSubmitterCount)}`,
-      sub: `Unique people<br>${formatPercent(reviewerCount / submitterCount)}${createPreviousDelta(reviewerCount / submitterCount, previousReviewerCount / previousSubmitterCount, "pp")}`,
+      sub: `Unique people<br>${formatRatio(submittersPerReviewer)} submitters per reviewer${createPreviousRatio(submittersPerReviewer, previousSubmittersPerReviewer)}`,
     },
     {
       accent: "green",

@@ -23,7 +23,7 @@ A daily dashboard for Django community health. GitHub Pages serves the static si
 - Public Django New Features project board at https://github.com/orgs/django/projects/24.
 - DEP stage directories in django/deps.
 
-The update script writes chart data to JSON files in `site/data/`. The `.gitattributes` file marks these files as generated. The markup, styles, and scripts in `site/` stay static.
+The update script writes chart data to JSON files in `site/data/`, which Git ignores. The deployment workflow generates these files before upload. The markup, styles, and scripts in `site/` stay static.
 
 ## Local preview
 

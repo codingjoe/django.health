@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Fetch Django community data and write static dashboard JSON files."""
 
-from __future__ import annotations
-
 import collections
 import csv
 import datetime as dt
@@ -36,11 +34,11 @@ BOARD_JSON_PATTERN = re.compile(
 DEP_STAGES = ("final", "accepted", "draft", "rejected", "superseded", "withdrawn")
 
 AI_USED_PATTERN = re.compile(
-    r"^[ \t]*[-*]\s*\[[xX]\]\s*\*\*if ai tools were used\*\*",
+    r"^[ \t]*[-*]\s*\[[xX]\]\s*(?:\*\*)?(?:if\s+)?ai(?:\s+tools?)?\s+(?:were|was)\s+used\b",
     re.MULTILINE | re.IGNORECASE,
 )
 AI_NOT_USED_PATTERN = re.compile(
-    r"^[ \t]*[-*]\s*\[[xX]\]\s*\*\*no ai tools were used\*\*",
+    r"^[ \t]*[-*]\s*\[[xX]\]\s*(?:\*\*)?no\s+ai(?:\s+tools?)?\s+(?:were|was)\s+used\b",
     re.MULTILINE | re.IGNORECASE,
 )
 AI_LABEL_PATTERN = re.compile(
@@ -903,7 +901,7 @@ def fetch_django_reviews(  # noqa: C901
                 more = client.graphql(
                     REVIEWS_MORE_QUERY,
                     {
-                        "pull_request_number": node["number"],
+                        "number": node["number"],
                         "cursor": review_connection["pageInfo"]["endCursor"],
                     },
                 )
@@ -1500,9 +1498,7 @@ def create_new_features_data(
     ]
     all_issues = [item for item in items if not item["is_pull_request"]]
     oldest = min(item["created"] for item in open_issues)
-    labels = collections.Counter(
-        label for item in open_issues for label in item["labels"]
-    )
+    labels = collections.Counter(*item["labels"] for item in open_issues)
     top_labels = [name for name, _ in labels.most_common(8)]
     months = create_month_keys(min(item["created"] for item in all_issues), today)
     month_index = {key: index for index, key in enumerate(months)}
@@ -1655,7 +1651,7 @@ def main() -> int:
     closed_rows = fetch_trac_rows("closed", TRAC_CLOSED_COLUMNS)
     log(f"  Trac: {len(open_rows)} open, {len(closed_rows)} closed tickets")
 
-    all_items = [item for items in items_by_repository.values() for item in items]
+    all_items = [*items for items in items_by_repository.values()]
     django_items = items_by_repository["django/django"]
     other_items = [item for item in all_items if item["repository"] != "django/django"]
 

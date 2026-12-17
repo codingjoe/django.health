@@ -1,5 +1,5 @@
 default_language_version:
-  python: python3.12
+  python: python3.15
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -51,7 +51,7 @@ repos:
     rev: v3.22.0
     hooks:
       - id: pyupgrade
-        args: [--py312-plus]
+        args: [--py315-plus]
   - repo: https://github.com/hukkin/mdformat
     rev: 1.0.0
     hooks:

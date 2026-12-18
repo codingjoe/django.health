@@ -10,6 +10,7 @@ A daily dashboard for Django community health. GitHub Pages serves the static si
 - django/django pull request flow with merged and closed-without-merge outcomes.
 - Active contributors in selectable time ranges.
 - Monthly pull request reviews on django/django, split by Django organization membership.
+- Monthly active reviewers and code submitters on django/django.
 - Self-reported AI-assisted pull requests from the Django pull request disclosure flag.
 - New Features board stages, labels, backlog change, and the age of open ideas.
 - DEP stages and open proposals.

@@ -11,7 +11,7 @@ A daily dashboard for Django community health. GitHub Pages serves the static si
 - Active contributors in selectable time ranges.
 - Monthly pull request reviews on django/django, split by Django organization membership.
 - Self-reported AI-assisted pull requests from the Django pull request disclosure flag.
-- New Features board stages, labels, and the age of open ideas.
+- New Features board stages, labels, backlog change, and the age of open ideas.
 - DEP stages and open proposals.
 - Issue and pull request flow across all public django repositories.
 
@@ -33,7 +33,7 @@ Serve the `site` directory with a static file server.
 python3 -m http.server 8000 --directory site
 ```
 
-Open http://localhost:8000.
+Open http://localhost:8000. The local preview loads live data from `https://django.health/data`. To use local JSON files instead, open http://localhost:8000/?data=./data. The `data` query parameter accepts any base URL.
 
 ## Update data locally
 

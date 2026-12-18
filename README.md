@@ -27,7 +27,7 @@ The update script writes chart data to JSON files in `site/data/`, which Git ign
 
 ## Local development
 
-Run `just` to list available commands. Open http://localhost:8000 for the local preview. The preview loads live data from `https://django.health/data`. To use local JSON files instead, open http://localhost:8000/?data=./data. The `data` query parameter accepts any base URL.
+Run `just` to list available commands. Open http://localhost:8000 for the local preview.
 
 The update script uses only the Python standard library.
 

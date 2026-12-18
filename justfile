@@ -8,14 +8,7 @@ serve port='8000':
 [group('data')]
 [doc('Refresh dashboard data from the GitHub API')]
 refresh:
-    #!/usr/bin/env sh
-    set -eu
-    token="${GITHUB_TOKEN:-${GH_TOKEN:-$(gh auth token 2>/dev/null || true)}}"
-    if [ -z "$token" ]; then
-        echo "Set GITHUB_TOKEN or GH_TOKEN, or run gh auth login" >&2
-        exit 1
-    fi
-    GITHUB_TOKEN="$token" uv run scripts/update_data.py
+    GITHUB_TOKEN="${GITHUB_TOKEN:-${GH_TOKEN:-$(gh auth token)}}" uv run scripts/update_data.py
 
 [group('data')]
 [doc('Download the latest dashboard data from the update workflow artifact')]

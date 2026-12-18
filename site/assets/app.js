@@ -361,8 +361,8 @@ function formatAxisTooltip(tooltipItems) {
   const header = `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(tooltipItems[0].axisValue)}</div>`
   const rows = tooltipItems
     .map((item) => {
-      const value = item.value == null ? 0 : item.value
-      return `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:160px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatCount(value)}</b></div>`
+      const value = item.value == null ? "n/a" : formatCount(item.value)
+      return `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:160px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${value}</b></div>`
     })
     .join("")
   return header + rows
@@ -903,8 +903,12 @@ function createReviewsOption(colors, reviews) {
       ...createTooltipBase(colors, "axis"),
       formatter(tooltipItems) {
         if (!tooltipItems || !tooltipItems.length) return ""
-        const total = tooltipItems.reduce((sum, item) => sum + (item.value || 0), 0)
-        const rows = tooltipItems
+        const visibleItems = tooltipItems.filter((item) => item.value != null)
+        if (!visibleItems.length) {
+          return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(tooltipItems[0].axisValue)}</div><div style="color:${colors.muted}">No review data</div>`
+        }
+        const total = visibleItems.reduce((sum, item) => sum + (item.value || 0), 0)
+        const rows = visibleItems
           .map(
             (item) =>
               `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:220px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatCount(item.value || 0)}</b></div>`,
@@ -1021,19 +1025,31 @@ function createReviewersSubmittersOption(colors, django) {
       formatter(tooltipItems) {
         if (!tooltipItems || !tooltipItems.length) return ""
         const index = tooltipItems[0].dataIndex
-        const reviewerCount = reviewerCounts[index] || 0
-        const submitterCount = submitterCounts[index] || 0
-        const rows = tooltipItems
-          .filter((item) => definitions.some((definition) => definition.name === item.seriesName))
-          .map(
-            (item) =>
-              `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:200px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatCount(item.value || 0)}</b></div>`,
-          )
+        const reviewerCount = reviewerCounts[index]
+        const submitterCount = submitterCounts[index]
+        const visibleDefinitions = definitions.filter(
+          (definition) => definition.data[index] != null,
+        )
+        if (!visibleDefinitions.length) {
+          return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(tooltipItems[0].axisValue)}</div><div style="color:${colors.muted}">No reviewer or submitter data</div>`
+        }
+        const rows = visibleDefinitions
+          .map((definition) => {
+            const item = tooltipItems.find(
+              (tooltipItem) => tooltipItem.seriesName === definition.name,
+            )
+            const marker = item ? item.marker : ""
+            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:200px"><span>${marker}${escapeHtml(definition.name)}</span><b>${formatCount(definition.data[index])}</b></div>`
+          })
           .join("")
-        const submittersPerReviewer = reviewerCount
-          ? formatRatio(submitterCount / reviewerCount)
-          : "n/a"
-        return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(tooltipItems[0].axisValue)}</div>${rows}<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px"><span>Submitters per reviewer</span><b>${submittersPerReviewer}</b></div>`
+        let ratioRow = ""
+        if (reviewerCount != null && submitterCount != null) {
+          const submittersPerReviewer = reviewerCount
+            ? formatRatio(submitterCount / reviewerCount)
+            : "n/a"
+          ratioRow = `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px"><span>Submitters per reviewer</span><b>${submittersPerReviewer}</b></div>`
+        }
+        return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(tooltipItems[0].axisValue)}</div>${rows}${ratioRow}`
       },
     },
     xAxis: {
@@ -1074,15 +1090,16 @@ function createReviewersSubmittersOption(colors, django) {
 }
 
 function createAiShareSeries({ monthly }) {
-  const totals = monthly.dates.map(
-    (_, index) =>
-      (monthly.used[index] || 0) +
-      (monthly.not_used[index] || 0) +
-      (monthly.undisclosed[index] || 0),
-  )
+  const totals = monthly.dates.map((_, index) => {
+    const used = monthly.used[index]
+    const notUsed = monthly.not_used[index]
+    const undisclosed = monthly.undisclosed[index]
+    if (used == null && notUsed == null && undisclosed == null) return null
+    return (used || 0) + (notUsed || 0) + (undisclosed || 0)
+  })
 
   function share(values) {
-    return values.map((value, index) => (totals[index] ? (value / totals[index]) * 100 : 0))
+    return values.map((value, index) => (totals[index] ? (value / totals[index]) * 100 : null))
   }
 
   return {
@@ -1110,7 +1127,10 @@ function createAiOption(colors, ai) {
       formatter(tooltipItems) {
         if (!tooltipItems || !tooltipItems.length) return ""
         const index = tooltipItems[0].dataIndex
-        const total = shares.totals[index] || 0
+        const total = shares.totals[index]
+        if (total == null) {
+          return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(tooltipItems[0].axisValue)}</div><div style="color:${colors.muted}">No AI disclosure data</div>`
+        }
         const used = usedValues[index] || 0
         const notUsed = notUsedValues[index] || 0
         const undisclosed = undisclosedValues[index] || 0
@@ -1203,6 +1223,9 @@ function createPatchOption(colors, trac) {
       formatter(tooltipItems) {
         if (!tooltipItems || !tooltipItems.length) return ""
         const index = tooltipItems[0].dataIndex
+        if (withPatch[index] == null && withoutPatch[index] == null) {
+          return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(tooltipItems[0].axisValue)}</div><div style="color:${colors.muted}">No closed ticket data</div>`
+        }
         const withCount = withPatch[index] || 0
         const withoutCount = withoutPatch[index] || 0
         const total = withCount + withoutCount
@@ -1329,8 +1352,12 @@ function createResolutionOption(colors, trac) {
       ...createTooltipBase(colors, "axis"),
       formatter(tooltipItems) {
         if (!tooltipItems || !tooltipItems.length) return ""
-        const total = tooltipItems.reduce((sum, item) => sum + (item.value || 0), 0)
-        const rows = tooltipItems
+        const visibleItems = tooltipItems.filter((item) => item.value != null)
+        if (!visibleItems.length) {
+          return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(tooltipItems[0].axisValue)}</div><div style="color:${colors.muted}">No closure data</div>`
+        }
+        const total = visibleItems.reduce((sum, item) => sum + (item.value || 0), 0)
+        const rows = visibleItems
           .map(
             (item) =>
               `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:170px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatCount(item.value || 0)}</b></div>`,

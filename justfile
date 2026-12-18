@@ -1,8 +1,12 @@
-# Serve the site locally on http://localhost:8000
-serve:
-    python3 -m http.server 8000 --directory site
+set default-list
 
-# Refresh dashboard data from the GitHub API
+[group('site')]
+[doc('Serve the site locally')]
+serve port='8000':
+    python3 -m http.server --bind 127.0.0.1 --directory site {{port}}
+
+[group('data')]
+[doc('Refresh dashboard data from the GitHub API')]
 refresh:
     #!/usr/bin/env sh
     set -eu
@@ -13,7 +17,8 @@ refresh:
     fi
     GITHUB_TOKEN="$token" uv run scripts/update_data.py
 
-# Download the latest dashboard data from the update workflow artifact
+[group('data')]
+[doc('Download the latest dashboard data from the update workflow artifact')]
 fetch:
     @rm -rf site/data
     gh run download --repo codingjoe/django.health --name dashboard-data --dir site/data

@@ -25,31 +25,11 @@ A daily dashboard for Django community health. GitHub Pages serves the static si
 
 The update script writes chart data to JSON files in `site/data/`, which Git ignores. The deployment workflow generates these files before upload. The markup, styles, and scripts in `site/` stay static.
 
-## Local preview
+## Local development
 
-Run `just serve` to serve the `site` directory locally.
+Run `just` to list available commands. Open http://localhost:8000 for the local preview. The preview loads live data from `https://django.health/data`. To use local JSON files instead, open http://localhost:8000/?data=./data. The `data` query parameter accepts any base URL.
 
-```sh
-just serve
-```
-
-Open http://localhost:8000. The local preview loads live data from `https://django.health/data`. To use local JSON files instead, open http://localhost:8000/?data=./data. The `data` query parameter accepts any base URL.
-
-## Update data locally
-
-Download the latest data from the update workflow artifact.
-
-```sh
-just fetch
-```
-
-Refresh the data from the GitHub API. The recipe uses `GITHUB_TOKEN`, `GH_TOKEN`, or `gh auth token`.
-
-```sh
-just refresh
-```
-
-The script uses only the Python standard library.
+The update script uses only the Python standard library.
 
 ## Daily workflow
 

@@ -38,13 +38,3 @@ The update script uses only the Python standard library.
 In repository settings, set the Pages source to GitHub Actions.
 
 The workflow token cannot read private organization membership, so the dashboard uses public Django organization members.
-
-## Owner and sponsor
-
-Owner: [codingjoe.dev](https://codingjoe.dev)
-
-Sponsor: [relays.to](https://relays.to)
-
-## License
-
-[CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/). See `LICENSE`.

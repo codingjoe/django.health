@@ -3,9 +3,9 @@ import * as echarts from "https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echart
 const state = {
   data: null,
   layoutKey: null,
-  timelineDates: null,
-  timelineRange: null,
-  syncingTimeline: false,
+  timelineMonths: null,
+  timelineMonthRange: null,
+  isSynchronizingTimeline: false,
 }
 const charts = new Map()
 const transitionUpdaters = new Map()
@@ -554,17 +554,17 @@ function createReleasesOption(colors, releases) {
     return /^\d+\.0$/.test(version) ? version : ""
   }
 
-  function formatReleaseAxisLabel(value) {
-    const date = new Date(value)
+  function formatReleaseAxisLabel(timestamp) {
+    const date = new Date(timestamp)
     if (Number.isNaN(date.getTime())) return ""
-    const range = state.timelineRange
-    let shortRange = false
-    if (range) {
-      const [startYear, startMonth] = range.start.split("-").map(Number)
-      const [endYear, endMonth] = range.end.split("-").map(Number)
-      shortRange = (endYear - startYear) * 12 + (endMonth - startMonth) < 24
+    const monthRange = state.timelineMonthRange
+    let isShortRange = false
+    if (monthRange) {
+      const [startYear, startMonth] = monthRange.startMonth.split("-").map(Number)
+      const [endYear, endMonth] = monthRange.endMonth.split("-").map(Number)
+      isShortRange = (endYear - startYear) * 12 + (endMonth - startMonth) < 24
     }
-    return shortRange
+    return isShortRange
       ? date.toLocaleDateString("en-US", { month: "short", year: "numeric" })
       : String(date.getFullYear())
   }
@@ -610,7 +610,7 @@ function createReleasesOption(colors, releases) {
           Math.min(100, ((Math.max(cutoff, minTime) - minTime) / (maxTime - minTime)) * 100),
         )
       : 0
-  const timelineBounds = getTimelineBounds(state.timelineDates)
+  const timelineBounds = getTimelineBounds(state.timelineMonths)
   return createResponsiveOption(
     {
       animationDuration: 500,
@@ -625,7 +625,9 @@ function createReleasesOption(colors, releases) {
       },
       xAxis: {
         type: "time",
-        ...(timelineBounds ? { min: timelineBounds.min, max: timelineBounds.max } : {}),
+        ...(timelineBounds
+          ? { min: timelineBounds.minTimestamp, max: timelineBounds.maxTimestamp }
+          : {}),
         ...createAxisBase(colors),
         splitLine: { show: false },
         axisLabel: {
@@ -672,18 +674,18 @@ function alignValues(dates, sourceDates, values) {
   return dates.map((key) => (map.has(key) ? map.get(key) : null))
 }
 
-function alignMonthly(monthly, dates) {
+function alignMonthly(monthly, months) {
   const source = monthly || {}
-  const sourceDates = source.dates || []
-  const aligned = { ...source, dates }
+  const sourceMonths = source.dates || []
+  const aligned = { ...source, dates: months }
   for (const [key, values] of Object.entries(source)) {
     if (key === "dates" || !Array.isArray(values)) continue
-    aligned[key] = alignValues(dates, sourceDates, values)
+    aligned[key] = alignValues(months, sourceMonths, values)
   }
   return aligned
 }
 
-function collectTimelineDates(data) {
+function collectTimelineMonths(data) {
   const seriesList = [
     data?.trac?.monthly,
     data?.github?.django?.monthly,
@@ -696,53 +698,55 @@ function collectTimelineDates(data) {
   if (!sorted.length) return []
   const [startYear, startMonth] = sorted[0].split("-").map(Number)
   const [endYear, endMonth] = sorted[sorted.length - 1].split("-").map(Number)
-  const dates = []
+  const months = []
   let year = startYear
   let month = startMonth
   while (year < endYear || (year === endYear && month <= endMonth)) {
-    dates.push(`${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`)
+    months.push(`${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`)
     month += 1
     if (month === 13) {
       year += 1
       month = 1
     }
   }
-  return dates
+  return months
 }
 
-function ensureTimelineState() {
+function initializeTimelineState() {
   if (!state.data) return
-  if (!state.timelineDates) state.timelineDates = collectTimelineDates(state.data)
-  if (!state.timelineRange && state.timelineDates.length) {
-    state.timelineRange = {
-      start: state.timelineDates[Math.max(0, state.timelineDates.length - 12)],
-      end: state.timelineDates[state.timelineDates.length - 1],
+  if (!state.timelineMonths) state.timelineMonths = collectTimelineMonths(state.data)
+  if (!state.timelineMonthRange && state.timelineMonths.length) {
+    state.timelineMonthRange = {
+      startMonth: state.timelineMonths[Math.max(0, state.timelineMonths.length - 12)],
+      endMonth: state.timelineMonths[state.timelineMonths.length - 1],
     }
   }
 }
 
-function getTimelineBounds(dates) {
-  if (!dates || !dates.length) return null
-  const [startYear, startMonth] = dates[0].split("-").map(Number)
-  const [endYear, endMonth] = dates[dates.length - 1].split("-").map(Number)
+function getTimelineBounds(months) {
+  if (!months || !months.length) return null
+  const [startYear, startMonth] = months[0].split("-").map(Number)
+  const [endYear, endMonth] = months[months.length - 1].split("-").map(Number)
   return {
-    min: new Date(startYear, startMonth - 1, 1).getTime(),
-    max: new Date(endYear, endMonth, 0).getTime(),
+    minTimestamp: new Date(startYear, startMonth - 1, 1).getTime(),
+    maxTimestamp: new Date(endYear, endMonth, 0).getTime(),
   }
 }
 
-function getTimelineTimestamp(monthKey, endOfMonth) {
-  const [year, month] = monthKey.split("-").map(Number)
-  return endOfMonth ? new Date(year, month, 0).getTime() : new Date(year, month - 1, 1).getTime()
+function getTimelineTimestamp(month, isEndOfMonth) {
+  const [year, monthNumber] = month.split("-").map(Number)
+  return isEndOfMonth
+    ? new Date(year, monthNumber, 0).getTime()
+    : new Date(year, monthNumber - 1, 1).getTime()
 }
 
-function formatTimelineMonth(timestamp) {
+function formatTimelineMonthKey(timestamp) {
   const date = new Date(timestamp)
   if (Number.isNaN(date.getTime())) return null
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`
 }
 
-function readTimelineRange(chart) {
+function getTimelineMonthRange(chart) {
   const option = chart.getOption()
   const zoom = Array.isArray(option.dataZoom) ? option.dataZoom[0] : null
   if (!zoom) return null
@@ -751,31 +755,31 @@ function readTimelineRange(chart) {
   const { startValue, endValue } = zoom
   if (startValue == null || endValue == null) return null
   if (xAxis.type === "time") {
-    const start = Number(startValue)
-    const end = Number(endValue)
-    if (!Number.isFinite(start) || !Number.isFinite(end)) return null
-    const startMonth = formatTimelineMonth(start)
-    const endMonth = formatTimelineMonth(end)
+    const startTimestamp = Number(startValue)
+    const endTimestamp = Number(endValue)
+    if (!Number.isFinite(startTimestamp) || !Number.isFinite(endTimestamp)) return null
+    const startMonth = formatTimelineMonthKey(startTimestamp)
+    const endMonth = formatTimelineMonthKey(endTimestamp)
     if (!startMonth || !endMonth) return null
-    return { start: startMonth, end: endMonth }
+    return { startMonth, endMonth }
   }
-  const dates = xAxis.data || []
-  if (!dates.length) return null
-  function at(value) {
-    if (typeof value === "string" && dates.includes(value)) return value
-    const index = Number(value)
+  const months = xAxis.data || []
+  if (!months.length) return null
+  function resolveMonth(zoomValue) {
+    if (typeof zoomValue === "string" && months.includes(zoomValue)) return zoomValue
+    const index = Number(zoomValue)
     if (!Number.isFinite(index)) return null
-    const clamped = Math.min(Math.max(Math.round(index), 0), dates.length - 1)
-    return String(dates[clamped])
+    const monthIndex = Math.min(Math.max(Math.round(index), 0), months.length - 1)
+    return String(months[monthIndex])
   }
-  const start = at(startValue)
-  const end = at(endValue)
-  if (!start || !end) return null
-  return { start, end }
+  const startMonth = resolveMonth(startValue)
+  const endMonth = resolveMonth(endValue)
+  if (!startMonth || !endMonth) return null
+  return { startMonth, endMonth }
 }
 
-function applyTimelineRangeToChart(chart, range) {
-  if (!chart || !range) return
+function applyTimelineMonthRange(chart, monthRange) {
+  if (!chart || !monthRange) return
   const option = chart.getOption()
   if (!Array.isArray(option.dataZoom) || !option.dataZoom.length) return
   const xAxis = Array.isArray(option.xAxis) ? option.xAxis[0] : option.xAxis
@@ -783,48 +787,52 @@ function applyTimelineRangeToChart(chart, range) {
   if (xAxis.type === "time") {
     chart.dispatchAction({
       type: "dataZoom",
-      startValue: getTimelineTimestamp(range.start, false),
-      endValue: getTimelineTimestamp(range.end, true),
+      startValue: getTimelineTimestamp(monthRange.startMonth, false),
+      endValue: getTimelineTimestamp(monthRange.endMonth, true),
     })
     return
   }
-  chart.dispatchAction({ type: "dataZoom", startValue: range.start, endValue: range.end })
+  chart.dispatchAction({
+    type: "dataZoom",
+    startValue: monthRange.startMonth,
+    endValue: monthRange.endMonth,
+  })
 }
 
-function applyStoredTimelineRange(chart) {
-  if (!state.timelineRange) return
+function applyStoredTimelineMonthRange(chart) {
+  if (!state.timelineMonthRange) return
   const option = chart.getOption()
   if (!Array.isArray(option.dataZoom) || !option.dataZoom.length) return
-  state.syncingTimeline = true
+  state.isSynchronizingTimeline = true
   try {
-    applyTimelineRangeToChart(chart, state.timelineRange)
+    applyTimelineMonthRange(chart, state.timelineMonthRange)
   } finally {
-    state.syncingTimeline = false
+    state.isSynchronizingTimeline = false
   }
 }
 
-function handleTimelineZoom(sourceId) {
-  if (state.syncingTimeline) return
-  const chart = charts.get(sourceId)
+function synchronizeTimeline(sourceChartId) {
+  if (state.isSynchronizingTimeline) return
+  const chart = charts.get(sourceChartId)
   if (!chart) return
-  const range = readTimelineRange(chart)
-  if (!range) return
+  const monthRange = getTimelineMonthRange(chart)
+  if (!monthRange) return
   if (
-    state.timelineRange &&
-    state.timelineRange.start === range.start &&
-    state.timelineRange.end === range.end
+    state.timelineMonthRange &&
+    state.timelineMonthRange.startMonth === monthRange.startMonth &&
+    state.timelineMonthRange.endMonth === monthRange.endMonth
   ) {
     return
   }
-  state.timelineRange = range
-  state.syncingTimeline = true
+  state.timelineMonthRange = monthRange
+  state.isSynchronizingTimeline = true
   try {
-    charts.forEach((otherChart, id) => {
-      if (id === sourceId) return
-      applyTimelineRangeToChart(otherChart, range)
+    charts.forEach((otherChart, chartId) => {
+      if (chartId === sourceChartId) return
+      applyTimelineMonthRange(otherChart, monthRange)
     })
   } finally {
-    state.syncingTimeline = false
+    state.isSynchronizingTimeline = false
   }
 }
 
@@ -941,38 +949,38 @@ function createReviewsOption(colors, reviews) {
 function createReviewersSubmittersOption(colors, django) {
   const reviewsMonthly = django.reviews?.monthly || { dates: [] }
   const djangoMonthly = django.monthly || { dates: [] }
-  const dates = reviewsMonthly.dates || []
-  if (!dates.length) {
+  const months = reviewsMonthly.dates || []
+  if (!months.length) {
     return createEmptyChartOption(colors, "No reviewer history data is available")
   }
-  const reviewers = reviewsMonthly.reviewers || []
-  const submitters = alignValues(
-    dates,
+  const reviewerCounts = reviewsMonthly.reviewers || []
+  const submitterCounts = alignValues(
+    months,
     djangoMonthly.dates,
     djangoMonthly.pull_request_submitters || [],
   )
   const definitions = [
-    { name: "Active reviewers", data: reviewers, color: colors.green },
-    { name: "Active code submitters", data: submitters, color: colors.blue },
+    { name: "Active reviewers", data: reviewerCounts, color: colors.green },
+    { name: "Active code submitters", data: submitterCounts, color: colors.blue },
   ]
-  const gapBase = dates.map((_, index) => {
-    const reviewerValue = reviewers[index]
-    const submitterValue = submitters[index]
-    if (reviewerValue == null || submitterValue == null) return null
-    return Math.min(reviewerValue, submitterValue)
+  const gapBaselineCounts = months.map((_, index) => {
+    const reviewerCount = reviewerCounts[index]
+    const submitterCount = submitterCounts[index]
+    if (reviewerCount == null || submitterCount == null) return null
+    return Math.min(reviewerCount, submitterCount)
   })
-  const gapValues = dates.map((_, index) => {
-    const reviewerValue = reviewers[index]
-    const submitterValue = submitters[index]
-    if (reviewerValue == null || submitterValue == null) return null
-    return Math.abs(submitterValue - reviewerValue)
+  const gapDifferenceCounts = months.map((_, index) => {
+    const reviewerCount = reviewerCounts[index]
+    const submitterCount = submitterCounts[index]
+    if (reviewerCount == null || submitterCount == null) return null
+    return Math.abs(submitterCount - reviewerCount)
   })
-  const gapSeries = [
+  const gapStackSeries = [
     {
-      name: "gap-base",
+      name: "Gap baseline",
       type: "line",
       stack: "gap",
-      data: gapBase,
+      data: gapBaselineCounts,
       smooth: true,
       symbol: "none",
       silent: true,
@@ -985,10 +993,10 @@ function createReviewersSubmittersOption(colors, django) {
       legendHoverLink: false,
     },
     {
-      name: "gap-fill",
+      name: "Gap fill",
       type: "line",
       stack: "gap",
-      data: gapValues,
+      data: gapDifferenceCounts,
       smooth: true,
       symbol: "none",
       silent: true,
@@ -1013,8 +1021,8 @@ function createReviewersSubmittersOption(colors, django) {
       formatter(tooltipItems) {
         if (!tooltipItems || !tooltipItems.length) return ""
         const index = tooltipItems[0].dataIndex
-        const reviewerValue = reviewers[index] || 0
-        const submitterValue = submitters[index] || 0
+        const reviewerCount = reviewerCounts[index] || 0
+        const submitterCount = submitterCounts[index] || 0
         const rows = tooltipItems
           .filter((item) => definitions.some((definition) => definition.name === item.seriesName))
           .map(
@@ -1022,13 +1030,15 @@ function createReviewersSubmittersOption(colors, django) {
               `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:200px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatCount(item.value || 0)}</b></div>`,
           )
           .join("")
-        const ratio = reviewerValue ? formatRatio(submitterValue / reviewerValue) : "n/a"
-        return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(tooltipItems[0].axisValue)}</div>${rows}<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px"><span>Submitters per reviewer</span><b>${ratio}</b></div>`
+        const submittersPerReviewer = reviewerCount
+          ? formatRatio(submitterCount / reviewerCount)
+          : "n/a"
+        return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(tooltipItems[0].axisValue)}</div>${rows}<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px"><span>Submitters per reviewer</span><b>${submittersPerReviewer}</b></div>`
       },
     },
     xAxis: {
       type: "category",
-      data: dates,
+      data: months,
       boundaryGap: false,
       ...createAxisBase(colors),
       splitLine: { show: false },
@@ -1044,9 +1054,9 @@ function createReviewersSubmittersOption(colors, django) {
         formatter: (value) => formatCompactCount(value),
       },
     },
-    dataZoom: createZoomBase(colors, calculateDefaultZoomStart(dates, 12)),
+    dataZoom: createZoomBase(colors, calculateDefaultZoomStart(months, 12)),
     series: [
-      ...gapSeries,
+      ...gapStackSeries,
       ...definitions.map((definition) => ({
         name: definition.name,
         type: "line",
@@ -2631,7 +2641,7 @@ function setChart(id, builder, transitionBuilder) {
     chart.on("datazoom", () => {
       const draw = transitionUpdaters.get(id)
       if (draw) draw()
-      handleTimelineZoom(id)
+      synchronizeTimeline(id)
     })
   }
   const colors = getChartColors()
@@ -2653,7 +2663,7 @@ function setChart(id, builder, transitionBuilder) {
   } else {
     transitionUpdaters.delete(id)
   }
-  applyStoredTimelineRange(chart)
+  applyStoredTimelineMonthRange(chart)
 }
 
 function responsiveLayoutKey() {
@@ -2681,7 +2691,7 @@ function responsiveLayoutKey() {
 }
 
 function renderResponsiveCharts() {
-  ensureTimelineState()
+  initializeTimelineState()
   const { trac, events } = state.data
   setChart("chart-calendar", (colors) => createCalendarOption(colors, state.data))
   setChart("chart-releases", (colors) => createReleasesOption(colors, events.releases))
@@ -2696,18 +2706,18 @@ function renderResponsiveCharts() {
 
 function renderCharts() {
   if (!state.data) return
-  ensureTimelineState()
+  initializeTimelineState()
   const { github, trac } = state.data
-  const dates = state.timelineDates
-  const tracMonthly = alignMonthly(trac.monthly, dates)
-  const djangoMonthly = alignMonthly(github.django.monthly, dates)
-  const orgMonthly = alignMonthly(github.org.monthly, dates)
-  const otherMonthly = alignMonthly(github.org.other.monthly, dates)
-  const reviewsMonthly = alignMonthly(github.django.reviews?.monthly, dates)
-  const aiMonthly = alignMonthly(github.django.ai?.monthly, dates)
+  const months = state.timelineMonths
+  const tracMonthly = alignMonthly(trac.monthly, months)
+  const djangoMonthly = alignMonthly(github.django.monthly, months)
+  const orgMonthly = alignMonthly(github.org.monthly, months)
+  const otherMonthly = alignMonthly(github.org.other.monthly, months)
+  const reviewsMonthly = alignMonthly(github.django.reviews?.monthly, months)
+  const aiMonthly = alignMonthly(github.django.ai?.monthly, months)
   const resolutionMonthly = (trac.resolution_monthly || []).map((row) => ({
     ...row,
-    data: alignValues(dates, trac.monthly.dates, row.data),
+    data: alignValues(months, trac.monthly.dates, row.data),
   }))
   const alignedTrac = {
     ...trac,

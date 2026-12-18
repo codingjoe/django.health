@@ -1923,7 +1923,8 @@ function createCalendarOption(colors, data) {
   ]
   if (t2 > t1) pieces.push({ min: t1 + 1, max: t2, color: colors.cal2 })
   if (t3 > t2) pieces.push({ min: t2 + 1, max: t3, color: colors.cal3 })
-  pieces.push({ min: t3 + 1, color: colors.cal4 })
+  // ECharts treats `min` without `max` as exclusive, so use `gte` for the inclusive top range.
+  pieces.push({ gte: t3 + 1, color: colors.cal4 })
   const container = document.getElementById("chart-calendar")
   const width = container?.clientWidth || 860
 

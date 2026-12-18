@@ -26,25 +26,9 @@ A daily dashboard for Django community health. GitHub Pages serves the static si
 
 The update script writes chart data to JSON files in `site/data/`, which Git ignores. The deployment workflow generates these files before upload. The markup, styles, and scripts in `site/` stay static.
 
-## Local preview
+## Local development
 
-Serve the `site` directory with a static file server.
-
-```sh
-python3 -m http.server 8000 --directory site
-```
-
-Open http://localhost:8000. The local preview loads live data from `https://django.health/data`. To use local JSON files instead, open http://localhost:8000/?data=./data. The `data` query parameter accepts any base URL.
-
-## Update data locally
-
-Set a GitHub token and run the update script.
-
-```sh
-GITHUB_TOKEN=... python3 scripts/update_data.py
-```
-
-The script uses only the Python standard library.
+Run `just` to list available commands. Open http://localhost:8000 for the local preview.
 
 ## Daily workflow
 
@@ -53,13 +37,3 @@ The script uses only the Python standard library.
 In repository settings, set the Pages source to GitHub Actions.
 
 The workflow token cannot read private organization membership, so the dashboard uses public Django organization members.
-
-## Owner and sponsor
-
-Owner: [codingjoe.dev](https://codingjoe.dev)
-
-Sponsor: [relays.to](https://relays.to)
-
-## License
-
-[CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/). See `LICENSE`.

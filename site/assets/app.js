@@ -120,21 +120,11 @@ function getChartColors() {
   return colors
 }
 
-const LIVE_DATA_BASE = "https://django.health/data"
-
-function resolveDataBase() {
-  const override = new URLSearchParams(globalThis.location.search).get("data")
-  if (override) return override.replace(/\/+$/, "")
-  const localHosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1", "0.0.0.0"])
-  return localHosts.has(globalThis.location.hostname) ? LIVE_DATA_BASE : "./data"
-}
-
 async function fetchDashboardData() {
-  const dataBase = resolveDataBase()
   const names = ["meta", "github", "trac", "events", "proposals", "scatter"]
   const entries = await Promise.all(
     names.map(async (name) => {
-      const response = await fetch(`${dataBase}/${name}.json`, { cache: "no-store" })
+      const response = await fetch(`./data/${name}.json`, { cache: "no-store" })
       if (!response.ok) {
         throw new Error(`Failed to load ${name}.json (${response.status})`)
       }

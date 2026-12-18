@@ -1,0 +1,11 @@
+scripts:
+  - name: Serve site
+    command: just serve
+  - name: Refresh data
+    command: just refresh
+  - name: Fetch data
+    command: just fetch
+    triggers:
+      - session.create
+server_ready_pattern: 'Serving HTTP on .* port (\d+)'
+auto_open_in_browser: true

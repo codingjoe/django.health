@@ -3,7 +3,7 @@ set default-list
 [group('site')]
 [doc('Serve the site locally')]
 serve port='8000':
-    python3 -m http.server --bind 127.0.0.1 --directory site {{port}}
+    uv run python -m http.server --bind 127.0.0.1 --directory site {{port}}
 
 [group('data')]
 [doc('Refresh dashboard data from the GitHub API')]

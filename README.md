@@ -29,8 +29,6 @@ The update script writes chart data to JSON files in `site/data/`, which Git ign
 
 Run `just` to list available commands. Open http://localhost:8000 for the local preview.
 
-The update script uses only the Python standard library.
-
 ## Daily workflow
 
 `.github/workflows/update-data.yml` runs at 00:00 UTC every day. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on manual runs.

@@ -27,20 +27,26 @@ The update script writes chart data to JSON files in `site/data/`, which Git ign
 
 ## Local preview
 
-Serve the `site` directory with a static file server.
+Run `just serve` to serve the `site` directory locally.
 
 ```sh
-python3 -m http.server 8000 --directory site
+just serve
 ```
 
 Open http://localhost:8000. The local preview loads live data from `https://django.health/data`. To use local JSON files instead, open http://localhost:8000/?data=./data. The `data` query parameter accepts any base URL.
 
 ## Update data locally
 
-Set a GitHub token and run the update script.
+Download the latest data from the update workflow artifact.
 
 ```sh
-GITHUB_TOKEN=... python3 scripts/update_data.py
+just fetch
+```
+
+Set a GitHub token and refresh the data from the GitHub API.
+
+```sh
+GITHUB_TOKEN=... just refresh
 ```
 
 The script uses only the Python standard library.

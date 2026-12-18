@@ -774,6 +774,77 @@ function createReviewsOption(colors, reviews) {
   }
 }
 
+function createReviewersSubmittersOption(colors, django) {
+  const reviewsMonthly = django.reviews?.monthly || { dates: [] }
+  const djangoMonthly = django.monthly || { dates: [] }
+  const dates = reviewsMonthly.dates || []
+  if (!dates.length) {
+    return createEmptyChartOption(colors, "No reviewer history data is available")
+  }
+  const reviewers = reviewsMonthly.reviewers || []
+  const submitters = alignValues(
+    dates,
+    djangoMonthly.dates,
+    djangoMonthly.pull_request_submitters || [],
+  )
+  const definitions = [
+    { name: "Active reviewers", data: reviewers, color: colors.green },
+    { name: "Active code submitters", data: submitters, color: colors.blue },
+  ]
+  return {
+    animationDuration: 500,
+    grid: { left: 8, right: 14, top: 36, bottom: 50, containLabel: true },
+    legend: createLegendBase(colors),
+    tooltip: {
+      ...createTooltipBase(colors, "axis"),
+      formatter(tooltipItems) {
+        if (!tooltipItems || !tooltipItems.length) return ""
+        const index = tooltipItems[0].dataIndex
+        const reviewerValue = reviewers[index] || 0
+        const submitterValue = submitters[index] || 0
+        const rows = tooltipItems
+          .map(
+            (item) =>
+              `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:200px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatCount(item.value || 0)}</b></div>`,
+          )
+          .join("")
+        const ratio = reviewerValue ? formatRatio(submitterValue / reviewerValue) : "n/a"
+        return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(tooltipItems[0].axisValue)}</div>${rows}<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px"><span>Submitters per reviewer</span><b>${ratio}</b></div>`
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: dates,
+      boundaryGap: false,
+      ...createAxisBase(colors),
+      splitLine: { show: false },
+      axisLabel: { color: colors.muted, fontSize: 11, hideOverlap: true },
+    },
+    yAxis: {
+      type: "value",
+      min: 0,
+      ...createAxisBase(colors),
+      axisLabel: {
+        color: colors.muted,
+        fontSize: 11,
+        formatter: (value) => formatCompactCount(value),
+      },
+    },
+    dataZoom: createZoomBase(colors, calculateDefaultZoomStart(dates, 24)),
+    series: definitions.map((definition) => ({
+      name: definition.name,
+      type: "line",
+      data: definition.data,
+      smooth: true,
+      symbol: "none",
+      connectNulls: true,
+      lineStyle: { width: 2.2, color: definition.color },
+      itemStyle: { color: definition.color },
+      emphasis: { focus: "series" },
+    })),
+  }
+}
+
 function createAiShareSeries({ monthly }) {
   const totals = monthly.dates.map(
     (_, index) =>
@@ -1986,7 +2057,7 @@ function renderSummary(data) {
     {
       accent: "blue",
       label: "Reviewers / code submitters",
-      href: "#pull-request-reviews",
+      href: "#reviewers-submitters",
       valueClass: "stat-value-pair",
       valueHtml: `${formatCount(reviewerCount)}${createPreviousDelta(reviewerCount, previousReviewerCount)} / ${formatCount(submitterCount)}${createPreviousDelta(submitterCount, previousSubmitterCount)}`,
       sub: `Unique people<br>${formatRatio(submittersPerReviewer)} submitters per reviewer${createPreviousRatio(submittersPerReviewer, previousSubmittersPerReviewer)}`,
@@ -2426,6 +2497,9 @@ function renderCharts() {
   )
   setChart("chart-resolution-scatter", (colors) => createScatterOption(colors, state.data.scatter))
   setChart("chart-contributors", (colors) => createContributorsOption(colors, state.data))
+  setChart("chart-reviewers-submitters", (colors) =>
+    createReviewersSubmittersOption(colors, github.django),
+  )
   setChart(
     "chart-reviews",
     (colors) => createReviewsOption(colors, github.django.reviews),

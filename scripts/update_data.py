@@ -501,6 +501,7 @@ def aggregate_github_items(  # noqa: C901
     closed_issues = [0] * size
     closed_pull_requests = [0] * size
     contributor_sets = [set() for _ in range(size)]
+    pull_request_submitter_sets = [set() for _ in range(size)]
 
     days = create_day_keys(today, 365)
     day_index = {key: index for index, key in enumerate(days)}
@@ -538,6 +539,8 @@ def aggregate_github_items(  # noqa: C901
         if author and not is_bot(author):
             if created_key in month_index:
                 contributor_sets[month_index[created_key]].add(author)
+                if item["is_pull_request"]:
+                    pull_request_submitter_sets[month_index[created_key]].add(author)
             events.append((created, author))
 
         closed_date = item.get("closed")
@@ -659,6 +662,9 @@ def aggregate_github_items(  # noqa: C901
             "closed_pull_requests": closed_pull_requests,
             "open_total": open_total,
             "contributors": [len(group) for group in contributor_sets],
+            "pull_request_submitters": [
+                len(group) for group in pull_request_submitter_sets
+            ],
         },
         "daily": {
             "dates": days,
@@ -918,6 +924,7 @@ def fetch_reviews_data(
         "org_members": [0] * len(months),
         "non_members": [0] * len(months),
     }
+    reviewer_sets = [set() for _ in months]
     for review in reviews:
         index = month_index.get(format_month_key(review["date"]))
         if index is None:
@@ -925,6 +932,7 @@ def fetch_reviews_data(
         login = review["reviewer"].lower()
         group = "org_members" if login in org_members else "non_members"
         groups[group][index] += 1
+        reviewer_sets[index].add(login)
     recent_cutoff = calculate_window_start(today, 365)
     recent = [review for review in reviews if review["date"] >= recent_cutoff]
     recent_90_cutoff = calculate_window_start(today, 90)
@@ -948,6 +956,7 @@ def fetch_reviews_data(
             "dates": months,
             "org_members": groups["org_members"],
             "non_members": groups["non_members"],
+            "reviewers": [len(group) for group in reviewer_sets],
         },
     }
 

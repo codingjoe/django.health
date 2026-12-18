@@ -25,7 +25,7 @@
   <meta name="theme-color" content="#0c4b33">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="assets/style.css?v=20261218-4">
-  <script type="module" src="assets/app.js?v=20261218-4"></script>
+  <script type="module" src="assets/app.js?v=20261218-5"></script>
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -181,6 +181,15 @@
         </article>
       </div>
       <div class="chart-grid two">
+        <article class="card chart-card wide" id="reviewers-submitters">
+          <div class="card-head">
+            <div><h3>Active reviewers vs code submitters</h3><p>The chart counts unique people who reviewed or opened django/django pull requests each month. It excludes bots and self-reviews.</p></div>
+            <span class="tag blue">GitHub</span>
+          </div>
+          <div class="chart" id="chart-reviewers-submitters"></div>
+        </article>
+      </div>
+      <div class="chart-grid two">
         <article class="card chart-card wide" id="pull-request-reviews">
           <div class="card-head">
             <div><h3>Pull request reviews given</h3><p>The chart counts submitted reviews on django/django pull requests each month. It excludes bot reviews and reviews by the pull request author. Reviewer groups use public Django organization membership.</p></div>
@@ -282,6 +291,7 @@
           <li>The New Features board counts come from the public Django project board. Raw issue and pull request totals do not measure feature health. The new feature backlog counts open board items. Its 90-day change compares issues opened and closed in django/new-features.</li>
           <li>DEP stage counts come from the directories in django/deps.</li>
           <li>Active contributors count unique people who opened or closed an item in the selected period. The page excludes bots.</li>
+          <li>Active reviewers count unique people who submitted a review on django/django pull requests each month. Code submitters count unique people who opened a django/django pull request each month. The page excludes bots and self-reviews.</li>
           <li>AI-assisted pull requests use the self-reported AI Assistance Disclosure checkbox in django/django pull request descriptions. The page does not audit this checkbox.</li>
           <li>Release events come from version tags on django/django.</li>
           <li>The page is static. Chart data lives in JSON files under data/. The deployment workflow updates these files.</li>

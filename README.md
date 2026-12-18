@@ -43,10 +43,10 @@ Download the latest data from the update workflow artifact.
 just fetch
 ```
 
-Set a GitHub token and refresh the data from the GitHub API.
+Refresh the data from the GitHub API. The recipe uses `GITHUB_TOKEN`, `GH_TOKEN`, or `gh auth token`.
 
 ```sh
-GITHUB_TOKEN=... just refresh
+just refresh
 ```
 
 The script uses only the Python standard library.

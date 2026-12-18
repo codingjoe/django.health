@@ -4,8 +4,14 @@ serve:
 
 # Refresh dashboard data from the GitHub API
 refresh:
-    @test -n "${GITHUB_TOKEN:-${GH_TOKEN:-}}" || { echo "Set GITHUB_TOKEN or GH_TOKEN" >&2; exit 1; }
-    GITHUB_TOKEN="${GITHUB_TOKEN:-${GH_TOKEN:-}}" uv run scripts/update_data.py
+    #!/usr/bin/env sh
+    set -eu
+    token="${GITHUB_TOKEN:-${GH_TOKEN:-$(gh auth token 2>/dev/null || true)}}"
+    if [ -z "$token" ]; then
+        echo "Set GITHUB_TOKEN or GH_TOKEN, or run gh auth login" >&2
+        exit 1
+    fi
+    GITHUB_TOKEN="$token" uv run scripts/update_data.py
 
 # Download the latest dashboard data from the update workflow artifact
 fetch:

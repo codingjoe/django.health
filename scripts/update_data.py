@@ -2,7 +2,6 @@
 """Fetch Django community data and write static dashboard JSON files."""
 
 import bisect
-import calendar
 import collections
 import csv
 import datetime as dt
@@ -3050,18 +3049,12 @@ def fetch_dsf_fundraising_status(today: dt.date) -> dict[str, typing.Any]:
     donated_amount = parse_currency_amount(match.group(2))
     goal_amount = parse_currency_amount(match.group(3))
     goal_year = int(match.group(4))
-    days_in_year = 366 if calendar.isleap(goal_year) else 365
-    expected_amount = round(
-        goal_amount * today.timetuple().tm_yday / days_in_year,
-        2,
-    )
     return {
         "goal_year": goal_year,
         "goal_amount": goal_amount,
         "donated_amount": donated_amount,
         "progress_percent": progress_percent,
-        "expected_amount": expected_amount,
-        "pace_gap": round(donated_amount - expected_amount, 2),
+        "remaining_amount": round(max(0, goal_amount - donated_amount), 2),
         "days_remaining": max(0, (dt.date(goal_year, 12, 31) - today).days),
     }
 

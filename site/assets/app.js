@@ -3402,12 +3402,17 @@ function renderSummary(data) {
       previousBalance && latestBalance && balanceChange != null
         ? `${balanceChangeSign}${escapeHtml(formatPercent(Math.abs(balanceChangeShare || 0)))} over 12 months`
         : ""
-    const paceGap = Number(fundraising.pace_gap)
-    const paceLabel = !Number.isFinite(paceGap)
-      ? "Pace unavailable"
-      : Math.abs(paceGap) < 1
-        ? "On pace"
-        : `${formatCurrency(Math.abs(paceGap))} ${paceGap < 0 ? "behind" : "ahead of"} pace`
+    const remainingAmount = Number(fundraising.remaining_amount)
+    const daysRemaining = Number(fundraising.days_remaining)
+    const goalReached = Number.isFinite(remainingAmount) && remainingAmount <= 0
+    const daysRemainingLabel = Number.isFinite(daysRemaining)
+      ? ` with ${formatCount(daysRemaining)} ${daysRemaining === 1 ? "day" : "days"} left`
+      : ""
+    const remainingLabel = !Number.isFinite(remainingAmount)
+      ? "Remaining amount unavailable"
+      : goalReached
+        ? "Goal reached"
+        : `${formatCurrency(remainingAmount)} to go${daysRemainingLabel}`
     const goalYear = Number(fundraising.goal_year)
     const fundraisingHistory = dsf.fundraising_history || []
     const previousFundraising = fundraisingHistory.find((row) => row.year === goalYear - 1)
@@ -3445,14 +3450,14 @@ function renderSummary(data) {
           : "No balance data",
       },
       {
-        accent: paceGap < 0 ? "amber" : "green",
+        accent: goalReached ? "green" : "amber",
         href: "#funding-history",
         label: `DSF ${fundraising.goal_year || ""} raised`.trim(),
         value: Number.isFinite(currentRaised) ? escapeHtml(formatCurrency(currentRaised)) : "n/a",
         valueHtml: Number.isFinite(currentRaised)
           ? `${escapeHtml(formatCurrency(currentRaised))}${fundraisingDeltaHtml}`
           : "n/a",
-        sub: `${formatCount(fundraising.progress_percent)}% of ${escapeHtml(formatCurrency(fundraising.goal_amount))} goal<br>${escapeHtml(paceLabel)}${previousFundraising ? `<br>${previousFundraising.year} raised ${escapeHtml(formatCurrency(previousRaised))}` : ""}`,
+        sub: `${formatCount(fundraising.progress_percent)}% of ${escapeHtml(formatCurrency(fundraising.goal_amount))} goal<br>${escapeHtml(remainingLabel)}${previousFundraising ? `<br>${previousFundraising.year} raised ${escapeHtml(formatCurrency(previousRaised))}` : ""}`,
       },
       {
         accent: "cyan",

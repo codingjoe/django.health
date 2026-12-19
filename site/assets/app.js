@@ -169,8 +169,8 @@ function openDataNotesDialog(notesKey, sourceButton) {
   )
   const generatedAt = state.data?.meta?.generated_at
   document.getElementById("data-notes-dialog-updated").textContent = generatedAt
-    ? `Updated daily at 00:00 UTC from public Django sources. Last update: ${formatUtcDate(generatedAt)}.`
-    : "Updated daily at 00:00 UTC from public Django sources."
+    ? `Updated hourly at minute 0 UTC from public Django sources. Last update: ${formatUtcDateTime(generatedAt)}.`
+    : "Updated hourly at minute 0 UTC from public Django sources."
   dialog.showModal()
 }
 
@@ -238,13 +238,14 @@ function formatRatio(value) {
   return formatLocalizedValue(value, { maximumFractionDigits: 1 })
 }
 
-function formatUtcDate(value) {
+function formatUtcDateTime(value) {
   const parsed = new Date(value)
   if (Number.isNaN(parsed.getTime())) return value || "n/a"
-  return parsed.toLocaleString(undefined, {
+  return `${parsed.toLocaleString("en-GB", {
     dateStyle: "medium",
+    timeStyle: "short",
     timeZone: "UTC",
-  })
+  })} UTC`
 }
 
 function rgba(color, alpha) {
@@ -2466,11 +2467,11 @@ function renderSummary(data) {
   const newFeatures = data.proposals.repositories["django/new-features"]
   const board = newFeatures.board
 
-  const generatedLabel = formatUtcDate(metadata.generated_at)
+  const generatedLabel = formatUtcDateTime(metadata.generated_at)
   document.getElementById("freshness-text").innerHTML =
     `<span class="freshness-prefix">Updated </span>${escapeHtml(generatedLabel)}`
   document.getElementById("freshness").title =
-    `Data updated ${generatedLabel}. Refreshes every day at 00:00 UTC.`
+    `Data updated ${generatedLabel}. Refreshes every hour at minute 0 UTC.`
   document.getElementById("components-description").textContent =
     "Current open Trac tickets by component."
   document.getElementById("open-type-description").textContent =

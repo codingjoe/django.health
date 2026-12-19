@@ -1,6 +1,6 @@
 # django.health
 
-A daily dashboard for Django community health. GitHub Pages serves the static site. A cron workflow updates the data every day.
+An hourly dashboard for Django community health. GitHub Pages serves the static site. A cron workflow updates the data every hour.
 
 ## What it shows
 
@@ -32,9 +32,15 @@ The update script writes chart data to JSON files in `site/data/`, which Git ign
 
 Run `just` to list available commands. Open http://localhost:8000 for the local preview.
 
-## Daily workflow
+`just fetch` downloads the latest workflow artifact into `site/data/` for a fast preview without a GitHub token. `just refresh` runs the update script locally and incrementally rebuilds the dashboard. It reuses the shared user cache in `~/.cache/django-health` across worktrees. Set `DJANGO_HEALTH_CACHE_DIR` to use another cache directory.
 
-`.github/workflows/update-data.yml` runs at 00:00 UTC every day. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on manual runs.
+The cache stores only expensive sources: Django git history, GitHub issues and pull requests, and Django pull request reviews. Mutable caches reconcile fully once a week. Missing, corrupt, or incompatible cache data triggers a full fetch for that source. Delete the cache directory to force a clean rebuild. Cache loss only causes a slower rebuild.
+
+## Hourly workflow
+
+`.github/workflows/update-data.yml` runs at minute 0 of every hour. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on manual runs.
+
+The workflow restores and saves the dashboard cache with GitHub Actions cache and sets `DJANGO_HEALTH_CACHE_DIR` to `.cache/django-health`. The Actions cache is CI-only. Local worktrees share the user cache instead.
 
 In repository settings, set the Pages source to GitHub Actions.
 

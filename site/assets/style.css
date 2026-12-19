@@ -1180,7 +1180,7 @@ main h3[id],
   }
 
   .freshness {
-    max-inline-size: 138px;
+    max-inline-size: 170px;
     padding: 6px 10px;
     overflow: hidden;
     font-size: 0.7rem;
@@ -1286,6 +1286,7 @@ main h3[id],
 
   .freshness {
     gap: 6px;
+    max-inline-size: 150px;
     padding: 6px 8px;
   }
 

@@ -5,7 +5,9 @@ import bisect
 import collections
 import csv
 import datetime as dt
+import fcntl
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -13,7 +15,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import typing
 import urllib.error
@@ -29,6 +30,19 @@ GITHUB_GRAPHQL = "https://api.github.com/graphql"
 CODE_HALF_LIFE_REPOSITORY = "https://github.com/django/django.git"
 CODE_HALF_LIFE_PATHSPEC = ":(glob)django/**/*.py"
 CODE_HALF_LIFE_IGNORE_FILE = ".git-blame-ignore-revs"
+CACHE_SCHEMA_VERSION = 1
+CACHE_DIRECTORY_ENVIRONMENT_VARIABLE = "DJANGO_HEALTH_CACHE_DIR"
+CACHE_DIRECTORY_NAME = "django-health"
+CACHE_LOCK_FILENAME = ".lock"
+CACHE_SYNC_STATE_FILENAME = "sync-state.json"
+GITHUB_ITEMS_CACHE_FILENAME = "github-items.json.gz"
+GITHUB_REVIEWS_CACHE_FILENAME = "github-reviews.json.gz"
+CODE_HISTORY_STATE_FILENAME = "code-history-state.json.gz"
+CODE_HISTORY_REPOSITORY_DIRECTORY = "django.git"
+CACHE_FULL_RECONCILE_INTERVAL = dt.timedelta(days=7)
+GITHUB_SYNC_OVERLAP = dt.timedelta(minutes=5)
+GITHUB_ITEMS_SOURCE = "github_items"
+GITHUB_REVIEWS_SOURCE = "github_reviews"
 TRAC_BASE_URL = "https://code.djangoproject.com"
 USER_AGENT = "django.health-dashboard/1.0 (+https://github.com/codingjoe/django.health)"
 RELEASE_URL = "https://github.com/django/django/tree/{version}"
@@ -299,6 +313,130 @@ def log(message: str) -> None:
     sys.stderr.write(f"{message}\n")
 
 
+class CacheLock:
+    def __init__(self, directory: Path):
+        self.directory = directory
+        self.handle: typing.TextIO | None = None
+
+    def __enter__(self) -> typing.Self:
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self.handle = (self.directory / CACHE_LOCK_FILENAME).open("w", encoding="utf-8")
+        fcntl.flock(self.handle.fileno(), fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        if self.handle is None:
+            return
+        fcntl.flock(self.handle.fileno(), fcntl.LOCK_UN)
+        self.handle.close()
+        self.handle = None
+
+
+def get_cache_directory() -> Path:
+    override = os.environ.get(CACHE_DIRECTORY_ENVIRONMENT_VARIABLE)
+    if override:
+        return Path(override).expanduser().resolve()
+    xdg_cache_home = os.environ.get("XDG_CACHE_HOME")
+    root = (
+        Path(xdg_cache_home).expanduser() if xdg_cache_home else Path.home() / ".cache"
+    )
+    return (root / CACHE_DIRECTORY_NAME).resolve()
+
+
+def format_timestamp(value: dt.datetime) -> str:
+    return value.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_timestamp(value: str | None) -> dt.datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(dt.UTC)
+
+
+def write_json_atomic(path: Path, payload: typing.Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        temporary_path.write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        temporary_path.replace(path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+
+
+def write_gzip_json(path: Path, payload: typing.Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        with gzip.open(temporary_path, "wt", encoding="utf-8") as handle:
+            json.dump(
+                payload,
+                handle,
+                ensure_ascii=False,
+                separators=(",", ":"),
+                sort_keys=True,
+            )
+        temporary_path.replace(path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+
+
+def read_gzip_json(path: Path) -> typing.Any | None:
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as handle:
+            return json.load(handle)
+    except FileNotFoundError:
+        return None
+    except (EOFError, OSError, UnicodeError, json.JSONDecodeError) as exc:
+        log(f"  Ignoring invalid cache {path}: {exc}")
+        return None
+
+
+def load_sync_state(cache_directory: Path) -> dict[str, typing.Any]:
+    path = cache_directory / CACHE_SYNC_STATE_FILENAME
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, UnicodeError, json.JSONDecodeError:
+        return {"version": CACHE_SCHEMA_VERSION, "sources": {}}
+    if (
+        not isinstance(payload, dict)
+        or payload.get("version") != CACHE_SCHEMA_VERSION
+        or not isinstance(payload.get("sources"), dict)
+    ):
+        return {"version": CACHE_SCHEMA_VERSION, "sources": {}}
+    return payload
+
+
+def write_sync_state(cache_directory: Path, sync_state: dict[str, typing.Any]) -> None:
+    write_json_atomic(
+        cache_directory / CACHE_SYNC_STATE_FILENAME,
+        {
+            "version": CACHE_SCHEMA_VERSION,
+            "sources": sync_state.get("sources", {}),
+        },
+    )
+
+
+def should_reconcile_source(
+    source_state: dict[str, typing.Any] | None, now: dt.datetime
+) -> bool:
+    if not source_state:
+        return True
+    synced_at = parse_timestamp(source_state.get("synced_at"))
+    full_synced_at = parse_timestamp(source_state.get("full_synced_at"))
+    if synced_at is None or full_synced_at is None:
+        return True
+    return now - full_synced_at >= CACHE_FULL_RECONCILE_INTERVAL
+
+
 def format_date(value: dt.date) -> str:
     return value.isoformat()
 
@@ -395,6 +533,18 @@ def parse_github_date(value: str | None) -> dt.date | None:
     return dt.date.fromisoformat(value[:10])
 
 
+def parse_github_timestamp(value: str | None) -> dt.datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=dt.UTC)
+    return parsed.astimezone(dt.UTC)
+
+
 def create_github_item(
     repository: str, item: dict[str, typing.Any]
 ) -> dict[str, typing.Any]:
@@ -419,6 +569,60 @@ def create_github_item(
         "title": item["title"],
         "comments": item["comments"],
     }
+
+
+def serialize_github_item(item: dict[str, typing.Any]) -> dict[str, typing.Any]:
+    serialized = dict(item)
+    for key in ("created", "closed", "updated", "merged"):
+        value = item.get(key)
+        serialized[key] = format_date(value) if value else None
+    return serialized
+
+
+def deserialize_github_item(item: dict[str, typing.Any]) -> dict[str, typing.Any]:
+    deserialized = dict(item)
+    for key in ("created", "closed", "updated", "merged"):
+        value = item.get(key)
+        deserialized[key] = dt.date.fromisoformat(value) if value else None
+    return deserialized
+
+
+def create_github_items_cache_payload(
+    repositories: set[str],
+    items: dict[tuple[str, int], dict[str, typing.Any]],
+) -> dict[str, typing.Any]:
+    ordered_items = [
+        serialize_github_item(item)
+        for _, item in sorted(items.items(), key=lambda entry: entry[0])
+    ]
+    return {
+        "version": CACHE_SCHEMA_VERSION,
+        "repositories": sorted(repositories),
+        "items": ordered_items,
+    }
+
+
+def load_github_items_cache(
+    cache_directory: Path,
+) -> tuple[set[str], dict[tuple[str, int], dict[str, typing.Any]]] | None:
+    payload = read_gzip_json(cache_directory / GITHUB_ITEMS_CACHE_FILENAME)
+    if (
+        not isinstance(payload, dict)
+        or payload.get("version") != CACHE_SCHEMA_VERSION
+        or not isinstance(payload.get("repositories"), list)
+        or not isinstance(payload.get("items"), list)
+    ):
+        return None
+    try:
+        items = {}
+        for raw_item in payload["items"]:
+            item = deserialize_github_item(raw_item)
+            items[(item["repository"], item["number"])] = item
+        repositories = {str(name) for name in payload["repositories"]}
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        log(f"  Ignoring invalid GitHub item cache: {exc}")
+        return None
+    return repositories, items
 
 
 def create_github_events(
@@ -763,12 +967,14 @@ def fetch_organization_repositories(
 
 
 def fetch_repository_items(
-    client: GitHubClient, full_name: str
+    client: GitHubClient, full_name: str, since: str | None = None
 ) -> list[dict[str, typing.Any]]:
-    url = (
-        f"{GITHUB_API}/repos/{full_name}/issues"
-        "?state=all&per_page=100&sort=created&direction=asc"
-    )
+    parameters = {"state": "all", "per_page": "100"}
+    if since is None:
+        parameters.update({"sort": "created", "direction": "asc"})
+    else:
+        parameters.update({"since": since, "sort": "updated", "direction": "asc"})
+    url = f"{GITHUB_API}/repos/{full_name}/issues?{urllib.parse.urlencode(parameters)}"
     items: list[dict[str, typing.Any]] = []
     pages = 0
     while url:
@@ -780,6 +986,75 @@ def fetch_repository_items(
         next_url = parse_link_header(headers.get("Link")).get("next")
         url = remove_page_parameter(next_url) if next_url else ""
     return items
+
+
+def sync_github_items(
+    client: GitHubClient,
+    repositories: list[dict[str, typing.Any]],
+    cache_directory: Path,
+    source_state: dict[str, typing.Any] | None,
+    now: dt.datetime,
+) -> tuple[
+    dict[str, list[dict[str, typing.Any]]],
+    dict[str, str],
+    dict[str, typing.Any],
+]:
+    repository_names = {repository["full_name"] for repository in repositories}
+    cached = (
+        None
+        if should_reconcile_source(source_state, now)
+        else load_github_items_cache(cache_directory)
+    )
+    synced_at = parse_timestamp(source_state.get("synced_at")) if source_state else None
+    full_synced_at = (
+        parse_timestamp(source_state.get("full_synced_at")) if source_state else None
+    )
+    items: dict[tuple[str, int], dict[str, typing.Any]]
+    if cached is None or synced_at is None or full_synced_at is None:
+        log(
+            f"Fetching full issues and pull requests for {len(repository_names)} repos..."
+        )
+        items = {}
+        requests = [(name, None) for name in sorted(repository_names)]
+        full_synced_at = now
+    else:
+        cached_repositories, items = cached
+        items = {key: item for key, item in items.items() if key[0] in repository_names}
+        since = format_timestamp(synced_at - GITHUB_SYNC_OVERLAP)
+        new_repositories = repository_names - cached_repositories
+        requests = [
+            (name, since) for name in sorted(repository_names & cached_repositories)
+        ]
+        requests.extend((name, None) for name in sorted(new_repositories))
+        if new_repositories:
+            log(f"  Fetching full items for {len(new_repositories)} new repositories")
+        log(f"Fetching changed issues and pull requests since {since}...")
+
+    fetched_by_repository: dict[str, list[dict[str, typing.Any]]] = {}
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures = {
+            executor.submit(fetch_repository_items, client, name, since): name
+            for name, since in requests
+        }
+        for future in as_completed(futures):
+            full_name = futures[future]
+            fetched = future.result()
+            fetched_by_repository[full_name] = fetched
+            log(f"  {full_name}: {len(fetched)} items")
+
+    for full_name, fetched in fetched_by_repository.items():
+        for item in fetched:
+            items[(full_name, item["number"])] = item
+
+    items_by_repository = {name: [] for name in sorted(repository_names)}
+    for (full_name, _), item in sorted(items.items()):
+        items_by_repository[full_name].append(item)
+    state = {
+        "synced_at": format_timestamp(now),
+        "full_synced_at": format_timestamp(full_synced_at),
+    }
+    cache_payload = create_github_items_cache_payload(repository_names, items)
+    return items_by_repository, state, cache_payload
 
 
 def extract_tag_date(node: dict[str, typing.Any]) -> dt.date:
@@ -877,60 +1152,132 @@ def fetch_django_organization_members(client: GitHubClient) -> set[str]:
     return members
 
 
-def fetch_django_reviews(  # noqa: C901
-    client: GitHubClient, cutoff: dt.date, today: dt.date
+def create_github_reviews_cache_payload(
+    reviews_by_pull_request: dict[int, list[dict[str, typing.Any]]],
+) -> dict[str, typing.Any]:
+    return {
+        "version": CACHE_SCHEMA_VERSION,
+        "pull_requests": {
+            str(number): [
+                [format_date(review["date"]), review["reviewer"]]
+                for review in sorted(
+                    reviews,
+                    key=lambda review: (review["date"], review["reviewer"]),
+                )
+            ]
+            for number, reviews in sorted(reviews_by_pull_request.items())
+        },
+    }
+
+
+def load_github_reviews_cache(
+    cache_directory: Path,
+) -> dict[int, list[dict[str, typing.Any]]] | None:
+    payload = read_gzip_json(cache_directory / GITHUB_REVIEWS_CACHE_FILENAME)
+    if (
+        not isinstance(payload, dict)
+        or payload.get("version") != CACHE_SCHEMA_VERSION
+        or not isinstance(payload.get("pull_requests"), dict)
+    ):
+        return None
+    try:
+        reviews_by_pull_request: dict[int, list[dict[str, typing.Any]]] = {}
+        for raw_number, raw_reviews in payload["pull_requests"].items():
+            reviews = [
+                {"date": dt.date.fromisoformat(raw_date), "reviewer": str(reviewer)}
+                for raw_date, reviewer in raw_reviews
+            ]
+            reviews_by_pull_request[int(raw_number)] = reviews
+    except (TypeError, ValueError) as exc:
+        log(f"  Ignoring invalid GitHub review cache: {exc}")
+        return None
+    return reviews_by_pull_request
+
+
+def collect_pull_request_reviews(
+    client: GitHubClient,
+    node: dict[str, typing.Any],
+    cutoff: dt.date,
+    today: dt.date,
 ) -> list[dict[str, typing.Any]]:
+    author_login = node["author"]["login"] if node["author"] else ""
+    review_connection = node["reviews"]
+    review_nodes = list(review_connection["nodes"])
+    while review_connection["pageInfo"]["hasNextPage"]:
+        more = client.graphql(
+            REVIEWS_MORE_QUERY,
+            {
+                "number": node["number"],
+                "cursor": review_connection["pageInfo"]["endCursor"],
+            },
+        )
+        review_connection = more["repository"]["pullRequest"]["reviews"]
+        review_nodes.extend(review_connection["nodes"])
     reviews: list[dict[str, typing.Any]] = []
+    for review in review_nodes:
+        if review["state"] == "PENDING" or not review["submittedAt"]:
+            continue
+        reviewer = review["author"]["login"] if review["author"] else None
+        if not reviewer or is_bot(reviewer):
+            continue
+        if reviewer.lower() == author_login.lower():
+            continue
+        reviewed = parse_github_date(review["submittedAt"])
+        if reviewed < cutoff or reviewed > today:
+            continue
+        reviews.append({"date": reviewed, "reviewer": reviewer})
+    return reviews
+
+
+def fetch_django_reviews(
+    client: GitHubClient,
+    cutoff: dt.date,
+    today: dt.date,
+    since: dt.datetime | None = None,
+) -> dict[int, list[dict[str, typing.Any]]]:
+    reviews_by_pull_request: dict[int, list[dict[str, typing.Any]]] = {}
     cursor: str | None = None
     pages = 0
-    reached_cutoff = False
+    reached_limit = False
     while True:
         data = client.graphql(REVIEWS_QUERY, {"cursor": cursor})
         connection = data["repository"]["pullRequests"]
         pages += 1
         for node in connection["nodes"]:
-            updated = parse_github_date(node["updatedAt"])
-            if updated < cutoff:
-                reached_cutoff = True
+            updated_at = parse_github_timestamp(node["updatedAt"])
+            if since is not None:
+                if updated_at is None or updated_at < since:
+                    reached_limit = True
+                    break
+            elif updated_at is None or updated_at.date() < cutoff:
+                reached_limit = True
                 break
-            author_login = node["author"]["login"] if node["author"] else ""
-            review_connection = node["reviews"]
-            review_nodes = list(review_connection["nodes"])
-            while review_connection["pageInfo"]["hasNextPage"]:
-                more = client.graphql(
-                    REVIEWS_MORE_QUERY,
-                    {
-                        "number": node["number"],
-                        "cursor": review_connection["pageInfo"]["endCursor"],
-                    },
-                )
-                review_connection = more["repository"]["pullRequest"]["reviews"]
-                review_nodes.extend(review_connection["nodes"])
-            for review in review_nodes:
-                if review["state"] == "PENDING" or not review["submittedAt"]:
-                    continue
-                reviewer = review["author"]["login"] if review["author"] else None
-                if not reviewer or is_bot(reviewer):
-                    continue
-                if reviewer.lower() == author_login.lower():
-                    continue
-                reviewed = parse_github_date(review["submittedAt"])
-                if reviewed < cutoff or reviewed > today:
-                    continue
-                reviews.append({"date": reviewed, "reviewer": reviewer})
+            reviews = collect_pull_request_reviews(client, node, cutoff, today)
+            if reviews or since is not None:
+                reviews_by_pull_request[node["number"]] = reviews
         if pages % 10 == 0:
-            log(f"    django/django reviews: {pages} pages, {len(reviews)} reviews")
-        if reached_cutoff or not connection["pageInfo"]["hasNextPage"]:
+            log(
+                "    django/django reviews: "
+                f"{pages} pages, {len(reviews_by_pull_request)} pull requests"
+            )
+        if reached_limit or not connection["pageInfo"]["hasNextPage"]:
             break
         cursor = connection["pageInfo"]["endCursor"]
-    return reviews
+    return reviews_by_pull_request
 
 
-def fetch_reviews_data(
-    client: GitHubClient, cutoff: dt.date, today: dt.date
+def create_reviews_data(
+    reviews_by_pull_request: dict[int, list[dict[str, typing.Any]]],
+    org_members: set[str],
+    cutoff: dt.date,
+    today: dt.date,
 ) -> dict[str, typing.Any]:
-    org_members = fetch_django_organization_members(client)
-    reviews = fetch_django_reviews(client, cutoff, today)
+    reviews = [
+        review
+        for pull_request_reviews in reviews_by_pull_request.values()
+        for review in pull_request_reviews
+        if cutoff <= review["date"] <= today
+    ]
     months = create_month_keys(cutoff, today)
     month_index = {key: index for index, key in enumerate(months)}
     groups = {
@@ -974,6 +1321,59 @@ def fetch_reviews_data(
     }
 
 
+def sync_github_reviews(
+    client: GitHubClient,
+    cache_directory: Path,
+    source_state: dict[str, typing.Any] | None,
+    cutoff: dt.date,
+    today: dt.date,
+    now: dt.datetime,
+) -> tuple[dict[str, typing.Any], dict[str, str], dict[str, typing.Any]]:
+    cached = (
+        None
+        if should_reconcile_source(source_state, now)
+        else load_github_reviews_cache(cache_directory)
+    )
+    synced_at = parse_timestamp(source_state.get("synced_at")) if source_state else None
+    full_synced_at = (
+        parse_timestamp(source_state.get("full_synced_at")) if source_state else None
+    )
+    if cached is None or synced_at is None or full_synced_at is None:
+        log("Fetching full django/django pull request reviews...")
+        reviews_by_pull_request = fetch_django_reviews(client, cutoff, today)
+        full_synced_at = now
+    else:
+        since = synced_at - GITHUB_SYNC_OVERLAP
+        log(
+            "Fetching changed django/django pull request reviews since "
+            f"{format_timestamp(since)}..."
+        )
+        changes = fetch_django_reviews(client, cutoff, today, since)
+        reviews_by_pull_request = cached
+        for number, reviews in changes.items():
+            if reviews:
+                reviews_by_pull_request[number] = reviews
+            else:
+                reviews_by_pull_request.pop(number, None)
+        reviews_by_pull_request = {
+            number: in_window
+            for number, reviews in reviews_by_pull_request.items()
+            if (
+                in_window := [
+                    review for review in reviews if cutoff <= review["date"] <= today
+                ]
+            )
+        }
+    org_members = fetch_django_organization_members(client)
+    data = create_reviews_data(reviews_by_pull_request, org_members, cutoff, today)
+    state = {
+        "synced_at": format_timestamp(now),
+        "full_synced_at": format_timestamp(full_synced_at),
+    }
+    cache_payload = create_github_reviews_cache_payload(reviews_by_pull_request)
+    return data, state, cache_payload
+
+
 def require_git_executable() -> str:
     executable = shutil.which("git")
     if not executable:
@@ -981,9 +1381,13 @@ def require_git_executable() -> str:
     return executable
 
 
+def create_git_command_prefix(repository: Path) -> list[str]:
+    return [require_git_executable(), "-C", str(repository)]
+
+
 def run_git(repository: Path, *args: str) -> str:
     result = subprocess.run(  # noqa: S603
-        [require_git_executable(), "-C", str(repository), *args],
+        [*create_git_command_prefix(repository), *args],
         check=True,
         capture_output=True,
         text=True,
@@ -1009,7 +1413,36 @@ def clone_django_repository(destination: Path) -> None:
         capture_output=True,
         text=True,
     )
-    run_git(destination, "fetch", "--quiet", "--tags", "origin")
+    run_git(destination, "fetch", "--quiet", "--tags", "--force", "origin")
+
+
+def prepare_django_repository(destination: Path) -> bool:
+    if destination.exists() and (destination / "HEAD").is_file():
+        shutil.rmtree(destination)
+    if not destination.is_dir():
+        if destination.exists():
+            shutil.rmtree(destination)
+        clone_django_repository(destination)
+        return False
+    try:
+        run_git(
+            destination,
+            "fetch",
+            "--quiet",
+            "--tags",
+            "--force",
+            "origin",
+        )
+        origin_main = run_git(
+            destination, "rev-parse", "refs/remotes/origin/main"
+        ).strip()
+        run_git(destination, "update-ref", "refs/heads/main", origin_main)
+    except subprocess.CalledProcessError:
+        log("  Django repository fetch failed, rebuilding repository...")
+        shutil.rmtree(destination)
+        clone_django_repository(destination)
+        return False
+    return True
 
 
 def parse_git_path(raw: str) -> str | None:
@@ -1081,9 +1514,113 @@ def collect_feature_releases(
     return versions, snapshot_commit_shas, release_base_commit_shas
 
 
-def create_code_half_life_data(  # noqa: C901
-    repository: Path, generated_at: str
+def read_replay_state(payload: dict[str, typing.Any]) -> dict[str, typing.Any]:
+    return {
+        "file_origins": {
+            str(path): list(origins)
+            for path, origins in payload["file_origins"].items()
+        },
+        "alive_line_counts": collections.Counter(
+            {
+                str(key): int(value)
+                for key, value in payload["alive_line_counts"].items()
+            }
+        ),
+        "survival_line_counts": [
+            [int(value) for value in row] for row in payload["survival_line_counts"]
+        ],
+        "commit_cohort_by_sha": {
+            str(key): str(value)
+            for key, value in payload["commit_cohort_by_sha"].items()
+        },
+        "fallback_origin_cohorts": {
+            str(key): str(value)
+            for key, value in payload["fallback_origin_cohorts"].items()
+        },
+        "current_release_index": int(payload["current_release_index"]),
+    }
+
+
+def write_replay_state(state: dict[str, typing.Any]) -> dict[str, typing.Any]:
+    return {
+        "file_origins": {
+            path: list(origins) for path, origins in state["file_origins"].items()
+        },
+        "alive_line_counts": dict(state["alive_line_counts"]),
+        "survival_line_counts": [list(row) for row in state["survival_line_counts"]],
+        "commit_cohort_by_sha": dict(state["commit_cohort_by_sha"]),
+        "fallback_origin_cohorts": dict(state["fallback_origin_cohorts"]),
+        "current_release_index": int(state["current_release_index"]),
+    }
+
+
+def load_code_history_state(cache_directory: Path) -> dict[str, typing.Any] | None:
+    payload = read_gzip_json(cache_directory / CODE_HISTORY_STATE_FILENAME)
+    if not isinstance(payload, dict) or payload.get("version") != CACHE_SCHEMA_VERSION:
+        return None
+    return payload
+
+
+def create_code_history_state(
+    processed_head_sha: str,
+    ignore_digest: str,
+    versions: list[str],
+    snapshot_commit_shas: list[str],
+    release_base_commit_shas: list[str],
+    replay_state: dict[str, typing.Any],
 ) -> dict[str, typing.Any]:
+    return {
+        "version": CACHE_SCHEMA_VERSION,
+        "processed_head_sha": processed_head_sha,
+        "ignore_digest": ignore_digest,
+        "versions": list(versions),
+        "snapshot_commit_shas": list(snapshot_commit_shas),
+        "release_base_commit_shas": list(release_base_commit_shas),
+        "replay": write_replay_state(replay_state),
+    }
+
+
+def resolve_code_history_resume(
+    cached_state: dict[str, typing.Any],
+    versions: list[str],
+    snapshot_commit_shas: list[str],
+    release_base_commit_shas: list[str],
+    ignore_digest: str,
+    first_parent_commits: list[str],
+) -> tuple[dict[str, typing.Any], str] | None:
+    try:
+        if cached_state["ignore_digest"] != ignore_digest:
+            return None
+        old_versions = list(cached_state["versions"])
+        old_count = len(old_versions)
+        if old_count == 0 or versions != old_versions:
+            return None
+        if snapshot_commit_shas != cached_state["snapshot_commit_shas"]:
+            return None
+        if release_base_commit_shas != cached_state["release_base_commit_shas"]:
+            return None
+        commit_positions = {
+            commit_sha: index for index, commit_sha in enumerate(first_parent_commits)
+        }
+        processed_head_sha = cached_state["processed_head_sha"]
+        if processed_head_sha not in commit_positions:
+            return None
+        replay_state = read_replay_state(cached_state["replay"])
+        if len(replay_state["survival_line_counts"]) != old_count:
+            return None
+        if not 0 <= replay_state["current_release_index"] <= old_count:
+            return None
+    except (KeyError, TypeError, ValueError) as exc:
+        log(f"  Ignoring incompatible code history state: {exc}")
+        return None
+    return replay_state, processed_head_sha
+
+
+def create_code_half_life_data(  # noqa: C901
+    repository: Path,
+    generated_at: str,
+    cached_state: dict[str, typing.Any] | None = None,
+) -> tuple[dict[str, typing.Any], dict[str, typing.Any]]:
     versions, snapshot_commit_shas, release_base_commit_shas = collect_feature_releases(
         repository
     )
@@ -1096,43 +1633,63 @@ def create_code_half_life_data(  # noqa: C901
     ignore_text = run_git(repository, "show", f"HEAD:{CODE_HALF_LIFE_IGNORE_FILE}")
     ignore_path = repository / CODE_HALF_LIFE_IGNORE_FILE
     ignore_path.write_text(ignore_text, encoding="utf-8")
+    ignore_digest = hashlib.sha256(ignore_text.encode("utf-8")).hexdigest()
     ignored_commits = {
         line.strip()
         for line in ignore_text.splitlines()
         if line.strip() and not line.startswith("#")
     }
 
-    process = subprocess.Popen(  # noqa: S603
-        [
-            require_git_executable(),
-            "-C",
-            str(repository),
-            "log",
-            "--first-parent",
-            "--reverse",
-            "-p",
-            "--unified=0",
-            "-M",
-            "--format=\x1eCOMMIT %H %ct",
-            "--",
-            CODE_HALF_LIFE_PATHSPEC,
-        ],
-        stdout=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    if process.stdout is None:
+    first_parent_commits = run_git(
+        repository, "rev-list", "--first-parent", "--reverse", "HEAD"
+    ).splitlines()
+    if not first_parent_commits:
         raise CodeHistoryError
+    head_sha = first_parent_commits[-1]
 
-    file_origins: dict[str, list[str | None]] = {}
-    alive_line_counts: collections.Counter[str] = collections.Counter()
-    survival_line_counts: list[list[int]] = [[] for _ in versions]
-    commit_cohort_by_sha: dict[str, str] = {}
-    fallback_origin_cohorts: dict[str, str] = {}
+    resume = None
+    if cached_state is not None:
+        resume = resolve_code_history_resume(
+            cached_state,
+            versions,
+            snapshot_commit_shas,
+            release_base_commit_shas,
+            ignore_digest,
+            first_parent_commits,
+        )
+        if resume is None:
+            log("  Code history cache is incompatible, rebuilding full history...")
+        else:
+            log(
+                "  Updating django/django code history from "
+                f"{resume[1][:12]} to {head_sha[:12]}..."
+            )
+    if resume is None:
+        log("  Analyzing full django/django code history...")
+        replay_state: dict[str, typing.Any] = {
+            "file_origins": {},
+            "alive_line_counts": collections.Counter(),
+            "survival_line_counts": [[] for _ in versions],
+            "commit_cohort_by_sha": {},
+            "fallback_origin_cohorts": {},
+            "current_release_index": 0,
+        }
+        start_after_sha: str | None = None
+    else:
+        replay_state, start_after_sha = resume
+
+    file_origins: dict[str, list[str | None]] = replay_state["file_origins"]
+    alive_line_counts: collections.Counter[str] = replay_state["alive_line_counts"]
+    survival_line_counts: list[list[int]] = replay_state["survival_line_counts"]
+    commit_cohort_by_sha: dict[str, str] = replay_state["commit_cohort_by_sha"]
+    fallback_origin_cohorts: dict[str, str] = replay_state["fallback_origin_cohorts"]
+    current_release_index = replay_state["current_release_index"]
+    current_release = (
+        versions[current_release_index]
+        if current_release_index < len(versions)
+        else versions[-1]
+    )
     pending_patches: list[tuple[str | None, str | None]] = []
-    current_release_index = 0
-    current_release = versions[0]
     current_commit_sha: str | None = None
     current_ignored = False
     in_patch = False
@@ -1141,6 +1698,18 @@ def create_code_half_life_data(  # noqa: C901
     rename_from: str | None = None
     rename_to: str | None = None
     hunks: list[tuple[int, int, int, int]] = []
+
+    def capture_replay_state() -> dict[str, typing.Any]:
+        return {
+            "file_origins": {
+                path: list(origins) for path, origins in file_origins.items()
+            },
+            "alive_line_counts": alive_line_counts.copy(),
+            "survival_line_counts": [list(row) for row in survival_line_counts],
+            "commit_cohort_by_sha": dict(commit_cohort_by_sha),
+            "fallback_origin_cohorts": dict(fallback_origin_cohorts),
+            "current_release_index": current_release_index,
+        }
 
     def remove_file(path: str) -> None:
         old = file_origins.pop(path, None)
@@ -1173,9 +1742,7 @@ def create_code_half_life_data(  # noqa: C901
         ):
             result = subprocess.run(  # noqa: S603
                 [
-                    require_git_executable(),
-                    "-C",
-                    str(repository),
+                    *create_git_command_prefix(repository),
                     "merge-base",
                     "--is-ancestor",
                     commit_sha,
@@ -1315,57 +1882,79 @@ def create_code_half_life_data(  # noqa: C901
         if current_release_index < len(versions):
             current_release = versions[current_release_index]
 
-    try:
-        for raw_line in process.stdout:
-            line = raw_line.rstrip("\n")
-            if line.startswith("\x1eCOMMIT "):
-                finish_commit()
-                advance_release(current_commit_sha)
-                parts = line.split()
-                current_commit_sha = parts[1]
-                commit_cohort_by_sha[current_commit_sha] = current_release
-                current_ignored = current_commit_sha in ignored_commits
-                in_patch = False
-                continue
-            if line.startswith("diff --git "):
-                if in_patch:
-                    finalize_patch()
-                in_patch = True
-                old_path = new_path = rename_from = rename_to = None
-                hunks = []
-                continue
-            if not in_patch:
-                continue
-            if line.startswith("rename from "):
-                rename_from = parse_git_path(line[len("rename from ") :])
-            elif line.startswith("rename to "):
-                rename_to = parse_git_path(line[len("rename to ") :])
-            elif line.startswith("--- "):
-                old_path = parse_git_path(line[4:])
-            elif line.startswith("+++ "):
-                new_path = parse_git_path(line[4:])
-            elif line.startswith("@@"):
-                match = GIT_HUNK_PATTERN.match(line)
-                if not match:
-                    raise CodeHistoryError
-                old_start, old_count, new_start, new_count = match.groups()
-                hunks.append(
-                    (
-                        int(old_start),
-                        int(old_count) if old_count is not None else 1,
-                        int(new_start),
-                        int(new_count) if new_count is not None else 1,
+    if start_after_sha != head_sha:
+        commit_range = [] if start_after_sha is None else [f"{start_after_sha}..HEAD"]
+        process = subprocess.Popen(  # noqa: S603
+            [
+                *create_git_command_prefix(repository),
+                "log",
+                "--first-parent",
+                "--reverse",
+                "-p",
+                "--unified=0",
+                "-M",
+                "--format=\x1eCOMMIT %H %ct",
+                *commit_range,
+                "--",
+                CODE_HALF_LIFE_PATHSPEC,
+            ],
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if process.stdout is None:
+            raise CodeHistoryError
+        try:
+            for raw_line in process.stdout:
+                line = raw_line.rstrip("\n")
+                if line.startswith("\x1eCOMMIT "):
+                    finish_commit()
+                    advance_release(current_commit_sha)
+                    parts = line.split()
+                    current_commit_sha = parts[1]
+                    commit_cohort_by_sha[current_commit_sha] = current_release
+                    current_ignored = current_commit_sha in ignored_commits
+                    in_patch = False
+                    continue
+                if line.startswith("diff --git "):
+                    if in_patch:
+                        finalize_patch()
+                    in_patch = True
+                    old_path = new_path = rename_from = rename_to = None
+                    hunks = []
+                    continue
+                if not in_patch:
+                    continue
+                if line.startswith("rename from "):
+                    rename_from = parse_git_path(line[len("rename from ") :])
+                elif line.startswith("rename to "):
+                    rename_to = parse_git_path(line[len("rename to ") :])
+                elif line.startswith("--- "):
+                    old_path = parse_git_path(line[4:])
+                elif line.startswith("+++ "):
+                    new_path = parse_git_path(line[4:])
+                elif line.startswith("@@"):
+                    match = GIT_HUNK_PATTERN.match(line)
+                    if not match:
+                        raise CodeHistoryError
+                    old_start, old_count, new_start, new_count = match.groups()
+                    hunks.append(
+                        (
+                            int(old_start),
+                            int(old_count) if old_count is not None else 1,
+                            int(new_start),
+                            int(new_count) if new_count is not None else 1,
+                        )
                     )
-                )
-    finally:
-        process.stdout.close()
-        returncode = process.wait()
-    if returncode != 0:
-        raise CodeHistoryError
-
-    finish_commit()
-    advance_release(current_commit_sha)
-    current_ignored = False
+        finally:
+            process.stdout.close()
+            returncode = process.wait()
+        if returncode != 0:
+            raise CodeHistoryError
+        finish_commit()
+        advance_release(current_commit_sha)
+        current_ignored = False
 
     shipped_kloc: list[float] = []
     survival_kloc: list[list[float | None]] = []
@@ -1414,7 +2003,7 @@ def create_code_half_life_data(  # noqa: C901
                 break
             previous_ratio = ratio
 
-    return {
+    payload = {
         "generated_at": generated_at,
         "source": "https://github.com/django/django",
         "scope": "Python files under django/",
@@ -1428,13 +2017,26 @@ def create_code_half_life_data(  # noqa: C901
             ),
         },
     }
+    state_payload = create_code_history_state(
+        processed_head_sha=head_sha,
+        ignore_digest=ignore_digest,
+        versions=versions,
+        snapshot_commit_shas=snapshot_commit_shas,
+        release_base_commit_shas=release_base_commit_shas,
+        replay_state=capture_replay_state(),
+    )
+    return payload, state_payload
 
 
-def fetch_code_half_life(generated_at: str) -> dict[str, typing.Any]:
-    with tempfile.TemporaryDirectory(prefix="django-health-code-") as temporary:
-        repository = Path(temporary) / "django"
-        clone_django_repository(repository)
-        return create_code_half_life_data(repository, generated_at)
+def fetch_code_half_life(
+    cache_directory: Path, generated_at: str
+) -> tuple[dict[str, typing.Any], dict[str, typing.Any]]:
+    repository = cache_directory / CODE_HISTORY_REPOSITORY_DIRECTORY
+    reused_repository = prepare_django_repository(repository)
+    cached_state = (
+        load_code_history_state(cache_directory) if reused_repository else None
+    )
+    return create_code_half_life_data(repository, generated_at, cached_state)
 
 
 def create_resolution_scatter(
@@ -2073,143 +2675,173 @@ def main() -> int:
     token = os.environ["GITHUB_TOKEN"]
     now = dt.datetime.now(dt.UTC)
     today = now.date()
-    generated_at = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    generated_at = format_timestamp(now)
     output_dir = Path(__file__).resolve().parent.parent / "site" / "data"
+    cache_directory = get_cache_directory()
     client = GitHubClient(token)
+    with CacheLock(cache_directory):
+        sync_state = load_sync_state(cache_directory)
+        source_states = sync_state.get("sources", {})
 
-    log("Fetching django organization repositories...")
-    repositories = fetch_organization_repositories(client)
+        log("Fetching django organization repositories...")
+        repositories = fetch_organization_repositories(client)
 
-    log(f"Fetching issues and pull requests for {len(repositories)} repositories...")
-    items_by_repository: dict[str, list[dict[str, typing.Any]]] = {}
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        futures = {
-            executor.submit(
-                fetch_repository_items, client, repository["full_name"]
-            ): repository
-            for repository in repositories
+        items_by_repository, items_state, items_cache_payload = sync_github_items(
+            client,
+            repositories,
+            cache_directory,
+            source_states.get(GITHUB_ITEMS_SOURCE),
+            now,
+        )
+
+        log("Fetching Django release tags...")
+        releases = fetch_django_releases(client)
+
+        log("Updating django/django code half-life...")
+        code_half_life, code_history_cache_payload = fetch_code_half_life(
+            cache_directory, generated_at
+        )
+        log(
+            "  django/django code half-life: "
+            f"{len(code_half_life['versions'])} feature releases"
+        )
+
+        scatter_cutoff = today - dt.timedelta(days=730)
+        log("Fetching django/django PR metrics...")
+        pull_request_metrics = fetch_pull_request_metrics(client, scatter_cutoff)
+
+        reviews_cutoff = today - dt.timedelta(days=5 * 365)
+        reviews_stats, reviews_state, reviews_cache_payload = sync_github_reviews(
+            client,
+            cache_directory,
+            source_states.get(GITHUB_REVIEWS_SOURCE),
+            reviews_cutoff,
+            today,
+            now,
+        )
+        log(f"  django/django reviews: {reviews_stats['summary']['total']} reviews")
+
+        log("Fetching new feature board and DEP stages...")
+        board = fetch_new_features_board()
+        deps_stages = fetch_deps_stages(client)
+
+        log("Fetching Trac tickets...")
+        open_rows = fetch_trac_rows("!closed", TRAC_OPEN_COLUMNS)
+        closed_rows = fetch_trac_rows("closed", TRAC_CLOSED_COLUMNS)
+        log(f"  Trac: {len(open_rows)} open, {len(closed_rows)} closed tickets")
+
+        all_items = [*items for items in items_by_repository.values()]
+        django_items = items_by_repository["django/django"]
+        other_items = [
+            item for item in all_items if item["repository"] != "django/django"
+        ]
+
+        org_stats = aggregate_github_items(all_items, today)
+        other_stats = aggregate_github_items(other_items, today)
+        django_stats = aggregate_github_items(django_items, today)
+        ai_stats = create_ai_stats(django_items, today)
+        repositories_by_name = {
+            repository["full_name"]: repository for repository in repositories
         }
-        for future in as_completed(futures):
-            full_name = futures[future]["full_name"]
-            items = future.result()
-            items_by_repository[full_name] = items
-            log(f"  {full_name}: {len(items)} items")
+        proposals = {
+            "django/deps": create_deps_data(
+                repositories_by_name["django/deps"],
+                items_by_repository["django/deps"],
+                deps_stages,
+                today,
+            ),
+            "django/new-features": create_new_features_data(
+                repositories_by_name["django/new-features"],
+                items_by_repository["django/new-features"],
+                board,
+                today,
+            ),
+        }
+        trac_data = create_trac_data(open_rows, closed_rows, today)
+        scatter_points = create_resolution_scatter(
+            closed_rows, pull_request_metrics, scatter_cutoff, today
+        )
 
-    log("Fetching Django release tags...")
-    releases = fetch_django_releases(client)
-
-    log("Cloning django/django and analyzing code half-life...")
-    code_half_life = fetch_code_half_life(generated_at)
-    log(
-        f"  django/django code half-life: {len(code_half_life['versions'])} feature releases"
-    )
-
-    scatter_cutoff = today - dt.timedelta(days=730)
-    log("Fetching django/django PR metrics...")
-    pull_request_metrics = fetch_pull_request_metrics(client, scatter_cutoff)
-
-    reviews_cutoff = today - dt.timedelta(days=5 * 365)
-    log("Fetching django/django pull request reviews...")
-    reviews_stats = fetch_reviews_data(client, reviews_cutoff, today)
-    log(f"  django/django reviews: {reviews_stats['summary']['total']} reviews")
-
-    log("Fetching new feature board and DEP stages...")
-    board = fetch_new_features_board()
-    deps_stages = fetch_deps_stages(client)
-
-    log("Fetching Trac tickets...")
-    open_rows = fetch_trac_rows("!closed", TRAC_OPEN_COLUMNS)
-    closed_rows = fetch_trac_rows("closed", TRAC_CLOSED_COLUMNS)
-    log(f"  Trac: {len(open_rows)} open, {len(closed_rows)} closed tickets")
-
-    all_items = [*items for items in items_by_repository.values()]
-    django_items = items_by_repository["django/django"]
-    other_items = [item for item in all_items if item["repository"] != "django/django"]
-
-    org_stats = aggregate_github_items(all_items, today)
-    other_stats = aggregate_github_items(other_items, today)
-    django_stats = aggregate_github_items(django_items, today)
-    ai_stats = create_ai_stats(django_items, today)
-    repositories_by_name = {
-        repository["full_name"]: repository for repository in repositories
-    }
-    proposals = {
-        "django/deps": create_deps_data(
-            repositories_by_name["django/deps"],
-            items_by_repository["django/deps"],
-            deps_stages,
-            today,
-        ),
-        "django/new-features": create_new_features_data(
-            repositories_by_name["django/new-features"],
-            items_by_repository["django/new-features"],
-            board,
-            today,
-        ),
-    }
-    trac_data = create_trac_data(open_rows, closed_rows, today)
-    scatter_points = create_resolution_scatter(
-        closed_rows, pull_request_metrics, scatter_cutoff, today
-    )
-
-    github_payload = {
-        "generated_at": generated_at,
-        "org": {
-            "summary": org_stats["summary"],
-            "monthly": org_stats["monthly"],
-            "daily": org_stats["daily"],
-            "other": {
-                "summary": other_stats["summary"],
-                "monthly": other_stats["monthly"],
+        github_payload = {
+            "generated_at": generated_at,
+            "org": {
+                "summary": org_stats["summary"],
+                "monthly": org_stats["monthly"],
+                "daily": org_stats["daily"],
+                "other": {
+                    "summary": other_stats["summary"],
+                    "monthly": other_stats["monthly"],
+                },
             },
-        },
-        "django": {
-            "summary": django_stats["summary"],
-            "monthly": django_stats["monthly"],
-            "daily": django_stats["daily"],
-            "ai": ai_stats,
-            "reviews": reviews_stats,
-        },
-    }
-    events_payload = {
-        "generated_at": generated_at,
-        "releases": releases,
-    }
-    metadata_payload = {
-        "generated_at": generated_at,
-        "generated_date": format_date(today),
-        "schedule": "0 0 * * *",
-        "timezone": "UTC",
-        "sources": {
-            "github_organization": DJANGO_ORGANIZATION,
-            "repositories": len(repositories),
-            "github_items": len(all_items),
-            "trac_open": len(open_rows),
-            "trac_closed": len(closed_rows),
-            "trac_tickets": len(open_rows) + len(closed_rows),
-            "releases": len(releases),
-            "new_feature_board_items": board["total"],
-            "dep_documents": sum(stage["count"] for stage in deps_stages),
-            "scatter_points": len(scatter_points),
-            "reviews": reviews_stats["summary"]["total"],
-            "code_half_life_releases": len(code_half_life["versions"]),
-        },
-    }
+            "django": {
+                "summary": django_stats["summary"],
+                "monthly": django_stats["monthly"],
+                "daily": django_stats["daily"],
+                "ai": ai_stats,
+                "reviews": reviews_stats,
+            },
+        }
+        events_payload = {
+            "generated_at": generated_at,
+            "releases": releases,
+        }
+        metadata_payload = {
+            "generated_at": generated_at,
+            "generated_date": format_date(today),
+            "schedule": "0 * * * *",
+            "timezone": "UTC",
+            "sources": {
+                "github_organization": DJANGO_ORGANIZATION,
+                "repositories": len(repositories),
+                "github_items": len(all_items),
+                "trac_open": len(open_rows),
+                "trac_closed": len(closed_rows),
+                "trac_tickets": len(open_rows) + len(closed_rows),
+                "releases": len(releases),
+                "new_feature_board_items": board["total"],
+                "dep_documents": sum(stage["count"] for stage in deps_stages),
+                "scatter_points": len(scatter_points),
+                "reviews": reviews_stats["summary"]["total"],
+                "code_half_life_releases": len(code_half_life["versions"]),
+            },
+        }
 
-    write_json(output_dir / "github.json", github_payload)
-    write_json(output_dir / "trac.json", trac_data)
-    write_json(output_dir / "events.json", events_payload)
-    write_json(
-        output_dir / "proposals.json",
-        {"generated_at": generated_at, "repositories": proposals},
-    )
-    write_json(
-        output_dir / "scatter.json",
-        {"generated_at": generated_at, "points": scatter_points},
-    )
-    write_json(output_dir / "code_half_life.json", code_half_life)
-    write_json(output_dir / "meta.json", metadata_payload)
-    log(f"Wrote dashboard data to {output_dir}")
+        write_json(output_dir / "github.json", github_payload)
+        write_json(output_dir / "trac.json", trac_data)
+        write_json(output_dir / "events.json", events_payload)
+        write_json(
+            output_dir / "proposals.json",
+            {"generated_at": generated_at, "repositories": proposals},
+        )
+        write_json(
+            output_dir / "scatter.json",
+            {"generated_at": generated_at, "points": scatter_points},
+        )
+        write_json(output_dir / "code_half_life.json", code_half_life)
+        write_json(output_dir / "meta.json", metadata_payload)
+
+        write_gzip_json(
+            cache_directory / GITHUB_ITEMS_CACHE_FILENAME, items_cache_payload
+        )
+        write_gzip_json(
+            cache_directory / GITHUB_REVIEWS_CACHE_FILENAME, reviews_cache_payload
+        )
+        write_gzip_json(
+            cache_directory / CODE_HISTORY_STATE_FILENAME,
+            code_history_cache_payload,
+        )
+        write_sync_state(
+            cache_directory,
+            {
+                "sources": {
+                    **source_states,
+                    GITHUB_ITEMS_SOURCE: items_state,
+                    GITHUB_REVIEWS_SOURCE: reviews_state,
+                }
+            },
+        )
+        log(f"Wrote dashboard data to {output_dir}")
+        log(f"Saved dashboard cache to {cache_directory}")
     return 0
 
 

@@ -51,7 +51,7 @@ The cache stores only expensive sources: Django git history, GitHub issues and p
 
 ## Hourly workflow
 
-`.github/workflows/update-data.yml` runs at minute 0 of every hour. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on manual runs.
+`.github/workflows/update-data.yml` runs at minute 0 of every hour. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on manual runs. Before deployment, the workflow replaces the asset version placeholder in `site/index.html` with the short commit hash for cache busting.
 
 The workflow restores and saves the dashboard cache with GitHub Actions cache and sets `DJANGO_HEALTH_CACHE_DIR` to `.cache/django-health`. The Actions cache is CI-only. Local worktrees share the user cache instead.
 

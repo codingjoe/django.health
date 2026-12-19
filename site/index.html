@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light" />
   <title>django.health | Django community health dashboard</title>
-  <meta name="description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency usage, and funding.">
+  <meta name="description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency usage, and funding.">
   <link rel="canonical" href="https://django.health/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="django.health">
   <meta property="og:title" content="django.health | Django community health dashboard">
-  <meta property="og:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency usage, and funding.">
+  <meta property="og:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency usage, and funding.">
   <meta property="og:url" content="https://django.health/">
   <meta property="og:image" content="https://django.health/og-image.png?v=2">
   <meta property="og:image:type" content="image/png">
@@ -19,7 +19,7 @@
   <meta property="og:image:alt" content="django.health card with a contribution heatmap, contributor trends, and the headline Django is healthy. The community is strong.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="django.health | Django community health dashboard">
-  <meta name="twitter:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency usage, and funding.">
+  <meta name="twitter:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency usage, and funding.">
   <meta name="twitter:image" content="https://django.health/og-image.png?v=2">
   <meta name="twitter:image:alt" content="django.health card with a contribution heatmap, contributor trends, and the headline Django is healthy. The community is strong.">
   <meta name="theme-color" content="#0c4b33">
@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="assets/style.css?v=20261219-46">
-  <script type="module" src="assets/app.js?v=20261219-46"></script>
+  <script type="module" src="assets/app.js?v=20261219-47"></script>
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -158,6 +158,19 @@
             </button>
           </div>
           <div class="chart" id="chart-reviews"></div>
+        </article>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card wide" id="contributor-tenure">
+          <div class="card-head">
+            <div><h3>Contributor tenure by release</h3><p id="contributor-tenure-description">Each row is a Django feature release or main. The chart tracks the people who authored commits in django/django during that release. It shows how many of them also contributed in each later release or main. The diagonal is 100%. Colors show the share that also contributed. The tooltip shows cell details.</p></div>
+            <button type="button" class="tag tag-button green" data-notes="chart-contributor-tenure" aria-label="Data notes for Contributor tenure by release">
+              <span>Git history</span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
+            </button>
+          </div>
+          <div class="stat-inline" id="contributor-tenure-stats"></div>
+          <div class="chart matrix-chart" id="chart-contributor-tenure"></div>
         </article>
       </div>
     </section>
@@ -318,8 +331,8 @@
       <div class="chart-grid two">
         <article class="card chart-card wide" id="code-survival">
           <div class="card-head">
-            <div><h3>Newly added lines surviving by release</h3><p id="code-half-life-description">Each row is a Django feature release. Lines added in that release are tracked across later releases. The diagonal is 100%. Colors show the share still present. Hover a cell for details.</p></div>
-            <button type="button" class="tag tag-button green" data-notes="chart-code-half-life" aria-label="Data notes for Newly added lines surviving by release">
+            <div><h3>Newly added lines that remain by release</h3><p id="code-half-life-description">Each row is a Django feature release or main. The chart tracks lines added to Python files under django/ in django/django during that release. It shows how many of those lines remain in each later release or main. The diagonal is 100%. Colors show the share that remains. The tooltip shows cell details.</p></div>
+            <button type="button" class="tag tag-button green" data-notes="chart-code-half-life" aria-label="Data notes for Newly added lines that remain by release">
               <span>Git history</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
             </button>

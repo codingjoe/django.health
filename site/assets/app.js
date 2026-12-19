@@ -2457,15 +2457,15 @@ function createCriticalFundingOption(colors, critical) {
   )
   const maxSponsors = Math.max(
     0,
-    ...projects.map((project) => project.github_sponsors?.current_sponsors || 0),
+    ...projects.map((project) => project.github_sponsor_summary?.current_sponsors || 0),
   )
-  const minProjects = Math.min(...projects.map((project) => project.projects || 0))
-  const maxProjects = Math.max(...projects.map((project) => project.projects || 0))
+  const minProjects = Math.min(...projects.map((project) => project.probe_project_count || 0))
+  const maxProjects = Math.max(...projects.map((project) => project.probe_project_count || 0))
   const xAxisMin = 2 ** Math.floor(Math.log2(Math.max(1, minProjects)))
   const xAxisMax = 2 ** Math.ceil(Math.log2(Math.max(1, maxProjects)))
   const yAxisMax = 2 ** Math.max(1, Math.ceil(Math.log2(maxSponsors + 1)))
   const points = projects.map((project) => {
-    const sponsors = project.github_sponsors || {}
+    const sponsors = project.github_sponsor_summary || {}
     const total = sponsors.current_sponsors || 0
     const individual = sponsors.individual_sponsors || 0
     const organization = sponsors.organization_sponsors || 0
@@ -2473,7 +2473,12 @@ function createCriticalFundingOption(colors, critical) {
     const organizationShare = total > 0 && classified > 0 ? (organization / classified) * 100 : 0
     return {
       name: project.label,
-      value: [project.projects, total + 1, project.active_contributors || 0, organizationShare],
+      value: [
+        project.probe_project_count,
+        total + 1,
+        project.active_contributors || 0,
+        organizationShare,
+      ],
       project,
       itemStyle:
         total > 0 && classified > 0
@@ -2494,7 +2499,7 @@ function createCriticalFundingOption(colors, critical) {
       ...createTooltipBase(colors, "item"),
       formatter: (tooltipItems) => {
         const project = tooltipItems.data.project
-        const sponsors = project.github_sponsors || {}
+        const sponsors = project.github_sponsor_summary || {}
         const total = sponsors.current_sponsors || 0
         const accounts = (sponsors.accounts || []).map((account) => `@${account.handle}`).join(", ")
         const sponsorLine =
@@ -2505,7 +2510,7 @@ function createCriticalFundingOption(colors, critical) {
           ? `<br><span style="color:${colors.muted}">Accounts: ${escapeHtml(accounts)}</span>`
           : ""
         return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(project.label)}</div>
-          Probe projects: <b>${formatCount(project.projects)}</b> (${escapeHtml(formatLocalizedValue(project.share, { maximumFractionDigits: 1 }))}% relevance)
+          Probe projects: <b>${formatCount(project.probe_project_count)}</b> (${escapeHtml(formatLocalizedValue(project.relevance_percent, { maximumFractionDigits: 1 }))}% relevance)
           ${sponsorLine}
           <br>Active contributors (90d): <b>${formatCount(project.active_contributors || 0)}</b>
           ${accountLine}`
@@ -3209,7 +3214,7 @@ function renderSummary(data) {
     const fundraising = dsf.fundraising || {}
     const balanceHistory = dsf.balance_history || []
     const latestBalance = dsf.latest_balance
-    const sponsors = funding.github_sponsors || {}
+    const sponsors = funding.github_sponsor_page || {}
     const critical = funding.critical_projects || {}
     const criticalSummary = critical.summary || {}
     let previousBalance = null
@@ -3312,8 +3317,8 @@ function renderSummary(data) {
         accent: "coral",
         href: "#critical-projects",
         label: "Critical project sponsors",
-        value: formatCount(criticalSummary.github_sponsors),
-        sub: `${formatCount(criticalSummary.projects_with_public_funding)} of ${formatCount(criticalSummary.project_count)} projects<br>${formatCount(criticalSummary.github_individual_sponsors)} individual sponsors<br>${formatCount(criticalSummary.github_organization_sponsors)} organization sponsors`,
+        value: formatCount(criticalSummary.github_sponsor_count),
+        sub: `${formatCount(criticalSummary.projects_with_public_sponsors)} of ${formatCount(criticalSummary.critical_project_count)} projects<br>${formatCount(criticalSummary.github_individual_sponsor_count)} individual sponsors<br>${formatCount(criticalSummary.github_organization_sponsor_count)} organization sponsors`,
       },
     ]
     document.getElementById("funding-tiles").innerHTML = tiles
@@ -3334,22 +3339,22 @@ function renderSummary(data) {
     document.getElementById("critical-funding-stats").innerHTML = `
       <div class="mini-stat">
         <span class="mini-label">Projects with sponsors</span>
-        <span class="mini-value">${formatCount(summary.projects_with_public_funding)} / ${formatCount(summary.project_count)}</span>
+        <span class="mini-value">${formatCount(summary.projects_with_public_sponsors)} / ${formatCount(summary.critical_project_count)}</span>
         <span class="mini-sub">Public GitHub sponsor accounts</span>
       </div>
       <div class="mini-stat">
         <span class="mini-label">Public GitHub sponsors</span>
-        <span class="mini-value">${formatCount(summary.github_sponsors)}</span>
-        <span class="mini-sub">${formatCount(summary.github_sponsor_accounts)} public sponsor accounts</span>
+        <span class="mini-value">${formatCount(summary.github_sponsor_count)}</span>
+        <span class="mini-sub">${formatCount(summary.github_sponsor_account_count)} public sponsor accounts</span>
       </div>
       <div class="mini-stat">
         <span class="mini-label">Individual / org sponsors</span>
-        <span class="mini-value">${formatCount(summary.github_individual_sponsors)} / ${formatCount(summary.github_organization_sponsors)}</span>
-        <span class="mini-sub">${formatCount(summary.github_anonymous_sponsors)} private sponsors</span>
+        <span class="mini-value">${formatCount(summary.github_individual_sponsor_count)} / ${formatCount(summary.github_organization_sponsor_count)}</span>
+        <span class="mini-sub">${formatCount(summary.github_anonymous_sponsor_count)} private sponsors</span>
       </div>
       <div class="mini-stat">
         <span class="mini-label">No public sponsors</span>
-        <span class="mini-value">${formatCount(summary.projects_with_no_active_public_funding)}</span>
+        <span class="mini-value">${formatCount(summary.projects_with_no_public_sponsors)}</span>
         <span class="mini-sub">Top projects without sponsor accounts</span>
       </div>
     `

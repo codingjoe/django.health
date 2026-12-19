@@ -7,7 +7,8 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - Trac ticket intake and closures. The charts separate fixed tickets from other closures and missing resolutions.
 - Trac triage queues and patch state.
 - Resolution time and lines of code for fixed Trac tickets that match merged django/django pull requests.
-- Code half-life matrix by feature release for newly added Python lines under django/ in django/django.
+- Code half-life matrix by feature release and main for Python lines added under django/ in django/django.
+- Contributor tenure matrix by feature release and main for commit authors in django/django.
 - django/django pull request flow with merged and closed-without-merge outcomes.
 - Active contributors in selectable time ranges.
 - Monthly pull request reviews on django/django, split by Django organization membership.
@@ -22,7 +23,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 
 - GitHub REST API for repositories, issues, and pull requests.
 - GitHub GraphQL API for django/django version tags, release dates, and pull request reviews.
-- django/django git history and feature release tags for code shipments and line survival. Formatting-only revisions in `.git-blame-ignore-revs` are excluded.
+- The dashboard uses django/django git history and feature release tags for code shipments and line survival in Python files under django/. It uses the same history for contributor activity across all files. Main shows unreleased changes after the latest feature release. The code half-life chart excludes formatting-only revisions in `.git-blame-ignore-revs` from line survival.
 - Django Trac CSV export at https://code.djangoproject.com/query.
 - Public Django New Features project board at https://github.com/orgs/django/projects/24.
 - DEP stage directories in django/deps.

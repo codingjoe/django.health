@@ -2148,16 +2148,18 @@ function createFundingHistoryOption(colors, filings) {
     {
       animationDuration: 500,
       grid: { left: 8, right: 14, top: 42, bottom: 50, containLabel: true },
-      legend: { ...createLegendBase(colors), data: ["Revenue", "Expenses", "Year-end assets"] },
+      legend: {
+        ...createLegendBase(colors),
+        data: ["Total revenue", "Total functional expenses", "Year-end total assets"],
+      },
       dataZoom: createZoomBase(colors, 0, { minValueSpan: 3 }),
       tooltip: {
         ...createTooltipBase(colors, "axis"),
         formatter(tooltipItems) {
           const row = rows[tooltipItems?.[0]?.dataIndex]
           if (!row) return ""
-          const net = row.revenue - row.expenses
-          const netSign = net > 0 ? "+" : net < 0 ? "-" : ""
-          return `<div style="font-weight:750;margin-bottom:4px">${row.year}<br>Form ${escapeHtml(row.form_type || "990")}</div>Revenue: <b>${escapeHtml(formatCurrency(row.revenue))}</b><br>Expenses: <b>${escapeHtml(formatCurrency(row.expenses))}</b><br>Net: <b>${netSign}${escapeHtml(formatCurrency(Math.abs(net)))}</b><br>Year-end assets: <b>${escapeHtml(formatCurrency(row.assets))}</b>`
+          const surplus = row.revenue - row.expenses
+          return `<div style="font-weight:750;margin-bottom:4px">${row.year}<br>Form ${escapeHtml(row.form_type || "990")}</div>Total revenue: <b>${escapeHtml(formatCurrency(row.revenue))}</b><br>Total functional expenses: <b>${escapeHtml(formatCurrency(row.expenses))}</b><br>Surplus/(deficit): <b>${surplus > 0 ? "+" : surplus < 0 ? "-" : ""}${escapeHtml(formatCurrency(Math.abs(surplus)))}</b><br>Year-end total assets: <b>${escapeHtml(formatCurrency(row.assets))}</b>`
         },
       },
       xAxis: {
@@ -2180,7 +2182,7 @@ function createFundingHistoryOption(colors, filings) {
       },
       series: [
         {
-          name: "Revenue",
+          name: "Total revenue",
           type: "bar",
           barMaxWidth: 20,
           itemStyle: { color: colors.green, borderRadius: [3, 3, 0, 0] },
@@ -2188,7 +2190,7 @@ function createFundingHistoryOption(colors, filings) {
           data: rows.map((row) => row.revenue),
         },
         {
-          name: "Expenses",
+          name: "Total functional expenses",
           type: "bar",
           barMaxWidth: 20,
           itemStyle: { color: colors.coral, borderRadius: [3, 3, 0, 0] },
@@ -2196,7 +2198,7 @@ function createFundingHistoryOption(colors, filings) {
           data: rows.map((row) => row.expenses),
         },
         {
-          name: "Year-end assets",
+          name: "Year-end total assets",
           type: "line",
           symbol: "circle",
           symbolSize: 6,

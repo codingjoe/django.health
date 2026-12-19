@@ -20,10 +20,25 @@ Set `GITHUB_TOKEN` before refreshing data. `just refresh` also accepts `GH_TOKEN
 - Use `uv` for Python commands. `pyproject.toml` defines the Python requirement and project metadata.
 - Run `just` to list available commands.
 - Preview the site locally: `just serve`. It serves `site/` at http://localhost:8000.
-- Refresh dashboard data: `just refresh`. It needs a GitHub token.
+- Refresh dashboard data: `just refresh`. It needs a GitHub token and reuses the shared local cache.
 - Fetch the latest workflow data: `just fetch`.
 
 There is no test suite.
+
+## Data caching
+
+Follow these principles when adding or changing data sources:
+
+- Measure before caching. Fetch a source fully when the full work is a few requests or seconds.
+- Do not cache a source only because it is mutable or incrementally possible. Require a large timing cost and a reliable change signal.
+- Cache raw source data needed for merging, not aggregate outputs. Recompute aggregates every run.
+- For append-only history, validate ancestry and immutable refs. Rebuild when a rare semantic boundary changes. Prefer full replay at rare boundaries over complex checkpoint rewind logic.
+- For mutable APIs, use change cursors with overlap, merge by stable identity, and schedule full reconciliation.
+- Treat cache as an optional accelerator. Missing, corrupt, or incompatible cache data triggers a full rebuild for that source.
+- Version the cache schema. Write cache files atomically after a successful update.
+- Use the shared user cache outside worktrees for local development. Use GitHub Actions cache in CI. Serialize cache access with a file lock.
+- Never commit generated cache state.
+- Compare incremental output with a clean full rebuild before shipping.
 
 ## Linting
 

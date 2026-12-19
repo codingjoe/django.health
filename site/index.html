@@ -307,7 +307,7 @@
           <li>Active reviewers count unique people who submitted a review on django/django pull requests each month. Code submitters count unique people who opened a django/django pull request each month. The page excludes bots and self-reviews.</li>
           <li>AI-assisted pull requests use the self-reported AI Assistance Disclosure checkbox in django/django pull request descriptions. The page does not audit this checkbox.</li>
           <li>Release events come from version tags on django/django.</li>
-          <li>Code half-life comes from the django/django git history. It tracks Python files under django/ by feature release. Each row counts lines newly added since the previous feature release and still present at that release. Cells show how many of those lines remain in each later release. Colors show the share still present. It excludes formatting-only revisions listed in .git-blame-ignore-revs.</li>
+          <li>Code half-life comes from the django/django git history. It tracks Python files under django/ by feature release. Each row counts lines newly added since the previous feature release and still present at that release. The 1.0 row includes all Python lines present at the 1.0 release. Cells show how many of those lines remain in each later release. Colors show the share still present. It excludes formatting-only revisions listed in .git-blame-ignore-revs.</li>
           <li>The page is static. Chart data lives in JSON files under data/. The deployment workflow updates these files.</li>
         </ul>
         <p class="about-contrib">The source code is on <a class="inline-link" href="https://github.com/codingjoe/django.health" target="_blank" rel="noopener">GitHub</a>. You can contribute changes and correct errors there.</p>

@@ -1025,18 +1025,20 @@ def parse_git_path(raw: str) -> str | None:
     return value
 
 
-def is_code_half_life_path(path: str | None) -> bool:
+def is_django_python_path(path: str | None) -> bool:
     return bool(path and path.startswith("django/") and path.endswith(".py"))
 
 
 def collect_feature_releases(
     repository: Path,
 ) -> tuple[list[str], list[str], list[str]]:
-    first_parent = run_git(
+    first_parent_commits = run_git(
         repository, "rev-list", "--first-parent", "--reverse", "HEAD"
     ).splitlines()
-    position = {sha: index for index, sha in enumerate(first_parent)}
-    relevant_commits = run_git(
+    commit_positions = {
+        commit_sha: index for index, commit_sha in enumerate(first_parent_commits)
+    }
+    relevant_commit_shas = run_git(
         repository,
         "log",
         "--first-parent",
@@ -1045,45 +1047,51 @@ def collect_feature_releases(
         "--",
         CODE_HALF_LIFE_PATHSPEC,
     ).splitlines()
-    relevant_positions = [position[sha] for sha in relevant_commits]
-    ordered: list[tuple[int, int, str, str, str]] = []
+    relevant_commit_positions = [
+        commit_positions[commit_sha] for commit_sha in relevant_commit_shas
+    ]
+    ordered_releases: list[tuple[int, int, str, str, str]] = []
     for raw_tag in run_git(repository, "tag", "--list").splitlines():
         tag = raw_tag.strip()
         match = VERSION_PATTERN.match(tag)
         if not match or match.group(3) is not None or match.group(4) is not None:
             continue
-        base = run_git(repository, "merge-base", "HEAD", tag).strip()
-        base_position = position.get(base)
+        base_commit_sha = run_git(repository, "merge-base", "HEAD", tag).strip()
+        base_position = commit_positions.get(base_commit_sha)
         if base_position is None:
             continue
-        index = bisect.bisect_right(relevant_positions, base_position) - 1
+        index = bisect.bisect_right(relevant_commit_positions, base_position) - 1
         if index < 0:
             continue
-        ordered.append(
+        ordered_releases.append(
             (
-                relevant_positions[index],
+                relevant_commit_positions[index],
                 base_position,
                 tag,
-                relevant_commits[index],
-                base,
+                relevant_commit_shas[index],
+                base_commit_sha,
             )
         )
-    ordered.sort()
-    versions = [tag for _, _, tag, _, _ in ordered]
-    snapshot_shas = [sha for _, _, _, sha, _ in ordered]
-    base_shas = [base for _, _, _, _, base in ordered]
-    return versions, snapshot_shas, base_shas
+    ordered_releases.sort()
+    versions = [tag for _, _, tag, _, _ in ordered_releases]
+    snapshot_commit_shas = [commit_sha for _, _, _, commit_sha, _ in ordered_releases]
+    release_base_commit_shas = [
+        base_commit_sha for _, _, _, _, base_commit_sha in ordered_releases
+    ]
+    return versions, snapshot_commit_shas, release_base_commit_shas
 
 
 def create_code_half_life_data(  # noqa: C901
     repository: Path, generated_at: str
 ) -> dict[str, typing.Any]:
-    versions, snapshot_shas, release_base_shas = collect_feature_releases(repository)
+    versions, snapshot_commit_shas, release_base_commit_shas = collect_feature_releases(
+        repository
+    )
     if not versions:
         raise CodeHistoryError
-    snapshot_indices_by_sha: dict[str, list[int]] = collections.defaultdict(list)
-    for index, sha in enumerate(snapshot_shas):
-        snapshot_indices_by_sha[sha].append(index)
+    snapshot_indices_by_commit_sha: dict[str, list[int]] = collections.defaultdict(list)
+    for index, commit_sha in enumerate(snapshot_commit_shas):
+        snapshot_indices_by_commit_sha[commit_sha].append(index)
 
     ignore_text = run_git(repository, "show", f"HEAD:{CODE_HALF_LIFE_IGNORE_FILE}")
     ignore_path = repository / CODE_HALF_LIFE_IGNORE_FILE
@@ -1117,15 +1125,15 @@ def create_code_half_life_data(  # noqa: C901
     if process.stdout is None:
         raise CodeHistoryError
 
-    files: dict[str, list[str | None]] = {}
-    alive: collections.Counter[str] = collections.Counter()
-    survival: list[list[int]] = [[] for _ in versions]
-    commit_cohort_by_hash: dict[str, str] = {}
-    unknown_origin_cohorts: dict[str, str] = {}
+    file_origins: dict[str, list[str | None]] = {}
+    alive_line_counts: collections.Counter[str] = collections.Counter()
+    survival_line_counts: list[list[int]] = [[] for _ in versions]
+    commit_cohort_by_sha: dict[str, str] = {}
+    fallback_origin_cohorts: dict[str, str] = {}
     pending_patches: list[tuple[str | None, str | None]] = []
     current_release_index = 0
     current_release = versions[0]
-    current_sha: str | None = None
+    current_commit_sha: str | None = None
     current_ignored = False
     in_patch = False
     old_path: str | None = None
@@ -1135,30 +1143,34 @@ def create_code_half_life_data(  # noqa: C901
     hunks: list[tuple[int, int, int, int]] = []
 
     def remove_file(path: str) -> None:
-        old = files.pop(path, None)
+        old = file_origins.pop(path, None)
         if old:
             for origin in old:
                 if origin is not None:
-                    alive[origin] -= 1
+                    alive_line_counts[origin] -= 1
 
     def add_file(path: str, origins: list[str | None]) -> None:
-        files[path] = origins
+        file_origins[path] = origins
         for origin in origins:
             if origin is not None:
-                alive[origin] += 1
+                alive_line_counts[origin] += 1
 
-    def snapshot(release_index: int) -> None:
+    def record_snapshot(release_index: int) -> None:
         for cohort_index in range(release_index + 1):
-            if len(survival[cohort_index]) != release_index - cohort_index:
+            if len(survival_line_counts[cohort_index]) != release_index - cohort_index:
                 raise CodeHistoryError
-            survival[cohort_index].append(alive[versions[cohort_index]])
+            survival_line_counts[cohort_index].append(
+                alive_line_counts[versions[cohort_index]]
+            )
 
-    def get_origin_cohort(sha: str) -> str:
-        if sha in commit_cohort_by_hash:
-            return commit_cohort_by_hash[sha]
-        if sha in unknown_origin_cohorts:
-            return unknown_origin_cohorts[sha]
-        for version, base in zip(versions, release_base_shas, strict=True):
+    def resolve_origin_cohort(commit_sha: str) -> str:
+        if commit_sha in commit_cohort_by_sha:
+            return commit_cohort_by_sha[commit_sha]
+        if commit_sha in fallback_origin_cohorts:
+            return fallback_origin_cohorts[commit_sha]
+        for version, base_commit_sha in zip(
+            versions, release_base_commit_shas, strict=True
+        ):
             result = subprocess.run(  # noqa: S603
                 [
                     require_git_executable(),
@@ -1166,24 +1178,24 @@ def create_code_half_life_data(  # noqa: C901
                     str(repository),
                     "merge-base",
                     "--is-ancestor",
-                    sha,
-                    base,
+                    commit_sha,
+                    base_commit_sha,
                 ],
                 capture_output=True,
                 check=False,
             )
             if result.returncode == 0:
-                unknown_origin_cohorts[sha] = version
+                fallback_origin_cohorts[commit_sha] = version
                 return version
         raise CodeHistoryError
 
-    def blame_hashes(sha: str, path: str) -> list[str]:
+    def blame_commit_shas(commit_sha: str, path: str) -> list[str]:
         output = run_git(
             repository,
             "blame",
             "--line-porcelain",
             f"--ignore-revs-file={ignore_path}",
-            sha,
+            commit_sha,
             "--",
             path,
         )
@@ -1193,13 +1205,15 @@ def create_code_half_life_data(  # noqa: C901
             if (match := GIT_BLAME_PATTERN.match(line))
         ]
 
-    def blame_files(sha: str, paths: list[str]) -> dict[str, list[str | None]]:
+    def blame_paths(commit_sha: str, paths: list[str]) -> dict[str, list[str | None]]:
         workers = min(8, os.cpu_count() or 2)
         with ThreadPoolExecutor(max_workers=workers) as executor:
-            results = list(executor.map(lambda path: blame_hashes(sha, path), paths))
+            results = list(
+                executor.map(lambda path: blame_commit_shas(commit_sha, path), paths)
+            )
         return {
             path: [
-                None if origin in ignored_commits else get_origin_cohort(origin)
+                None if origin in ignored_commits else resolve_origin_cohort(origin)
                 for origin in origins
             ]
             for path, origins in zip(paths, results, strict=True)
@@ -1211,16 +1225,18 @@ def create_code_half_life_data(  # noqa: C901
             return
         resolved_old = old_path if old_path is not None else rename_from
         resolved_new = new_path if new_path is not None else rename_to
-        if not is_code_half_life_path(resolved_old):
+        if not is_django_python_path(resolved_old):
             resolved_old = None
-        if not is_code_half_life_path(resolved_new):
+        if not is_django_python_path(resolved_new):
             resolved_new = None
         if resolved_old is None and resolved_new is None:
             return
         if current_ignored:
             pending_patches.append((resolved_old, resolved_new))
             return
-        old_list = files.pop(resolved_old, []) if resolved_old is not None else []
+        old_list = (
+            file_origins.pop(resolved_old, []) if resolved_old is not None else []
+        )
         if hunks:
             new_list: list[str | None] = []
             cursor = 0
@@ -1231,47 +1247,47 @@ def create_code_half_life_data(  # noqa: C901
                 if old_count:
                     for origin in old_list[position : position + old_count]:
                         if origin is not None:
-                            alive[origin] -= 1
+                            alive_line_counts[origin] -= 1
                 if new_count:
                     new_list.extend([current_release] * new_count)
-                    alive[current_release] += new_count
+                    alive_line_counts[current_release] += new_count
                 cursor = position + old_count
             if cursor < len(old_list):
                 new_list.extend(old_list[cursor:])
         else:
             new_list = old_list
         if resolved_new is not None:
-            files[resolved_new] = new_list
+            file_origins[resolved_new] = new_list
         elif not hunks:
             for origin in old_list:
                 if origin is not None:
-                    alive[origin] -= 1
+                    alive_line_counts[origin] -= 1
 
     def apply_ignored_commit() -> None:  # noqa: C901
-        if current_sha is None:
+        if current_commit_sha is None:
             raise CodeHistoryError
-        alive_before = alive.copy()
+        alive_before = alive_line_counts.copy()
         patches = list(pending_patches)
         pending_patches.clear()
         new_paths: list[str] = []
         for old, new in patches:
-            if old is not None and old in files:
+            if old is not None and old in file_origins:
                 remove_file(old)
             if new is not None and new not in new_paths:
                 new_paths.append(new)
-        blamed = blame_files(current_sha, new_paths)
+        blamed = blame_paths(current_commit_sha, new_paths)
         for new in new_paths:
             add_file(new, blamed[new])
         for cohort, before in alive_before.items():
-            excess = alive[cohort] - before
+            excess = alive_line_counts[cohort] - before
             if excess <= 0:
                 continue
             for path in new_paths:
-                origins = files[path]
+                origins = file_origins[path]
                 for origin_index, origin in enumerate(origins):
                     if origin == cohort:
                         origins[origin_index] = None
-                        alive[cohort] -= 1
+                        alive_line_counts[cohort] -= 1
                         excess -= 1
                         if excess == 0:
                             break
@@ -1286,15 +1302,15 @@ def create_code_half_life_data(  # noqa: C901
         if current_ignored:
             apply_ignored_commit()
 
-    def advance_release(finished_sha: str | None) -> None:
+    def advance_release(finished_commit_sha: str | None) -> None:
         nonlocal current_release_index, current_release
-        if finished_sha is None:
+        if finished_commit_sha is None:
             return
-        indices = snapshot_indices_by_sha.get(finished_sha)
+        indices = snapshot_indices_by_commit_sha.get(finished_commit_sha)
         if not indices:
             return
         for release_index in indices:
-            snapshot(release_index)
+            record_snapshot(release_index)
         current_release_index = indices[-1] + 1
         if current_release_index < len(versions):
             current_release = versions[current_release_index]
@@ -1304,11 +1320,11 @@ def create_code_half_life_data(  # noqa: C901
             line = raw_line.rstrip("\n")
             if line.startswith("\x1eCOMMIT "):
                 finish_commit()
-                advance_release(current_sha)
+                advance_release(current_commit_sha)
                 parts = line.split()
-                current_sha = parts[1]
-                commit_cohort_by_hash[current_sha] = current_release
-                current_ignored = current_sha in ignored_commits
+                current_commit_sha = parts[1]
+                commit_cohort_by_sha[current_commit_sha] = current_release
+                current_ignored = current_commit_sha in ignored_commits
                 in_patch = False
                 continue
             if line.startswith("diff --git "):
@@ -1348,7 +1364,7 @@ def create_code_half_life_data(  # noqa: C901
         raise CodeHistoryError
 
     finish_commit()
-    advance_release(current_sha)
+    advance_release(current_commit_sha)
     current_ignored = False
 
     shipped_kloc: list[float] = []
@@ -1357,7 +1373,8 @@ def create_code_half_life_data(  # noqa: C901
         row: list[float | None] = [None] * len(versions)
         for release_index in range(cohort_index, len(versions)):
             row[release_index] = round(
-                survival[cohort_index][release_index - cohort_index] / 1000, 3
+                survival_line_counts[cohort_index][release_index - cohort_index] / 1000,
+                3,
             )
         survival_kloc.append(row)
         shipped_kloc.append(row[cohort_index] or 0.0)
@@ -1368,13 +1385,15 @@ def create_code_half_life_data(  # noqa: C901
     def pooled_survival(age: int) -> float | None:
         cohorts = [
             index
-            for index, shipped in enumerate(shipped_kloc)
-            if shipped > 0 and index + age < len(versions)
+            for index, shipped_kloc_value in enumerate(shipped_kloc)
+            if shipped_kloc_value > 0 and index + age < len(versions)
         ]
         if not cohorts:
             return None
-        surviving = sum(survival_kloc[index][index + age] or 0.0 for index in cohorts)
-        return surviving / sum(shipped_kloc[index] for index in cohorts)
+        surviving_kloc = sum(
+            survival_kloc[index][index + age] or 0.0 for index in cohorts
+        )
+        return surviving_kloc / sum(shipped_kloc[index] for index in cohorts)
 
     half_life_releases: float | None = None
     previous_ratio = pooled_survival(0)
@@ -1405,7 +1424,7 @@ def create_code_half_life_data(  # noqa: C901
         "summary": {
             "half_life_releases": half_life_releases,
             "current_kloc": round(
-                sum(len(origins) for origins in files.values()) / 1000, 1
+                sum(len(origins) for origins in file_origins.values()) / 1000, 1
             ),
         },
     }

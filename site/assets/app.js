@@ -48,10 +48,16 @@ function formatSiCount(value, options) {
     ["M", 1e6],
     ["k", 1e3],
   ]
-  for (const [suffix, factor] of units) {
-    if (absolute >= factor) {
-      return `${formatLocalizedValue(numeric / factor, { maximumFractionDigits })}${suffix}`
+  for (let index = 0; index < units.length; index += 1) {
+    const [suffix, factor] = units[index]
+    if (absolute < factor) continue
+    const scaled = numeric / factor
+    const rounded = Number(scaled.toFixed(maximumFractionDigits))
+    if (Math.abs(rounded) >= 1000 && index > 0) {
+      const [nextSuffix, nextFactor] = units[index - 1]
+      return `${formatLocalizedValue(numeric / nextFactor, { maximumFractionDigits })}${nextSuffix}`
     }
+    return `${formatLocalizedValue(scaled, { maximumFractionDigits })}${suffix}`
   }
   return formatLocalizedValue(numeric, { maximumFractionDigits: 0 })
 }
@@ -1777,7 +1783,7 @@ function createTriageQueuesOption(colors, trac) {
 
 function createCodeHalfLifeOption(colors, data) {
   const versions = data?.versions || []
-  const shipped = data?.shipped_kloc || []
+  const shippedKloc = data?.shipped_kloc || []
   if (!versions.length) {
     return createEmptyChartOption(colors, "No code half-life data")
   }
@@ -1785,13 +1791,13 @@ function createCodeHalfLifeOption(colors, data) {
   const cells = []
   for (let cohortIndex = 0; cohortIndex < versions.length; cohortIndex += 1) {
     const row = data.survival_kloc?.[cohortIndex] || []
-    const total = shipped[cohortIndex]
+    const totalKloc = shippedKloc[cohortIndex]
     for (let releaseIndex = 0; releaseIndex < row.length; releaseIndex += 1) {
-      const surviving = row[releaseIndex]
-      if (surviving == null || !total) continue
-      const share = Math.min(100, Math.max(0, (surviving / total) * 100))
-      const lines = Math.round(surviving * 1000)
-      cells.push([releaseIndex, cohortIndex, Number(share.toFixed(1)), lines])
+      const survivingKloc = row[releaseIndex]
+      if (survivingKloc == null || !totalKloc) continue
+      const sharePercent = Math.min(100, Math.max(0, (survivingKloc / totalKloc) * 100))
+      const lineCount = Math.round(survivingKloc * 1000)
+      cells.push([releaseIndex, cohortIndex, Number(sharePercent.toFixed(1)), lineCount])
     }
   }
 
@@ -1803,14 +1809,14 @@ function createCodeHalfLifeOption(colors, data) {
     tooltip: {
       ...createTooltipBase(colors, "item"),
       formatter: (tooltipItems) => {
-        const [releaseIndex, cohortIndex, share, lines] = tooltipItems.value || []
+        const [releaseIndex, cohortIndex, sharePercent, lineCount] = tooltipItems.value || []
         const cohort = versions[cohortIndex]
         const release = versions[releaseIndex]
-        const total = shipped[cohortIndex]
+        const totalKloc = shippedKloc[cohortIndex]
         const rowStyle =
           "display:flex;align-items:baseline;justify-content:space-between;gap:28px;min-width:240px;line-height:1.6"
         const labelStyle = `color:${colors.muted}`
-        return `<div style="font-weight:750;margin-bottom:4px">Django ${escapeHtml(cohort)} → ${escapeHtml(release)}</div><div style="${rowStyle}"><span style="${labelStyle}">Newly added lines in ${escapeHtml(cohort)}</span><b>${formatSiCount(Math.round(total * 1000))} lines</b></div><div style="${rowStyle}"><span style="${labelStyle}">Still present in ${escapeHtml(release)}</span><b>${formatSiCount(lines)} lines</b></div><div style="${rowStyle}"><span style="${labelStyle}">Share still present</span><b>${formatLocalizedValue(share, { maximumFractionDigits: 0 })}%</b></div>`
+        return `<div style="font-weight:750;margin-bottom:4px">Django ${escapeHtml(cohort)} → ${escapeHtml(release)}</div><div style="${rowStyle}"><span style="${labelStyle}">Newly added lines in ${escapeHtml(cohort)}</span><b>${formatSiCount(Math.round(totalKloc * 1000))} lines</b></div><div style="${rowStyle}"><span style="${labelStyle}">Still present in ${escapeHtml(release)}</span><b>${formatSiCount(lineCount)} lines</b></div><div style="${rowStyle}"><span style="${labelStyle}">Share still present</span><b>${formatLocalizedValue(sharePercent, { maximumFractionDigits: 0 })}%</b></div>`
       },
     },
     xAxis: {
@@ -2371,9 +2377,9 @@ function renderSummary(data) {
     const versions = codeHalfLife.versions || []
     const summary = codeHalfLife.summary || {}
     const latestVersion = versions.at(-1) || ""
-    const latestShipped = (codeHalfLife.shipped_kloc || []).at(-1) || 0
+    const latestShippedKloc = (codeHalfLife.shipped_kloc || []).at(-1) || 0
     document.getElementById("code-half-life-description").textContent =
-      `Each row is a Django feature release. It tracks the lines newly added in that release and how many remain in each later release through ${asOfDate}. The diagonal is 100%. Colors show the share still present. Hover a cell for details.`
+      `Each row is a Django feature release. It tracks the lines newly added in that release and how many remain in each later release. The diagonal is 100%. Colors show the share still present. Hover a cell for details.`
     document.getElementById("code-half-life-stats").innerHTML = `
       <div class="mini-stat">
         <span class="mini-label">Pooled half-life</span>
@@ -2382,13 +2388,13 @@ function renderSummary(data) {
       </div>
       <div class="mini-stat">
         <span class="mini-label">Shipped in ${escapeHtml(latestVersion)}</span>
-        <span class="mini-value">${formatLocalizedValue(latestShipped, { maximumFractionDigits: 1 })} kLOC</span>
+        <span class="mini-value">${formatLocalizedValue(latestShippedKloc, { maximumFractionDigits: 1 })} kLOC</span>
         <span class="mini-sub">Formatting revisions excluded</span>
       </div>
       <div class="mini-stat">
         <span class="mini-label">Current code</span>
         <span class="mini-value">${formatLocalizedValue(summary.current_kloc || 0, { maximumFractionDigits: 1 })} kLOC</span>
-        <span class="mini-sub">${escapeHtml(versions[0] || "")} to ${escapeHtml(latestVersion)}</span>
+        <span class="mini-sub">Python files under django/</span>
       </div>
     `
   }

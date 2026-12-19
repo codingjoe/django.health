@@ -141,6 +141,54 @@ const DATA_NOTES = {
     "Raw issue and pull request totals do not measure feature health.",
   ],
 }
+const GITHUB_ORGANIZATION_URL = "https://github.com/orgs/django/repositories"
+const GITHUB_DJANGO_URL = "https://github.com/django/django"
+const GITHUB_DJANGO_PULLS_URL = "https://github.com/django/django/pulls"
+const GITHUB_DEPS_URL = "https://github.com/django/deps"
+const GITHUB_NEW_FEATURES_URL = "https://github.com/django/new-features/issues"
+const NEW_FEATURES_BOARD_URL = "https://github.com/orgs/django/projects/24/views/1"
+const TRAC_QUERY_URL = "https://code.djangoproject.com/query"
+const TRAC_OPEN_QUERY_URL = `${TRAC_QUERY_URL}?status=!closed`
+const TRAC_CLOSED_QUERY_URL = `${TRAC_QUERY_URL}?status=closed`
+const DATA_SOURCES = {
+  "chart-calendar": [
+    { label: "GitHub", url: GITHUB_ORGANIZATION_URL },
+    { label: "Trac", url: TRAC_QUERY_URL },
+  ],
+  "chart-contributors": [
+    { label: "GitHub", url: GITHUB_ORGANIZATION_URL },
+    { label: "Trac", url: TRAC_QUERY_URL },
+  ],
+  "chart-ai": [{ label: "GitHub", url: GITHUB_DJANGO_PULLS_URL }],
+  "chart-reviewers-submitters": [{ label: "GitHub", url: GITHUB_DJANGO_PULLS_URL }],
+  "chart-reviews": [{ label: "GitHub", url: GITHUB_DJANGO_PULLS_URL }],
+  "chart-trac-flow": [{ label: "Trac", url: TRAC_QUERY_URL }],
+  "chart-django-flow": [{ label: "GitHub", url: GITHUB_DJANGO_PULLS_URL }],
+  "chart-org-flow": [{ label: "GitHub", url: GITHUB_ORGANIZATION_URL }],
+  "chart-pr-outcomes": [{ label: "GitHub", url: GITHUB_DJANGO_PULLS_URL }],
+  "chart-triage-queues": [{ label: "Trac", url: TRAC_OPEN_QUERY_URL }],
+  "chart-patch": [{ label: "Trac", url: TRAC_CLOSED_QUERY_URL }],
+  "chart-resolution": [{ label: "Trac", url: TRAC_CLOSED_QUERY_URL }],
+  "chart-open-type": [{ label: "Trac", url: TRAC_OPEN_QUERY_URL }],
+  "chart-open-flags": [{ label: "Trac", url: TRAC_OPEN_QUERY_URL }],
+  "chart-components": [{ label: "Trac", url: TRAC_OPEN_QUERY_URL }],
+  "chart-code-half-life": [{ label: "Git history", url: GITHUB_DJANGO_URL }],
+  "chart-resolution-scatter": [
+    { label: "Trac", url: TRAC_CLOSED_QUERY_URL },
+    { label: "GitHub", url: GITHUB_DJANGO_PULLS_URL },
+  ],
+  "chart-pipeline-waterfall": [
+    { label: "New Features board", url: NEW_FEATURES_BOARD_URL },
+    { label: "django/deps", url: GITHUB_DEPS_URL },
+  ],
+  "chart-feature-labels": [{ label: "GitHub", url: GITHUB_NEW_FEATURES_URL }],
+  "chart-nf-open": [{ label: "Trac", url: TRAC_QUERY_URL }],
+  "deps-card": [{ label: "GitHub", url: GITHUB_DEPS_URL }],
+  "new-features-card": [
+    { label: "GitHub", url: GITHUB_NEW_FEATURES_URL },
+    { label: "New Features board", url: NEW_FEATURES_BOARD_URL },
+  ],
+}
 
 function escapeHtml(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => HTML_ESCAPES[char])
@@ -158,8 +206,25 @@ function openDataNotesDialog(notesKey, sourceButton) {
   const title = card?.querySelector("h3")?.textContent?.trim() || "Data notes"
   const source =
     sourceButton.querySelector("span")?.textContent?.trim() || sourceButton.textContent.trim()
+  const sources = DATA_SOURCES[notesKey] || [{ label: source }]
+  const sourceContent = document.createDocumentFragment()
+  sourceContent.append("Data source: ")
+  sources.forEach((sourceItem, index) => {
+    if (index > 0) sourceContent.append(" + ")
+    if (sourceItem.url) {
+      const sourceLink = document.createElement("a")
+      sourceLink.className = "inline-link"
+      sourceLink.href = sourceItem.url
+      sourceLink.target = "_blank"
+      sourceLink.rel = "noopener"
+      sourceLink.textContent = sourceItem.label
+      sourceContent.append(sourceLink)
+    } else {
+      sourceContent.append(sourceItem.label)
+    }
+  })
   document.getElementById("data-notes-dialog-title").textContent = title
-  document.getElementById("data-notes-dialog-sources").textContent = `Data source: ${source}`
+  document.getElementById("data-notes-dialog-sources").replaceChildren(sourceContent)
   document.getElementById("data-notes-dialog-notes").replaceChildren(
     ...notes.map((note) => {
       const noteItem = document.createElement("li")

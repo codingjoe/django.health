@@ -17,9 +17,175 @@ const HTML_ESCAPES = {
   '"': "&quot;",
   "'": "&#39;",
 }
+const TRAC_CLOSURE_NOTE =
+  "Trac tickets come from the public Django Trac CSV query. The export has no exact closure event, so closure dates use the last modification timestamp."
+const MONTHLY_TIMELINE_NOTES = [
+  "Feature release markers come from version tags on django/django.",
+  "The current month is marked in progress because counts and sums are partial until the month ends.",
+]
+const DATA_NOTES = {
+  "chart-calendar": [
+    "Counts GitHub issues and pull requests opened or closed, plus Trac tickets opened or closed, for each day in the last 365 days.",
+    TRAC_CLOSURE_NOTE,
+  ],
+  "chart-contributors": [
+    "Counts unique people who opened or closed an item each month.",
+    "Bots are excluded.",
+    TRAC_CLOSURE_NOTE,
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
+  "chart-ai": [
+    "Uses the self-reported AI Assistance Disclosure checkbox in django/django pull request descriptions.",
+    "The page does not audit the checkbox.",
+    "Data starts in January 2026.",
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
+  "chart-reviewers-submitters": [
+    "Counts unique people who reviewed or opened django/django pull requests each month.",
+    "Reviewer history covers the last 5 years.",
+    "Bots and self-reviews are excluded.",
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
+  "chart-reviews": [
+    "Counts submitted reviews on django/django pull requests each month.",
+    "Covers the last 5 years.",
+    "Bot reviews and reviews by the pull request author are excluded.",
+    "Reviewer groups use public Django organization membership.",
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
+  "chart-trac-flow": [
+    "Counts opened and closed Trac tickets per month with the open backlog.",
+    TRAC_CLOSURE_NOTE,
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
+  "chart-django-flow": [
+    "Counts opened and closed django/django pull requests per month with the open backlog.",
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
+  "chart-org-flow": [
+    "Combines issues and pull requests across all public django organization repositories.",
+    "It counts activity, not code quality.",
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
+  "chart-pr-outcomes": [
+    "Splits django/django pull requests into merged and closed without merge each month.",
+    "Issues closed as completed count as resolved. Other closure reasons group as closed other.",
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
+  "chart-triage-queues": [
+    "Shows a current snapshot of open Trac tickets grouped by queue.",
+    "Queues follow Django's documented triage workflow.",
+    "Accepted tickets with a patch and no flags are in the pull request review queue.",
+    "Accepted tickets with patch flags wait on the author.",
+  ],
+  "chart-patch": [
+    "Splits all closed Trac tickets by the Has patch flag.",
+    "It includes invalid, duplicate, and wontfix closures.",
+    TRAC_CLOSURE_NOTE,
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
+  "chart-resolution": [
+    "Stacks monthly Trac closures by resolution.",
+    "Fixed tickets and other closures are counted separately. Tickets closed without a resolution are counted separately.",
+    TRAC_CLOSURE_NOTE,
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
+  "chart-open-type": ["Shows a current snapshot of open Trac tickets by type."],
+  "chart-open-flags": [
+    "Shows a current snapshot of open Trac tickets by patch and review state.",
+    "Accepted tickets with a patch and no flags count as ready for review.",
+    "Accepted tickets with patch flags wait on the author.",
+  ],
+  "chart-components": ["Shows a current snapshot of open Trac tickets by component."],
+  "chart-code-half-life": [
+    "Comes from django/django git history and tracks Python files under django/ by feature release.",
+    "Each row counts lines newly added since the previous feature release and still present at that release.",
+    "The 1.0 row includes all Python lines present at the 1.0 release.",
+    "Cells show how many lines remain in each later release. Colors show the share still present.",
+    "Formatting-only revisions in .git-blame-ignore-revs are excluded.",
+  ],
+  "chart-resolution-scatter": [
+    "Matches fixed Trac tickets to merged django/django pull requests by ticket number in the pull request title.",
+    "Covers the last 2 years. Bots are excluded.",
+    "Resolution time uses Trac created and last modified dates. The CSV export has no exact closure event.",
+    "Lines of code count additions and deletions in the pull request. Both axes use a log scale.",
+  ],
+  "chart-pipeline-waterfall": [
+    "Combines New Features board stages and DEP stages from django/deps into a current snapshot.",
+    "Aligns DEP draft with refinement, DEP accepted with in progress, and DEP final with done.",
+    "Needs maintainer is shown separately.",
+    "Board counts come from the public Django New Features project board.",
+    "DEP stage counts come from directories in django/deps.",
+  ],
+  "chart-feature-labels": [
+    "Counts open issues in django/new-features by top label each month.",
+    "Data starts in April 2025.",
+    "One issue can have more than one label.",
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
+  "chart-nf-open": [
+    "Counts opened and closed Trac new feature tickets per month with the open backlog.",
+    "Accepted new feature tickets must first pass the New Features board or a DEP.",
+    TRAC_CLOSURE_NOTE,
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
+  "deps-card": [
+    "Shows current DEP stage counts from directories in django/deps.",
+    "Open items come from open issues and pull requests in django/deps.",
+    "Stage counts are a current snapshot.",
+  ],
+  "new-features-card": [
+    "Shows current stages from the public Django New Features project board.",
+    "The open issues list comes from django/new-features.",
+    "The new feature backlog counts open board items. Its 90-day change compares issues opened and closed in django/new-features.",
+    "Raw issue and pull request totals do not measure feature health.",
+  ],
+}
 
 function escapeHtml(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => HTML_ESCAPES[char])
+}
+
+function createDataSourceTag(color, source, notesKey, title) {
+  return `<button type="button" class="tag tag-button ${escapeHtml(color)}" data-notes="${escapeHtml(notesKey)}" aria-label="Data notes for ${escapeHtml(title)}"><span>${escapeHtml(source)}</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg></button>`
+}
+
+function openDataNotesDialog(notesKey, sourceButton) {
+  const dialog = document.getElementById("data-notes-dialog")
+  const notes = DATA_NOTES[notesKey]
+  if (!dialog || !notes) return
+  const card = sourceButton.closest(".card")
+  const title = card?.querySelector("h3")?.textContent?.trim() || "Data notes"
+  const source =
+    sourceButton.querySelector("span")?.textContent?.trim() || sourceButton.textContent.trim()
+  document.getElementById("data-notes-dialog-title").textContent = title
+  document.getElementById("data-notes-dialog-sources").textContent = `Data source: ${source}`
+  document.getElementById("data-notes-dialog-notes").replaceChildren(
+    ...notes.map((note) => {
+      const noteItem = document.createElement("li")
+      noteItem.textContent = note
+      return noteItem
+    }),
+  )
+  const generatedAt = state.data?.meta?.generated_at
+  document.getElementById("data-notes-dialog-updated").textContent = generatedAt
+    ? `Updated daily at 00:00 UTC from public Django sources. Last update: ${formatUtcDate(generatedAt)}.`
+    : "Updated daily at 00:00 UTC from public Django sources."
+  dialog.showModal()
+}
+
+function bindDataNotesDialog() {
+  document.addEventListener("click", (event) => {
+    const sourceButton = event.target.closest("[data-notes]")
+    if (!sourceButton) return
+    openDataNotesDialog(sourceButton.dataset.notes, sourceButton)
+  })
+  const dialog = document.getElementById("data-notes-dialog")
+  if (!dialog) return
+  dialog.querySelector("[data-notes-dialog-close]")?.addEventListener("click", () => dialog.close())
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close()
+  })
 }
 
 function formatLocalizedValue(value, options) {
@@ -77,15 +243,6 @@ function formatUtcDate(value) {
   if (Number.isNaN(parsed.getTime())) return value || "n/a"
   return parsed.toLocaleString(undefined, {
     dateStyle: "medium",
-    timeZone: "UTC",
-  })
-}
-
-function formatAsOfDate(value) {
-  return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
     timeZone: "UTC",
   })
 }
@@ -500,11 +657,11 @@ function createFlowOption(colors, monthly, options) {
       colors,
       calculateDefaultZoomStart(dates, flowOptions.monthsBack || 12),
     ),
-    series,
+    series: addTimelineMarkers(series, colors, flowOptions.releases, dates),
   }
 }
 
-function createPullRequestOutcomesOption(colors, monthly) {
+function createPullRequestOutcomesOption(colors, monthly, releases) {
   const dates = monthly.dates || []
   return {
     animationDuration: 500,
@@ -532,157 +689,32 @@ function createPullRequestOutcomesOption(colors, monthly) {
       },
     },
     dataZoom: createZoomBase(colors, calculateDefaultZoomStart(dates, 12)),
-    series: [
-      {
-        name: "Merged",
-        type: "bar",
-        stack: "outcomes",
-        data: monthly.resolved || [],
-        barMaxWidth: 14,
-        itemStyle: { color: colors.green },
-        emphasis: { focus: "series" },
-      },
-      {
-        name: "Closed without merge",
-        type: "bar",
-        stack: "outcomes",
-        data: monthly.closed_without_merge || [],
-        barMaxWidth: 14,
-        itemStyle: { color: colors.coral, borderRadius: [3, 3, 0, 0] },
-        emphasis: { focus: "series" },
-      },
-    ],
-  }
-}
-
-function createReleasesOption(colors, releases) {
-  if (!releases || !releases.length)
-    return createEmptyChartOption(colors, "No release data is available")
-  const releaseTypes = [
-    { key: "feature", name: "Feature", y: 0, color: colors.green, size: 11, showLabel: true },
-    { key: "patch", name: "Patch", y: 1, color: colors.blue, size: 6, showLabel: false },
-    {
-      key: "prerelease",
-      name: "Prerelease",
-      y: 2,
-      color: colors.amber,
-      size: 5,
-      showLabel: false,
-    },
-  ]
-  function formatFeatureLabel(tooltipItems) {
-    return tooltipItems.data[2]
-  }
-
-  function formatMajorFeatureLabel(tooltipItems) {
-    const version = tooltipItems.data[2] || ""
-    return /^\d+\.0$/.test(version) ? version : ""
-  }
-
-  function formatReleaseAxisLabel(timestamp) {
-    const date = new Date(timestamp)
-    if (Number.isNaN(date.getTime())) return ""
-    const monthRange = state.timelineMonthRange
-    let isShortRange = false
-    if (monthRange) {
-      const [startYear, startMonth] = monthRange.startMonth.split("-").map(Number)
-      const [endYear, endMonth] = monthRange.endMonth.split("-").map(Number)
-      isShortRange = (endYear - startYear) * 12 + (endMonth - startMonth) < 24
-    }
-    return isShortRange
-      ? date.toLocaleDateString("en-US", { month: "short", year: "numeric" })
-      : String(date.getFullYear())
-  }
-
-  const series = releaseTypes.map((releaseType) => {
-    const points = releases
-      .filter((release) => release.type === releaseType.key)
-      .map((release) => [release.date, releaseType.y, release.version, release.url])
-    return {
-      name: releaseType.name,
-      type: "scatter",
-      data: points,
-      symbolSize: releaseType.size,
-      itemStyle: {
-        color: releaseType.color,
-        opacity: releaseType.key === "patch" ? 0.85 : 1,
-      },
-      label: releaseType.showLabel
-        ? {
-            show: true,
-            position: "top",
-            distance: 4,
-            formatter: formatFeatureLabel,
-            color: colors.muted,
-            fontSize: 10,
-            fontWeight: 650,
-          }
-        : { show: false },
-      labelLayout: releaseType.showLabel ? { hideOverlap: true } : undefined,
-      emphasis: { scale: 1.6 },
-    }
-  })
-  const timestamps = releases
-    .map((release) => new Date(`${release.date}T00:00:00Z`).getTime())
-    .filter((value) => !Number.isNaN(value))
-  const minTime = timestamps.length ? Math.min(...timestamps) : Date.now() - 10 * 365 * 86_400_000
-  const maxTime = timestamps.length ? Math.max(...timestamps) : Date.now()
-  const cutoff = maxTime - 10 * 365 * 86_400_000
-  const start =
-    maxTime > minTime
-      ? Math.max(
-          0,
-          Math.min(100, ((Math.max(cutoff, minTime) - minTime) / (maxTime - minTime)) * 100),
-        )
-      : 0
-  const timelineBounds = getTimelineBounds(state.timelineMonths)
-  return createResponsiveOption(
-    {
-      animationDuration: 500,
-      grid: { left: 10, right: 18, top: 30, bottom: 44, containLabel: true },
-      legend: createLegendBase(colors),
-      tooltip: {
-        ...createTooltipBase(colors, "item"),
-        formatter(tooltipItems) {
-          const point = tooltipItems.data || []
-          return `<div style="font-weight:750">${escapeHtml(point[2] || tooltipItems.name)}</div><div style="color:${colors.muted}">${escapeHtml(tooltipItems.seriesName)} · ${escapeHtml(point[0] || "")}</div>`
+    series: addTimelineMarkers(
+      [
+        {
+          name: "Merged",
+          type: "bar",
+          stack: "outcomes",
+          data: monthly.resolved || [],
+          barMaxWidth: 14,
+          itemStyle: { color: colors.green },
+          emphasis: { focus: "series" },
         },
-      },
-      xAxis: {
-        type: "time",
-        ...(timelineBounds
-          ? { min: timelineBounds.minTimestamp, max: timelineBounds.maxTimestamp }
-          : {}),
-        ...createAxisBase(colors),
-        splitLine: { show: false },
-        axisLabel: {
-          color: colors.muted,
-          fontSize: 10,
-          formatter: formatReleaseAxisLabel,
-          hideOverlap: true,
+        {
+          name: "Closed without merge",
+          type: "bar",
+          stack: "outcomes",
+          data: monthly.closed_without_merge || [],
+          barMaxWidth: 14,
+          itemStyle: { color: colors.coral, borderRadius: [3, 3, 0, 0] },
+          emphasis: { focus: "series" },
         },
-      },
-      yAxis: {
-        type: "category",
-        data: ["Feature", "Patch", "Prerelease"],
-        inverse: true,
-        ...createAxisBase(colors),
-        axisLine: { show: false },
-        splitLine: { show: false },
-        axisLabel: { color: colors.muted, fontSize: 10 },
-      },
-      dataZoom: createZoomBase(colors, start, { height: 14, bottom: 4, minValueSpan: null }),
-      series,
-    },
-    [
-      {
-        query: { maxWidth: 560 },
-        option: {
-          series: [{ label: { formatter: formatMajorFeatureLabel } }],
-        },
-      },
-    ],
-  )
+      ],
+      colors,
+      releases,
+      dates,
+    ),
+  }
 }
 
 function collectMonthDates(seriesList) {
@@ -708,6 +740,64 @@ function alignMonthly(monthly, months) {
     aligned[key] = alignValues(months, sourceMonths, values)
   }
   return aligned
+}
+
+function addTimelineMarkers(seriesList, colors, releases, dates) {
+  if (!seriesList.length) return seriesList
+  const months = new Set(dates || [])
+  const ongoingMonth = dates?.at(-1)
+  const ongoingIndex = dates ? dates.length - 1 : -1
+  const markers = (releases || [])
+    .filter((release) => release.type === "feature" && months.has(release.date.slice(0, 7)))
+    .map((release) => ({
+      name: release.version,
+      xAxis: release.date.slice(0, 7),
+    }))
+  if (ongoingMonth) {
+    markers.push({
+      name: "In progress",
+      xAxis: ongoingMonth,
+      lineStyle: { color: rgba(colors.slate, 0.65), width: 1, type: "dotted" },
+    })
+  }
+  if (!markers.length) return seriesList
+  const hasBars = seriesList.some((series) => series.type === "bar")
+  const ongoingArea = ongoingMonth
+    ? {
+        silent: true,
+        itemStyle: { color: rgba(colors.slate, 0.14) },
+        data: [
+          [
+            { xAxis: hasBars ? ongoingIndex - 0.5 : Math.max(0, ongoingIndex - 1) },
+            { xAxis: hasBars ? ongoingIndex + 0.5 : ongoingIndex },
+          ],
+        ],
+      }
+    : null
+  return [
+    {
+      ...seriesList[0],
+      markLine: {
+        silent: true,
+        symbol: "none",
+        animation: false,
+        lineStyle: { color: rgba(colors.purple, 0.55), width: 1, type: "dashed" },
+        label: {
+          show: true,
+          position: "insideEndTop",
+          distance: 4,
+          color: colors.muted,
+          fontSize: 9,
+          fontWeight: 650,
+          formatter: "{b}",
+        },
+        emphasis: { disabled: true },
+        data: markers,
+      },
+      ...(ongoingArea ? { markArea: ongoingArea } : {}),
+    },
+    ...seriesList.slice(1),
+  ]
 }
 
 function collectTimelineMonths(data) {
@@ -745,16 +835,6 @@ function initializeTimelineState() {
       startMonth: state.timelineMonths[Math.max(0, state.timelineMonths.length - 12)],
       endMonth: state.timelineMonths[state.timelineMonths.length - 1],
     }
-  }
-}
-
-function getTimelineBounds(months) {
-  if (!months || !months.length) return null
-  const [startYear, startMonth] = months[0].split("-").map(Number)
-  const [endYear, endMonth] = months[months.length - 1].split("-").map(Number)
-  return {
-    minTimestamp: new Date(startYear, startMonth - 1, 1).getTime(),
-    maxTimestamp: new Date(endYear, endMonth, 0).getTime(),
   }
 }
 
@@ -861,7 +941,7 @@ function synchronizeTimeline(sourceChartId) {
   }
 }
 
-function createContributorsOption(colors, data) {
+function createContributorsOption(colors, data, releases) {
   const trac = data.trac.monthly
   const django = data.github.django.monthly
   const other = data.github.org.other.monthly
@@ -909,11 +989,11 @@ function createContributorsOption(colors, data) {
       },
     },
     dataZoom: createZoomBase(colors, calculateDefaultZoomStart(dates, 12)),
-    series,
+    series: addTimelineMarkers(series, colors, releases, dates),
   }
 }
 
-function createReviewsOption(colors, reviews) {
+function createReviewsOption(colors, reviews, releases) {
   const monthly = reviews?.monthly || { dates: [] }
   const dates = monthly.dates || []
   const definitions = [
@@ -960,22 +1040,27 @@ function createReviewsOption(colors, reviews) {
       },
     },
     dataZoom: createZoomBase(colors, calculateDefaultZoomStart(dates, 12)),
-    series: definitions.map((definition, index) => ({
-      name: definition.name,
-      type: "bar",
-      stack: "reviews",
-      data: monthly[definition.key] || [],
-      barMaxWidth: 14,
-      itemStyle: {
-        color: definition.color,
-        borderRadius: index === definitions.length - 1 ? [3, 3, 0, 0] : [0, 0, 0, 0],
-      },
-      emphasis: { focus: "series" },
-    })),
+    series: addTimelineMarkers(
+      definitions.map((definition, index) => ({
+        name: definition.name,
+        type: "bar",
+        stack: "reviews",
+        data: monthly[definition.key] || [],
+        barMaxWidth: 14,
+        itemStyle: {
+          color: definition.color,
+          borderRadius: index === definitions.length - 1 ? [3, 3, 0, 0] : [0, 0, 0, 0],
+        },
+        emphasis: { focus: "series" },
+      })),
+      colors,
+      releases,
+      dates,
+    ),
   }
 }
 
-function createReviewersSubmittersOption(colors, django) {
+function createReviewersSubmittersOption(colors, django, releases) {
   const reviewsMonthly = django.reviews?.monthly || { dates: [] }
   const djangoMonthly = django.monthly || { dates: [] }
   const months = reviewsMonthly.dates || []
@@ -1098,18 +1183,23 @@ function createReviewersSubmittersOption(colors, django) {
     dataZoom: createZoomBase(colors, calculateDefaultZoomStart(months, 12)),
     series: [
       ...gapStackSeries,
-      ...definitions.map((definition) => ({
-        name: definition.name,
-        type: "line",
-        data: definition.data,
-        smooth: true,
-        symbol: "none",
-        connectNulls: true,
-        z: 3,
-        lineStyle: { width: 2.2, color: definition.color },
-        itemStyle: { color: definition.color },
-        emphasis: { focus: "series" },
-      })),
+      ...addTimelineMarkers(
+        definitions.map((definition) => ({
+          name: definition.name,
+          type: "line",
+          data: definition.data,
+          smooth: true,
+          symbol: "none",
+          connectNulls: true,
+          z: 3,
+          lineStyle: { width: 2.2, color: definition.color },
+          itemStyle: { color: definition.color },
+          emphasis: { focus: "series" },
+        })),
+        colors,
+        releases,
+        months,
+      ),
     ],
   }
 }
@@ -1135,7 +1225,7 @@ function createAiShareSeries({ monthly }) {
   }
 }
 
-function createAiOption(colors, ai) {
+function createAiOption(colors, ai, releases) {
   const monthly = ai?.monthly || { dates: [] }
   const dates = monthly.dates || []
   if (!dates.length) return createEmptyChartOption(colors, "No AI disclosure data is available")
@@ -1198,39 +1288,44 @@ function createAiOption(colors, ai) {
       },
     },
     dataZoom: createZoomBase(colors, calculateDefaultZoomStart(dates, 12)),
-    series: [
-      {
-        name: "AI tools used",
-        type: "bar",
-        stack: "prs",
-        data: shares.used,
-        barMaxWidth: 20,
-        itemStyle: { color: colors.purple },
-        emphasis: { focus: "series" },
-      },
-      {
-        name: "No AI tools",
-        type: "bar",
-        stack: "prs",
-        data: shares.not_used,
-        barMaxWidth: 20,
-        itemStyle: { color: colors.cyan },
-        emphasis: { focus: "series" },
-      },
-      {
-        name: "No disclosure",
-        type: "bar",
-        stack: "prs",
-        data: shares.undisclosed,
-        barMaxWidth: 20,
-        itemStyle: { color: rgba(colors.slate, 0.35) },
-        emphasis: { focus: "series" },
-      },
-    ],
+    series: addTimelineMarkers(
+      [
+        {
+          name: "AI tools used",
+          type: "bar",
+          stack: "prs",
+          data: shares.used,
+          barMaxWidth: 20,
+          itemStyle: { color: colors.purple },
+          emphasis: { focus: "series" },
+        },
+        {
+          name: "No AI tools",
+          type: "bar",
+          stack: "prs",
+          data: shares.not_used,
+          barMaxWidth: 20,
+          itemStyle: { color: colors.cyan },
+          emphasis: { focus: "series" },
+        },
+        {
+          name: "No disclosure",
+          type: "bar",
+          stack: "prs",
+          data: shares.undisclosed,
+          barMaxWidth: 20,
+          itemStyle: { color: rgba(colors.slate, 0.35) },
+          emphasis: { focus: "series" },
+        },
+      ],
+      colors,
+      releases,
+      dates,
+    ),
   }
 }
 
-function createPatchOption(colors, trac) {
+function createPatchOption(colors, trac, releases) {
   const monthly = trac.monthly || { dates: [] }
   const dates = monthly.dates || []
   const withPatch = monthly.closed_with_patch || []
@@ -1301,40 +1396,45 @@ function createPatchOption(colors, trac) {
       },
     ],
     dataZoom: createZoomBase(colors, calculateDefaultZoomStart(dates, 12)),
-    series: [
-      {
-        name: "With patch",
-        type: "bar",
-        stack: "closed",
-        data: withPatch,
-        barMaxWidth: 14,
-        itemStyle: { color: colors.green, borderRadius: [2, 2, 0, 0] },
-        emphasis: { focus: "series" },
-      },
-      {
-        name: "Without patch",
-        type: "bar",
-        stack: "closed",
-        data: withoutPatch,
-        barMaxWidth: 14,
-        itemStyle: { color: colors.coral, borderRadius: [2, 2, 0, 0] },
-        emphasis: { focus: "series" },
-      },
-      {
-        name: "Share without patch",
-        type: "line",
-        yAxisIndex: 1,
-        data: shares,
-        smooth: true,
-        symbol: "none",
-        lineStyle: { width: 2.2, color: colors.slate },
-        itemStyle: { color: colors.slate },
-      },
-    ],
+    series: addTimelineMarkers(
+      [
+        {
+          name: "With patch",
+          type: "bar",
+          stack: "closed",
+          data: withPatch,
+          barMaxWidth: 14,
+          itemStyle: { color: colors.green, borderRadius: [2, 2, 0, 0] },
+          emphasis: { focus: "series" },
+        },
+        {
+          name: "Without patch",
+          type: "bar",
+          stack: "closed",
+          data: withoutPatch,
+          barMaxWidth: 14,
+          itemStyle: { color: colors.coral, borderRadius: [2, 2, 0, 0] },
+          emphasis: { focus: "series" },
+        },
+        {
+          name: "Share without patch",
+          type: "line",
+          yAxisIndex: 1,
+          data: shares,
+          smooth: true,
+          symbol: "none",
+          lineStyle: { width: 2.2, color: colors.slate },
+          itemStyle: { color: colors.slate },
+        },
+      ],
+      colors,
+      releases,
+      dates,
+    ),
   }
 }
 
-function createResolutionOption(colors, trac) {
+function createResolutionOption(colors, trac, releases) {
   const dates = trac.monthly.dates || []
   const rows = trac.resolution_monthly || []
   const palette = {
@@ -1409,7 +1509,7 @@ function createResolutionOption(colors, trac) {
       },
     },
     dataZoom: createZoomBase(colors, calculateDefaultZoomStart(dates, 12)),
-    series,
+    series: addTimelineMarkers(series, colors, releases, dates),
   }
 }
 
@@ -1974,7 +2074,7 @@ function getFeatureLabelColors(colors) {
   }
 }
 
-function createFeatureLabelsOption(colors, repository) {
+function createFeatureLabelsOption(colors, repository, releases) {
   const monthly = repository.label_monthly || { dates: [], series: [] }
   const palette = getFeatureLabelColors(colors)
   return {
@@ -2012,15 +2112,20 @@ function createFeatureLabelsOption(colors, repository) {
         formatter: (value) => formatCompactCount(value),
       },
     },
-    series: monthly.series.map((row) => ({
-      name: row.name,
-      type: "bar",
-      stack: "labels",
-      data: row.data,
-      barMaxWidth: 18,
-      itemStyle: { color: palette[row.name] || colors.slate },
-      emphasis: { focus: "series" },
-    })),
+    series: addTimelineMarkers(
+      monthly.series.map((row) => ({
+        name: row.name,
+        type: "bar",
+        stack: "labels",
+        data: row.data,
+        barMaxWidth: 18,
+        itemStyle: { color: palette[row.name] || colors.slate },
+        emphasis: { focus: "series" },
+      })),
+      colors,
+      releases,
+      monthly.dates,
+    ),
   }
 }
 
@@ -2270,7 +2375,7 @@ function createPipelineWaterfallOption(colors, data) {
   )
 }
 
-function createNewFeatureOption(colors, trac) {
+function createNewFeatureOption(colors, trac, releases) {
   const monthly = trac.monthly || { dates: [] }
   const dates = monthly.dates || []
   return {
@@ -2314,35 +2419,40 @@ function createNewFeatureOption(colors, trac) {
       },
     ],
     dataZoom: createZoomBase(colors, calculateDefaultZoomStart(dates, 12)),
-    series: [
-      {
-        name: "Opened",
-        type: "bar",
-        data: monthly.new_feature_opened || [],
-        barMaxWidth: 12,
-        itemStyle: { color: colors.green, borderRadius: [3, 3, 0, 0] },
-        emphasis: { focus: "series" },
-      },
-      {
-        name: "Closed",
-        type: "bar",
-        data: monthly.new_feature_closed || [],
-        barMaxWidth: 12,
-        itemStyle: { color: colors.coral, borderRadius: [3, 3, 0, 0] },
-        emphasis: { focus: "series" },
-      },
-      {
-        name: "Open new feature tickets",
-        type: "line",
-        yAxisIndex: 1,
-        data: monthly.new_feature_open_total || [],
-        smooth: true,
-        symbol: "none",
-        lineStyle: { width: 2.4, color: colors.slate },
-        itemStyle: { color: colors.slate },
-        areaStyle: { color: rgba(colors.slate, 0.07) },
-      },
-    ],
+    series: addTimelineMarkers(
+      [
+        {
+          name: "Opened",
+          type: "bar",
+          data: monthly.new_feature_opened || [],
+          barMaxWidth: 12,
+          itemStyle: { color: colors.green, borderRadius: [3, 3, 0, 0] },
+          emphasis: { focus: "series" },
+        },
+        {
+          name: "Closed",
+          type: "bar",
+          data: monthly.new_feature_closed || [],
+          barMaxWidth: 12,
+          itemStyle: { color: colors.coral, borderRadius: [3, 3, 0, 0] },
+          emphasis: { focus: "series" },
+        },
+        {
+          name: "Open new feature tickets",
+          type: "line",
+          yAxisIndex: 1,
+          data: monthly.new_feature_open_total || [],
+          smooth: true,
+          symbol: "none",
+          lineStyle: { width: 2.4, color: colors.slate },
+          itemStyle: { color: colors.slate },
+          areaStyle: { color: rgba(colors.slate, 0.07) },
+        },
+      ],
+      colors,
+      releases,
+      dates,
+    ),
   }
 }
 
@@ -2361,17 +2471,16 @@ function renderSummary(data) {
     `<span class="freshness-prefix">Updated </span>${escapeHtml(generatedLabel)}`
   document.getElementById("freshness").title =
     `Data updated ${generatedLabel}. Refreshes every day at 00:00 UTC.`
-  const asOfDate = formatAsOfDate(metadata.generated_date)
   document.getElementById("components-description").textContent =
-    `The chart shows current open Trac tickets by component as of ${asOfDate}.`
+    "Current open Trac tickets by component."
   document.getElementById("open-type-description").textContent =
-    `The chart splits current open Trac tickets by type as of ${asOfDate}.`
+    "Current open Trac tickets by type."
   document.getElementById("open-flags-description").textContent =
-    `The chart shows current open Trac tickets as of ${asOfDate}. The nested rings show patch state and review state.`
+    "Current open Trac tickets by patch and review state in nested rings."
   document.getElementById("triage-queues-description").textContent =
-    `The chart groups current open Trac tickets by triage queue as of ${asOfDate}.`
+    "Current open Trac tickets by triage queue."
   document.getElementById("scatter-description").textContent =
-    `The chart matches fixed Trac tickets to merged django/django pull requests from the last 2 years as of ${asOfDate}. Both axes use a log scale.`
+    "Fixed Trac tickets matched to merged django/django pull requests from the last 2 years. Both axes use a log scale."
   const codeHalfLife = data.code_half_life
   if (codeHalfLife && document.getElementById("code-half-life-stats")) {
     const versions = codeHalfLife.versions || []
@@ -2379,7 +2488,7 @@ function renderSummary(data) {
     const latestVersion = versions.at(-1) || ""
     const latestShippedKloc = (codeHalfLife.shipped_kloc || []).at(-1) || 0
     document.getElementById("code-half-life-description").textContent =
-      `Each row is a Django feature release. It tracks the lines newly added in that release and how many remain in each later release. The diagonal is 100%. Colors show the share still present. Hover a cell for details.`
+      `Each row is a Django feature release. Lines added in that release are tracked across later releases. The diagonal is 100%. Colors show the share still present. Hover a cell for details.`
     document.getElementById("code-half-life-stats").innerHTML = `
       <div class="mini-stat">
         <span class="mini-label">Pooled half-life</span>
@@ -2407,7 +2516,7 @@ function renderSummary(data) {
     calendarPoints[0],
   )
   document.getElementById("calendar-description").textContent =
-    `The chart shows the last 365 days as of ${asOfDate}. It counts GitHub issues and pull requests opened or closed, plus Trac tickets opened or closed.`
+    "Counts GitHub issues and pull requests opened or closed, plus Trac tickets opened or closed, over the last 365 days."
   document.getElementById("calendar-stats").innerHTML = `
       <div class="mini-stat"><span class="mini-label">Contribution events</span><span class="mini-value">${formatCount(calendarTotal)}</span><span class="mini-sub">GitHub + Trac</span></div>
       <div class="mini-stat"><span class="mini-label">Active days</span><span class="mini-value">${formatCount(activeDays)}</span><span class="mini-sub">of 365 days</span></div>
@@ -2612,21 +2721,6 @@ function renderSummary(data) {
     `
 }
 
-function renderReleases(data) {
-  const list = document.getElementById("release-list")
-  const recent = (data.events.releases || []).slice().reverse().slice(0, 8)
-  list.innerHTML = recent
-    .map(
-      (
-        release,
-      ) => `<a class="release-row" href="${escapeHtml(release.url)}" target="_blank" rel="noopener">
-          <span><span class="release-version">${escapeHtml(release.version)}</span><span class="release-kind">${escapeHtml(release.type)}</span></span>
-          <span>${escapeHtml(release.date)}</span>
-        </a>`,
-    )
-    .join("")
-}
-
 function createOpenItemsHtml(items, emptyText) {
   if (!items || !items.length) {
     return `<div class="proposal-item"><span style="color: var(--muted); font-size: 0.82rem">${escapeHtml(emptyText || "No open items.")}</span></div>`
@@ -2653,7 +2747,6 @@ function createOpenItemsHtml(items, emptyText) {
 
 function renderProposals(data) {
   const grid = document.getElementById("proposal-grid")
-  const asOfDate = formatAsOfDate(data.meta.generated_date)
   const deps = data.proposals.repositories["django/deps"]
   const newFeatures = data.proposals.repositories["django/new-features"]
 
@@ -2681,9 +2774,9 @@ function renderProposals(data) {
         <div class="card-head">
           <div>
             <h3>Combined process</h3>
-            <p>The chart combines New Features board stages and DEP stages into one process. It shows a current snapshot as of ${escapeHtml(asOfDate)}.</p>
+            <p>Combines New Features board stages and DEP stages into one process.</p>
           </div>
-          <span class="tag purple">Process</span>
+          ${createDataSourceTag("blue", "GitHub", "chart-pipeline-waterfall", "Combined process")}
         </div>
         <div class="stat-inline">
           <div class="mini-stat"><span class="mini-label">Board items</span><span class="mini-value">${formatCount(board.total)}</span><span class="mini-sub">${formatCount(board.open)} open · ${formatCount(board.done)} done</span></div>
@@ -2698,9 +2791,9 @@ function renderProposals(data) {
         <div class="card-head">
           <div>
             <h3>Labels on open new feature ideas</h3>
-            <p>The chart shows open ideas on the New Features board by label each month. One idea can have more than one label.</p>
+            <p>Top labels on open issues in django/new-features each month since April 2025. One issue can have more than one label.</p>
           </div>
-          <span class="tag purple">Board</span>
+          ${createDataSourceTag("blue", "GitHub", "chart-feature-labels", "Labels on open new feature ideas")}
         </div>
         <div class="chart compact" id="chart-feature-labels"></div>
       </article>
@@ -2710,7 +2803,7 @@ function renderProposals(data) {
             <h3>Open Trac new feature tickets</h3>
             <p>Accepted new feature tickets must first pass the New Features board or a DEP.</p>
           </div>
-          <span class="tag green">Trac</span>
+          ${createDataSourceTag("green", "Trac", "chart-nf-open", "Open Trac new feature tickets")}
         </div>
         <div class="chart compact" id="chart-nf-open"></div>
       </article>
@@ -2718,9 +2811,9 @@ function renderProposals(data) {
         <div class="card-head">
           <div>
             <h3><a href="${escapeHtml(deps.html_url)}" target="_blank" rel="noopener">${escapeHtml(deps.full_name)}</a></h3>
-            <p>${escapeHtml(deps.description || "Django Enhancement Proposals")}. This card shows current DEP stages as of ${escapeHtml(asOfDate)}. The data comes from the DEP repository directories.</p>
+            <p>${escapeHtml(deps.description || "Django Enhancement Proposals")}. Current DEP stages from the DEP repository directories.</p>
           </div>
-          <span class="tag blue">DEPs</span>
+          ${createDataSourceTag("blue", "GitHub", "deps-card", "django/deps")}
         </div>
         <div class="proposal-stats">
           <div class="proposal-stat"><div class="label">Final</div><div class="value">${formatCount(stageCount("final"))}</div></div>
@@ -2736,9 +2829,9 @@ function renderProposals(data) {
         <div class="card-head">
           <div>
             <h3><a href="${escapeHtml(newFeatures.html_url)}" target="_blank" rel="noopener">${escapeHtml(newFeatures.full_name)}</a></h3>
-            <p>${escapeHtml(newFeatures.description || "New feature proposals")}. This card shows current board stages as of ${escapeHtml(asOfDate)}. The data comes from the public <a class="inline-link" href="${escapeHtml(board.url)}" target="_blank" rel="noopener">New Features board</a>.</p>
+            <p>${escapeHtml(newFeatures.description || "New feature proposals")}. Current board stages from the public <a class="inline-link" href="${escapeHtml(board.url)}" target="_blank" rel="noopener">New Features board</a>.</p>
           </div>
-          <span class="tag purple">Board</span>
+          ${createDataSourceTag("blue", "GitHub", "new-features-card", "django/new-features")}
         </div>
         <div class="proposal-stats">
           <div class="proposal-stat"><div class="label">Open on board</div><div class="value">${formatCount(board.open)}</div></div>
@@ -2873,16 +2966,14 @@ function responsiveLayoutKey() {
     width("chart-open-type") <= 460 ? 0 : 1,
     width("chart-open-flags") <= 460 ? 0 : 1,
     treemapClass(width("chart-components")),
-    width("chart-releases") <= 560 ? 0 : 1,
     width("chart-calendar") < 560 ? 0 : 1,
   ].join("|")
 }
 
 function renderResponsiveCharts() {
   initializeTimelineState()
-  const { trac, events } = state.data
+  const { trac } = state.data
   setChart("chart-calendar", (colors) => createCalendarOption(colors, state.data))
-  setChart("chart-releases", (colors) => createReleasesOption(colors, events.releases))
   setChart("chart-open-type", (colors) => createOpenTypeOption(colors, trac.summary))
   setChart("chart-open-flags", (colors) => createOpenFlagsOption(colors, trac.summary))
   setChart("chart-components", (colors) => createComponentsOption(colors, trac.summary))
@@ -2896,6 +2987,7 @@ function renderCharts() {
   if (!state.data) return
   initializeTimelineState()
   const { github, trac } = state.data
+  const releases = state.data.events?.releases || []
   const months = state.timelineMonths
   const tracMonthly = alignMonthly(trac.monthly, months)
   const djangoMonthly = alignMonthly(github.django.monthly, months)
@@ -2928,14 +3020,18 @@ function renderCharts() {
     trac: alignedTrac,
     github: { ...github, django: alignedDjango, org: alignedOrg },
   }
-  setChart("chart-trac-flow", (colors) => createFlowOption(colors, tracMonthly, { monthsBack: 12 }))
-  setChart("chart-django-flow", (colors) =>
-    createFlowOption(colors, djangoMonthly, { monthsBack: 12 }),
+  setChart("chart-trac-flow", (colors) =>
+    createFlowOption(colors, tracMonthly, { monthsBack: 12, releases }),
   )
-  setChart("chart-org-flow", (colors) => createFlowOption(colors, orgMonthly, { monthsBack: 12 }))
+  setChart("chart-django-flow", (colors) =>
+    createFlowOption(colors, djangoMonthly, { monthsBack: 12, releases }),
+  )
+  setChart("chart-org-flow", (colors) =>
+    createFlowOption(colors, orgMonthly, { monthsBack: 12, releases }),
+  )
   setChart(
     "chart-pr-outcomes",
-    (colors) => createPullRequestOutcomesOption(colors, djangoMonthly),
+    (colors) => createPullRequestOutcomesOption(colors, djangoMonthly, releases),
     (colors) => ({
       dates: djangoMonthly.dates,
       barMaxWidth: 14,
@@ -2950,13 +3046,15 @@ function renderCharts() {
   setChart("chart-code-half-life", (colors) =>
     createCodeHalfLifeOption(colors, state.data.code_half_life),
   )
-  setChart("chart-contributors", (colors) => createContributorsOption(colors, alignedData))
+  setChart("chart-contributors", (colors) =>
+    createContributorsOption(colors, alignedData, releases),
+  )
   setChart("chart-reviewers-submitters", (colors) =>
-    createReviewersSubmittersOption(colors, alignedDjango),
+    createReviewersSubmittersOption(colors, alignedDjango, releases),
   )
   setChart(
     "chart-reviews",
-    (colors) => createReviewsOption(colors, alignedDjango.reviews),
+    (colors) => createReviewsOption(colors, alignedDjango.reviews, releases),
     (colors) => {
       const monthly = alignedDjango.reviews?.monthly || { dates: [] }
       return {
@@ -2972,7 +3070,7 @@ function renderCharts() {
   )
   setChart(
     "chart-ai",
-    (colors) => createAiOption(colors, alignedDjango.ai),
+    (colors) => createAiOption(colors, alignedDjango.ai, releases),
     (colors) => {
       const shares = createAiShareSeries(alignedDjango.ai)
       return {
@@ -2989,7 +3087,7 @@ function renderCharts() {
   )
   setChart(
     "chart-patch",
-    (colors) => createPatchOption(colors, alignedTrac),
+    (colors) => createPatchOption(colors, alignedTrac, releases),
     (colors) => ({
       dates: alignedTrac.monthly.dates,
       barMaxWidth: 14,
@@ -3002,7 +3100,7 @@ function renderCharts() {
   )
   setChart(
     "chart-resolution",
-    (colors) => createResolutionOption(colors, alignedTrac),
+    (colors) => createResolutionOption(colors, alignedTrac, releases),
     (colors) => {
       const palette = {
         fixed: colors.green,
@@ -3025,11 +3123,15 @@ function renderCharts() {
       }
     },
   )
-  setChart("chart-nf-open", (colors) => createNewFeatureOption(colors, alignedTrac))
+  setChart("chart-nf-open", (colors) => createNewFeatureOption(colors, alignedTrac, releases))
   setChart(
     "chart-feature-labels",
     (colors) =>
-      createFeatureLabelsOption(colors, state.data.proposals.repositories["django/new-features"]),
+      createFeatureLabelsOption(
+        colors,
+        state.data.proposals.repositories["django/new-features"],
+        releases,
+      ),
     (colors) => {
       const repository = state.data.proposals.repositories["django/new-features"]
       const palette = getFeatureLabelColors(colors)
@@ -3080,11 +3182,11 @@ function scrollToHash() {
 
 async function boot() {
   bindControls()
+  bindDataNotesDialog()
   enhanceHeadings()
   try {
     await fetchDashboardData()
     renderSummary(state.data)
-    renderReleases(state.data)
     renderProposals(state.data)
     enhanceHeadings()
     renderCharts()

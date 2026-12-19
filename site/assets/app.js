@@ -129,8 +129,8 @@ const DATA_NOTES = {
   "chart-funding-history": [
     "Uses annual Form 990 filings from ProPublica Nonprofit Explorer for the Django Software Foundation, EIN 26-2708549.",
     "Covers 2016 through 2024. The 2018 filing is Form 990-EZ.",
-    "The waterfall starts at the implied 2016 opening balance and applies each year of revenue and expenses.",
-    "Ending bars use reported year-end total assets. Other change reconciles reported assets with revenue minus expenses.",
+    "Bars show total revenue and total functional expenses for each year side by side.",
+    "The line shows reported year-end total assets.",
   ],
   "chart-funding-breakdown": [
     "Uses figures from the DSF 2024 Annual Impact Report.",
@@ -141,7 +141,8 @@ const DATA_NOTES = {
   ],
   "chart-funding-balance": [
     "Uses treasurer-reported USD balances in DSF board meeting minutes from django/dsf-minutes.",
-    "Series covers January 2019 through November 2026. Some meetings are missing and values are unaudited.",
+    "Each meeting reports the balance at the end of the previous month. Points use that month-end date, not the meeting date.",
+    "Some months are missing and values are unaudited.",
     "Balances are rounded to whole dollars in some minutes.",
   ],
   "critical-project-funding": [
@@ -2144,150 +2145,31 @@ function createFundingHistoryOption(colors, filings) {
     .slice()
     .sort((a, b) => a.year - b.year)
   if (!rows.length) return createEmptyChartOption(colors, "No DSF filing history is available")
-  const first = rows[0]
-  const opening = first.assets - first.revenue + first.expenses
-  const blocks = [
-    {
-      axisLabel: String(first.year),
-      year: first.year,
-      formType: first.form_type,
-      kind: "Balance",
-      title: `${first.year} opening balance`,
-      delta: opening,
-      start: 0,
-      end: opening,
-    },
-  ]
-  let balance = opening
-  for (const [index, row] of rows.entries()) {
-    const revenueEnd = balance + row.revenue
-    blocks.push({
-      axisLabel: index === 0 ? "" : String(row.year),
-      year: row.year,
-      formType: row.form_type,
-      kind: "Revenue",
-      title: `${row.year} revenue`,
-      delta: row.revenue,
-      start: balance,
-      end: revenueEnd,
-    })
-    const expenseEnd = revenueEnd - row.expenses
-    blocks.push({
-      axisLabel: "",
-      year: row.year,
-      formType: row.form_type,
-      kind: "Expenses",
-      title: `${row.year} expenses`,
-      delta: -row.expenses,
-      start: revenueEnd,
-      end: expenseEnd,
-    })
-    const otherChange = Math.round((row.assets - expenseEnd) * 100) / 100
-    if (Math.abs(otherChange) >= 1) {
-      blocks.push({
-        axisLabel: "",
-        year: row.year,
-        formType: row.form_type,
-        kind: "Other change",
-        title: `${row.year} other change`,
-        delta: otherChange,
-        start: expenseEnd,
-        end: row.assets,
-      })
-    }
-    balance = row.assets
-  }
-  const last = rows.at(-1)
-  blocks.push({
-    axisLabel: "End",
-    year: last.year,
-    formType: last.form_type,
-    kind: "Balance",
-    title: `${last.year} year-end assets`,
-    delta: balance,
-    start: 0,
-    end: balance,
-  })
-  const typeColors = {
-    Revenue: colors.green,
-    Expenses: colors.coral,
-    "Other change": colors.amber,
-    Balance: colors.blue,
-  }
-  const types = Object.keys(typeColors)
-  const series = types.flatMap((type) => {
-    function belongs(block) {
-      return block.kind === type
-    }
-
-    return [
-      {
-        name: `${type} base`,
-        type: "bar",
-        stack: "funding-waterfall",
-        silent: true,
-        legendHoverLink: false,
-        tooltip: { show: false },
-        emphasis: { disabled: true },
-        itemStyle: { color: "transparent" },
-        data: blocks.map((block) => (belongs(block) ? Math.min(block.start, block.end) : 0)),
-      },
-      {
-        name: type,
-        type: "bar",
-        stack: "funding-waterfall",
-        barMaxWidth: 20,
-        itemStyle: { color: typeColors[type], borderRadius: [3, 3, 0, 0] },
-        emphasis: { focus: "series" },
-        data: blocks.map((block) => (belongs(block) ? Math.abs(block.end - block.start) : 0)),
-      },
-    ]
-  })
   return createResponsiveOption(
     {
       animationDuration: 500,
       grid: { left: 8, right: 14, top: 42, bottom: 50, containLabel: true },
-      legend: { ...createLegendBase(colors), data: types },
-      dataZoom: createZoomBase(colors, 0, { minValueSpan: 6 }),
+      legend: {
+        ...createLegendBase(colors),
+        data: ["Total revenue", "Total functional expenses", "Year-end total assets"],
+      },
+      dataZoom: createZoomBase(colors, 0, { minValueSpan: 3 }),
       tooltip: {
         ...createTooltipBase(colors, "axis"),
         formatter(tooltipItems) {
-          const index = tooltipItems?.[0]?.dataIndex
-          const block = blocks[index]
-          if (!block) return ""
-          const negative =
-            block.kind === "Expenses" || (block.kind === "Other change" && block.delta < 0)
-          const positive =
-            block.kind === "Revenue" || (block.kind === "Other change" && block.delta > 0)
-          const sign = negative ? "-" : positive ? "+" : ""
-          const valueLine =
-            block.kind === "Balance"
-              ? `Balance: <b>${escapeHtml(formatCurrency(block.end))}</b>`
-              : `${escapeHtml(block.kind)}: <b>${sign}${escapeHtml(formatCurrency(Math.abs(block.delta)))}</b>`
-          const endingLine =
-            block.kind === "Balance"
-              ? ""
-              : `<br>Ending balance: <b>${escapeHtml(formatCurrency(block.end))}</b>`
-          const note =
-            block.kind === "Other change"
-              ? `<br><span style="color:${colors.muted}">Reconciles reported year-end assets</span>`
-              : ""
-          return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(block.title)}<br>Form ${escapeHtml(block.formType || "990")}</div>${valueLine}${endingLine}${note}`
+          const row = rows[tooltipItems?.[0]?.dataIndex]
+          if (!row) return ""
+          const surplus = row.revenue - row.expenses
+          return `<div style="font-weight:750;margin-bottom:4px">${row.year}<br>Form ${escapeHtml(row.form_type || "990")}</div>Total revenue: <b>${escapeHtml(formatCurrency(row.revenue))}</b><br>Total functional expenses: <b>${escapeHtml(formatCurrency(row.expenses))}</b><br>Surplus/(deficit): <b>${surplus > 0 ? "+" : surplus < 0 ? "-" : ""}${escapeHtml(formatCurrency(Math.abs(surplus)))}</b><br>Year-end total assets: <b>${escapeHtml(formatCurrency(row.assets))}</b>`
         },
       },
       xAxis: {
         type: "category",
-        data: blocks.map((block) => block.axisLabel),
+        data: rows.map((row) => String(row.year)),
         boundaryGap: true,
         ...createAxisBase(colors),
         splitLine: { show: false },
-        axisLabel: {
-          color: colors.muted,
-          fontSize: 10,
-          interval: 0,
-          lineHeight: 11,
-          hideOverlap: true,
-        },
+        axisLabel: { color: colors.muted, fontSize: 10, interval: 0, hideOverlap: true },
       },
       yAxis: {
         type: "value",
@@ -2299,7 +2181,34 @@ function createFundingHistoryOption(colors, filings) {
           formatter: (value) => formatCompactCurrency(value),
         },
       },
-      series,
+      series: [
+        {
+          name: "Total revenue",
+          type: "bar",
+          barMaxWidth: 20,
+          itemStyle: { color: colors.green, borderRadius: [3, 3, 0, 0] },
+          emphasis: { focus: "series" },
+          data: rows.map((row) => row.revenue),
+        },
+        {
+          name: "Total functional expenses",
+          type: "bar",
+          barMaxWidth: 20,
+          itemStyle: { color: colors.coral, borderRadius: [3, 3, 0, 0] },
+          emphasis: { focus: "series" },
+          data: rows.map((row) => row.expenses),
+        },
+        {
+          name: "Year-end total assets",
+          type: "line",
+          symbol: "circle",
+          symbolSize: 6,
+          lineStyle: { width: 2.4, color: colors.blue },
+          itemStyle: { color: colors.blue },
+          emphasis: { focus: "series" },
+          data: rows.map((row) => row.assets),
+        },
+      ],
     },
     [
       {
@@ -2513,7 +2422,11 @@ function createFundingBalanceOption(colors, history) {
         const [dateValue, balance] = Array.isArray(item.value)
           ? item.value
           : [item.name, item.value]
-        return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(formatIsoDate(dateValue))}</div>${item.marker}Reported balance <b>${escapeHtml(formatCurrency(balance))}</b>`
+        const row = rows[item.dataIndex]
+        const meetingLine = row?.meeting_date
+          ? `<br><span style="color:${colors.muted}">Reported at the ${escapeHtml(formatIsoDate(row.meeting_date))} board meeting</span>`
+          : ""
+        return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(formatIsoDate(dateValue))}</div>${item.marker}Month-end balance <b>${escapeHtml(formatCurrency(balance))}</b>${meetingLine}`
       },
     },
     xAxis: {
@@ -2542,7 +2455,7 @@ function createFundingBalanceOption(colors, history) {
     },
     series: [
       {
-        name: "Reported balance",
+        name: "Month-end balance",
         type: "line",
         data: rows.map((row) => [row.date, row.balance]),
         symbol: "none",
@@ -3533,7 +3446,7 @@ function renderSummary(data) {
           ? `${escapeHtml(formatCurrency(latestBalance.balance))}${balanceDeltaHtml}`
           : "n/a",
         sub: latestBalance
-          ? `Reported ${escapeHtml(formatIsoDate(latestBalance.date))}<br>${balanceChangeSub ? `${balanceChangeSub}<br>` : ""}Board meeting minutes`
+          ? `As of ${escapeHtml(formatIsoDate(latestBalance.date))}<br>${balanceChangeSub ? `${balanceChangeSub}<br>` : ""}Board meeting minutes`
           : "No balance data",
       },
       {
@@ -3845,6 +3758,78 @@ function renderSummary(data) {
         <span class="mini-sub">fixed with patch ${formatCount(tracSummary.fixed_with_patch)}</span>
       </div>
     `
+}
+
+function getInitials(name) {
+  const nameParts = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+  if (nameParts.length === 0) return "?"
+  return nameParts
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("")
+}
+
+function createContributorInitials(name) {
+  const initials = document.createElement("span")
+  initials.className = "contributor-initials"
+  initials.setAttribute("aria-hidden", "true")
+  initials.textContent = getInitials(name)
+  return initials
+}
+
+function createContributorItem(contributor) {
+  const name = contributor.name || contributor.login || "Contributor"
+  const listItem = document.createElement("li")
+  listItem.className = "contributor-item"
+  const avatar = document.createElement(contributor.profile_url ? "a" : "span")
+  avatar.className = "contributor-avatar"
+  avatar.title = name
+  avatar.setAttribute("aria-label", contributor.profile_url ? `${name} on GitHub` : name)
+  if (contributor.profile_url) {
+    avatar.href = contributor.profile_url
+    avatar.target = "_blank"
+    avatar.rel = "noopener"
+  }
+  if (contributor.avatar_url) {
+    const avatarImage = document.createElement("img")
+    avatarImage.src = contributor.avatar_url
+    avatarImage.alt = ""
+    avatarImage.width = 60
+    avatarImage.height = 60
+    avatarImage.loading = "lazy"
+    avatarImage.decoding = "async"
+    avatarImage.addEventListener("error", () => {
+      avatarImage.replaceWith(createContributorInitials(name))
+    })
+    avatar.append(avatarImage)
+  } else {
+    avatar.append(createContributorInitials(name))
+  }
+  listItem.append(avatar)
+  return listItem
+}
+
+async function fetchContributorsData() {
+  try {
+    const response = await fetch("./data/contributors.json", { cache: "no-store" })
+    if (!response.ok) return null
+    return await response.json()
+  } catch (error) {
+    console.warn("Failed to load contributors.json", error)
+    return null
+  }
+}
+
+function renderContributors(data) {
+  const group = document.getElementById("contributor-group")
+  const list = document.getElementById("contributor-list")
+  if (!group || !list) return
+  const contributors = data?.contributors || []
+  list.replaceChildren(...contributors.map(createContributorItem))
+  group.hidden = contributors.length === 0
 }
 
 function createOpenItemsHtml(items, emptyText) {
@@ -4354,9 +4339,11 @@ async function boot() {
   bindDataNotesDialog()
   enhanceHeadings()
   try {
+    const contributorsRequest = fetchContributorsData()
     await fetchDashboardData()
     renderSummary(state.data)
     renderProposals(state.data)
+    renderContributors(await contributorsRequest)
     enhanceHeadings()
     renderCharts()
     scrollToHash()

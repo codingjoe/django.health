@@ -545,9 +545,12 @@ def is_bot(login: str | None) -> bool:
     if lower.endswith("[bot]"):
         return True
     return lower in {
+        "actions",
+        "copilot",
         "copilot-pull-request-reviewer",
         "dependabot",
         "github-actions",
+        "noreply",
         "renovate",
         "web-flow",
     }
@@ -555,11 +558,27 @@ def is_bot(login: str | None) -> bool:
 
 def clean_contributor_email(email: str) -> str:
     normalized_email = email.strip().lower()
-    local, separator, domain = normalized_email.partition("@")
+    local_part, separator, domain = normalized_email.partition("@")
     if separator and domain == "users.noreply.github.com":
-        local = local.rsplit("+", 1)[-1]
-        return f"{local}@{domain}"
+        local_part = local_part.rsplit("+", 1)[-1]
+        return f"{local_part}@{domain}"
     return normalized_email
+
+
+BOT_IDENTITY_PATTERN = re.compile(r"(?:^|[^a-z])bot(?:[^a-z]|$)|\[bot\]")
+CO_AUTHOR_TRAILER_PATTERN = re.compile(
+    r"^Co-authored-by:\s*(?P<name>[^<\n]+?)\s*<(?P<email>[^>\n]+)>\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def is_bot_identity(name: str, email: str) -> bool:
+    local_part = clean_contributor_email(email).partition("@")[0]
+    return (
+        is_bot(local_part)
+        or bool(BOT_IDENTITY_PATTERN.search(name.strip().lower()))
+        or bool(BOT_IDENTITY_PATTERN.search(local_part))
+    )
 
 
 def classify_ai(body: str | None, labels: Iterable[str] = ()) -> str:
@@ -2269,6 +2288,101 @@ def create_code_history_data(  # noqa: C901
     return code_half_life_payload, contributor_tenure_payload, cache_payload
 
 
+def collect_contributor_identities(repository: Path) -> list[dict[str, str]]:
+    try:
+        git_log = run_git(
+            repository,
+            "log",
+            "--format=%x1e%aN%x1f%aE%x1f%B",
+            "HEAD",
+        )
+    except subprocess.CalledProcessError:
+        log("  Could not read local git history for contributors.")
+        return []
+    identities: dict[str, dict[str, str]] = {}
+    for commit_record in git_log.split("\x1e"):
+        if not commit_record.strip():
+            continue
+        raw_name, _, remaining = commit_record.partition("\x1f")
+        raw_email, _, message = remaining.partition("\x1f")
+        commit_identities = [(raw_name, raw_email)]
+        commit_identities.extend(
+            (match.group("name"), match.group("email"))
+            for match in CO_AUTHOR_TRAILER_PATTERN.finditer(message)
+        )
+        for name, email in commit_identities:
+            contributor_name = name.strip()
+            contributor_email = clean_contributor_email(email)
+            if not contributor_name or not contributor_email:
+                continue
+            if is_bot_identity(contributor_name, contributor_email):
+                continue
+            identities.setdefault(
+                contributor_email,
+                {"name": contributor_name, "email": contributor_email},
+            )
+    return list(identities.values())
+
+
+def search_github_profile(
+    client: GitHubClient,
+    email: str,
+) -> dict[str, str] | None:
+    local_part, _, domain = email.partition("@")
+    if domain == "users.noreply.github.com" and local_part:
+        if is_bot(local_part):
+            return None
+        return {
+            "login": local_part,
+            "avatar_url": f"{GITHUB_BASE_URL}/{local_part}.png?size=96",
+            "profile_url": f"{GITHUB_BASE_URL}/{local_part}",
+        }
+    query = urllib.parse.urlencode({"q": f"{email} in:email", "per_page": 10})
+    try:
+        search_payload, _ = client.request(f"{GITHUB_API}/search/users?{query}")
+    except urllib.error.URLError:
+        return None
+    for item in search_payload.get("items", []):
+        login = item.get("login") or ""
+        if not login or is_bot(login):
+            continue
+        return {
+            "login": login,
+            "avatar_url": item.get("avatar_url")
+            or f"{GITHUB_BASE_URL}/{login}.png?size=96",
+            "profile_url": item.get("html_url") or f"{GITHUB_BASE_URL}/{login}",
+        }
+    return None
+
+
+def create_contributors_data(
+    repository: Path,
+    client: GitHubClient,
+    generated_at: str,
+) -> dict[str, typing.Any]:
+    contributors: dict[str, dict[str, typing.Any]] = {}
+    for identity in collect_contributor_identities(repository):
+        profile = search_github_profile(client, identity["email"]) or {}
+        login = profile.get("login")
+        contributor_key = login.casefold() if login else identity["email"]
+        if contributor_key in contributors:
+            continue
+        contributors[contributor_key] = {
+            "name": identity["name"],
+            "login": login,
+            "avatar_url": profile.get("avatar_url"),
+            "profile_url": profile.get("profile_url"),
+        }
+    return {
+        "generated_at": generated_at,
+        "source": "https://github.com/codingjoe/django.health",
+        "contributors": sorted(
+            contributors.values(),
+            key=lambda contributor: contributor["name"].casefold(),
+        ),
+    }
+
+
 def fetch_code_history(
     cache_directory: Path, generated_at: str
 ) -> tuple[
@@ -2994,6 +3108,31 @@ def fetch_dsf_filings() -> list[dict[str, typing.Any]]:
     return filings
 
 
+def calculate_previous_month_end(value: dt.date) -> dt.date:
+    return value.replace(day=1) - dt.timedelta(days=1)
+
+
+def create_month_end_balances(
+    meeting_balances: dict[str, float],
+) -> list[dict[str, typing.Any]]:
+    """
+    Date treasurer balances at the month end they report.
+
+    Each board meeting reports the balance at the end of the previous month.
+    January minutes match the prior year-end assets on Form 990. When two
+    meetings report the same month end, the later meeting wins.
+    """
+    balances: dict[str, dict[str, typing.Any]] = {}
+    for meeting_date, balance in sorted(meeting_balances.items()):
+        month_end = calculate_previous_month_end(dt.date.fromisoformat(meeting_date))
+        balances[format_date(month_end)] = {
+            "date": format_date(month_end),
+            "meeting_date": meeting_date,
+            "balance": balance,
+        }
+    return [balances[date] for date in sorted(balances)]
+
+
 def fetch_dsf_board_minutes() -> dict[str, typing.Any]:
     raw, _ = send_http_request(DSF_MINUTES_ARCHIVE_URL)
     balances: dict[str, float] = {}
@@ -3022,10 +3161,7 @@ def fetch_dsf_board_minutes() -> dict[str, typing.Any]:
     if not balances:
         raise FundingDataError
     return {
-        "balances": [
-            {"date": date, "balance": balance}
-            for date, balance in sorted(balances.items())
-        ],
+        "balances": create_month_end_balances(balances),
         "fundraising_history": [
             {"year": year, "raised": amount}
             for year, amount in sorted(fundraising.items())
@@ -3380,12 +3516,21 @@ def main() -> int:
     now = dt.datetime.now(dt.UTC)
     today = now.date()
     generated_at = format_timestamp(now)
-    output_dir = Path(__file__).resolve().parent.parent / "site" / "data"
+    repository_root = Path(__file__).resolve().parent.parent
+    output_dir = repository_root / "site" / "data"
     cache_directory = get_cache_directory()
     client = GitHubClient(token)
     with CacheLock(cache_directory):
         cache_state = get_cache_state(cache_directory)
         source_states = cache_state.get("sources", {})
+
+        log("Collecting project contributors...")
+        contributors_payload = create_contributors_data(
+            repository_root,
+            client,
+            generated_at,
+        )
+        log(f"  Project contributors: {len(contributors_payload['contributors'])}")
 
         log("Fetching django organization repositories...")
         repositories = fetch_organization_repositories(client)
@@ -3536,9 +3681,11 @@ def main() -> int:
                 "critical_projects": critical_projects["summary"][
                     "critical_project_count"
                 ],
+                "project_contributors": len(contributors_payload["contributors"]),
             },
         }
 
+        write_json(output_dir / "contributors.json", contributors_payload)
         write_json(output_dir / "github.json", github_payload)
         write_json(output_dir / "trac.json", trac_data)
         write_json(output_dir / "events.json", events_payload)

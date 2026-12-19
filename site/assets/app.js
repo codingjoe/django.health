@@ -3750,6 +3750,78 @@ function renderSummary(data) {
     `
 }
 
+function getInitials(name) {
+  const nameParts = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+  if (nameParts.length === 0) return "?"
+  return nameParts
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("")
+}
+
+function createContributorInitials(name) {
+  const initials = document.createElement("span")
+  initials.className = "contributor-initials"
+  initials.setAttribute("aria-hidden", "true")
+  initials.textContent = getInitials(name)
+  return initials
+}
+
+function createContributorItem(contributor) {
+  const name = contributor.name || contributor.login || "Contributor"
+  const listItem = document.createElement("li")
+  listItem.className = "contributor-item"
+  const avatar = document.createElement(contributor.profile_url ? "a" : "span")
+  avatar.className = "contributor-avatar"
+  avatar.title = name
+  avatar.setAttribute("aria-label", contributor.profile_url ? `${name} on GitHub` : name)
+  if (contributor.profile_url) {
+    avatar.href = contributor.profile_url
+    avatar.target = "_blank"
+    avatar.rel = "noopener"
+  }
+  if (contributor.avatar_url) {
+    const avatarImage = document.createElement("img")
+    avatarImage.src = contributor.avatar_url
+    avatarImage.alt = ""
+    avatarImage.width = 60
+    avatarImage.height = 60
+    avatarImage.loading = "lazy"
+    avatarImage.decoding = "async"
+    avatarImage.addEventListener("error", () => {
+      avatarImage.replaceWith(createContributorInitials(name))
+    })
+    avatar.append(avatarImage)
+  } else {
+    avatar.append(createContributorInitials(name))
+  }
+  listItem.append(avatar)
+  return listItem
+}
+
+async function fetchContributorsData() {
+  try {
+    const response = await fetch("./data/contributors.json", { cache: "no-store" })
+    if (!response.ok) return null
+    return await response.json()
+  } catch (error) {
+    console.warn("Failed to load contributors.json", error)
+    return null
+  }
+}
+
+function renderContributors(data) {
+  const group = document.getElementById("contributor-group")
+  const list = document.getElementById("contributor-list")
+  if (!group || !list) return
+  const contributors = data?.contributors || []
+  list.replaceChildren(...contributors.map(createContributorItem))
+  group.hidden = contributors.length === 0
+}
+
 function createOpenItemsHtml(items, emptyText) {
   if (!items || !items.length) {
     return `<div class="proposal-item"><span style="color: var(--muted); font-size: 0.82rem">${escapeHtml(emptyText || "No open items.")}</span></div>`
@@ -4257,9 +4329,11 @@ async function boot() {
   bindDataNotesDialog()
   enhanceHeadings()
   try {
+    const contributorsRequest = fetchContributorsData()
     await fetchDashboardData()
     renderSummary(state.data)
     renderProposals(state.data)
+    renderContributors(await contributorsRequest)
     enhanceHeadings()
     renderCharts()
     scrollToHash()

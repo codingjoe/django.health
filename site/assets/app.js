@@ -143,6 +143,7 @@ const DATA_NOTES = {
     "Uses treasurer-reported USD balances in DSF board meeting minutes from django/dsf-minutes.",
     "Series covers January 2019 through November 2026. Some meetings are missing and values are unaudited.",
     "Balances are rounded to whole dollars in some minutes.",
+    "The tile change compares the average reported balance over the last 12 months with the 12 months before. Single monthly balances swing with payment timing.",
   ],
   "critical-project-funding": [
     "Projects are the top 30 Django ecosystem packages by share of Django Probe projects with the package installed.",
@@ -2496,6 +2497,46 @@ function createFundingSpendingOption(colors, report) {
   }
 }
 
+const BALANCE_AVERAGE_WINDOW_MONTHS = 12
+const BALANCE_AVERAGE_MIN_REPORTS = 6
+
+function getBalanceMonthIndex(date) {
+  const match = /^(\d{4})-(\d{2})/.exec(date || "")
+  return match ? Number(match[1]) * 12 + Number(match[2]) - 1 : null
+}
+
+function summarizeBalanceWindow(rows, startMonth, endMonth) {
+  const windowRows = rows.filter((row) => row.month > startMonth && row.month <= endMonth)
+  if (windowRows.length < BALANCE_AVERAGE_MIN_REPORTS) return null
+  const total = windowRows.reduce((sum, row) => sum + row.balance, 0)
+  return {
+    average: total / windowRows.length,
+    count: windowRows.length,
+    first: windowRows[0].date,
+    last: windowRows.at(-1).date,
+  }
+}
+
+function calculateBalanceAverageChange(history, latest) {
+  const latestMonth = getBalanceMonthIndex(latest?.date)
+  if (latestMonth == null) return null
+  const rows = (history || [])
+    .map((row) => ({ ...row, month: getBalanceMonthIndex(row.date) }))
+    .filter((row) => row.month != null && Number.isFinite(row.balance))
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const span = BALANCE_AVERAGE_WINDOW_MONTHS
+  const current = summarizeBalanceWindow(rows, latestMonth - span, latestMonth)
+  const previous = summarizeBalanceWindow(rows, latestMonth - 2 * span, latestMonth - span)
+  if (!current || !previous) return null
+  const delta = current.average - previous.average
+  return {
+    current,
+    previous,
+    delta,
+    share: previous.average ? delta / previous.average : null,
+  }
+}
+
 function createFundingBalanceOption(colors, history) {
   const rows = history || []
   if (!rows.length) return createEmptyChartOption(colors, "No DSF balance history is available")
@@ -3454,41 +3495,18 @@ function renderSummary(data) {
     const sponsors = funding.github_sponsor_page || {}
     const critical = funding.critical_projects || {}
     const criticalSummary = critical.summary || {}
-    let previousBalance = null
-    if (latestBalance && balanceHistory.length > 1) {
-      const latestTime = Date.parse(`${latestBalance.date}T00:00:00Z`)
-      const targetTime = latestTime - 365 * 24 * 60 * 60 * 1000
-      let closestDiff = Infinity
-      for (const row of balanceHistory.slice(0, -1)) {
-        const rowTime = Date.parse(`${row.date}T00:00:00Z`)
-        if (!Number.isFinite(rowTime)) continue
-        const diff = Math.abs(rowTime - targetTime)
-        if (diff < closestDiff) {
-          closestDiff = diff
-          previousBalance = row
-        }
-      }
-    }
-    const balanceChange =
-      latestBalance && previousBalance ? latestBalance.balance - previousBalance.balance : null
-    const balanceChangeShare =
-      balanceChange != null && previousBalance.balance
-        ? balanceChange / previousBalance.balance
-        : null
+    const balanceChange = calculateBalanceAverageChange(balanceHistory, latestBalance)
     const balanceChangeSign =
-      balanceChange == null || balanceChange === 0 ? "" : balanceChange > 0 ? "+" : "-"
-    const balanceDeltaTitle =
-      previousBalance && latestBalance && balanceChange != null
-        ? `${balanceChangeSign}${formatCurrency(Math.abs(balanceChange))} over 12 months (${balanceChangeSign}${formatPercent(Math.abs(balanceChangeShare || 0))}) from ${formatIsoDate(previousBalance.date)} to ${formatIsoDate(latestBalance.date)}`
-        : ""
-    const balanceDeltaHtml =
-      balanceChange == null
-        ? ""
-        : `<sub class="stat-delta delta-${balanceChange >= 0 ? "good" : "bad"}" title="${escapeHtml(balanceDeltaTitle)}">${balanceChangeSign}${escapeHtml(formatCurrency(Math.abs(balanceChange)))}</sub>`
-    const balanceChangeSub =
-      previousBalance && latestBalance && balanceChange != null
-        ? `${balanceChangeSign}${escapeHtml(formatPercent(Math.abs(balanceChangeShare || 0)))} over 12 months`
-        : ""
+      balanceChange == null || balanceChange.delta === 0 ? "" : balanceChange.delta > 0 ? "+" : "-"
+    const balanceDeltaTitle = balanceChange
+      ? `${balanceChangeSign}${formatCurrency(Math.abs(balanceChange.delta))} (${balanceChangeSign}${formatPercent(Math.abs(balanceChange.share || 0))}) average balance. ${formatCurrency(balanceChange.current.average)} across ${balanceChange.current.count} reports from ${formatIsoDate(balanceChange.current.first)} to ${formatIsoDate(balanceChange.current.last)}, compared with ${formatCurrency(balanceChange.previous.average)} across ${balanceChange.previous.count} reports from ${formatIsoDate(balanceChange.previous.first)} to ${formatIsoDate(balanceChange.previous.last)}.`
+      : ""
+    const balanceDeltaHtml = balanceChange
+      ? `<sub class="stat-delta delta-${balanceChange.delta >= 0 ? "good" : "bad"}" title="${escapeHtml(balanceDeltaTitle)}">${balanceChangeSign}${escapeHtml(formatCurrency(Math.abs(balanceChange.delta)))}</sub>`
+      : ""
+    const balanceChangeSub = balanceChange
+      ? `${balanceChangeSign}${escapeHtml(formatPercent(Math.abs(balanceChange.share || 0)))} 12-month average vs prior year`
+      : ""
     const paceGap = Number(fundraising.pace_gap)
     const paceLabel = !Number.isFinite(paceGap)
       ? "Pace unavailable"

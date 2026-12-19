@@ -1024,7 +1024,7 @@ main h3[id],
   font-size: 0.85rem;
 }
 
-.data-dialog {
+.data-notes-dialog {
   inline-size: min(560px, calc(100% - 32px));
   max-block-size: min(80vb, 640px);
   padding: 0;
@@ -1040,13 +1040,13 @@ main h3[id],
   }
 }
 
-.data-dialog-inner {
+.data-notes-dialog-inner {
   max-block-size: inherit;
   overflow: auto;
   padding: 20px 22px 18px;
 }
 
-.data-dialog-head {
+.data-notes-dialog-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -1060,7 +1060,7 @@ main h3[id],
   }
 }
 
-.data-dialog-close {
+.data-notes-dialog-close {
   display: grid;
   place-items: center;
   flex: none;
@@ -1088,14 +1088,14 @@ main h3[id],
   }
 }
 
-.data-dialog-sources {
+.data-notes-dialog-sources {
   margin: 0 0 10px;
   color: var(--muted);
   font-size: 0.8rem;
   font-weight: 650;
 }
 
-.data-dialog-notes {
+.data-notes-dialog-notes {
   display: grid;
   gap: 6px;
   margin: 0;
@@ -1109,7 +1109,7 @@ main h3[id],
   }
 }
 
-.data-dialog-updated {
+.data-notes-dialog-updated {
   margin: 14px 0 0;
   padding-block-start: 12px;
   border-block-start: 1px solid var(--border);

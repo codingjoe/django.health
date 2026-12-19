@@ -146,42 +146,43 @@ function escapeHtml(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => HTML_ESCAPES[char])
 }
 
-function createSourceTag(color, source, notesKey, title) {
+function createDataSourceTag(color, source, notesKey, title) {
   return `<button type="button" class="tag tag-button ${escapeHtml(color)}" data-notes="${escapeHtml(notesKey)}" aria-label="Data notes for ${escapeHtml(title)}"><span>${escapeHtml(source)}</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg></button>`
 }
 
-function openDataDialog(notesKey, trigger) {
-  const dialog = document.getElementById("data-dialog")
+function openDataNotesDialog(notesKey, sourceButton) {
+  const dialog = document.getElementById("data-notes-dialog")
   const notes = DATA_NOTES[notesKey]
   if (!dialog || !notes) return
-  const card = trigger.closest(".card")
+  const card = sourceButton.closest(".card")
   const title = card?.querySelector("h3")?.textContent?.trim() || "Data notes"
-  const source = trigger.querySelector("span")?.textContent?.trim() || trigger.textContent.trim()
-  document.getElementById("data-dialog-title").textContent = title
-  document.getElementById("data-dialog-sources").textContent = `Data source: ${source}`
-  document.getElementById("data-dialog-notes").replaceChildren(
+  const source =
+    sourceButton.querySelector("span")?.textContent?.trim() || sourceButton.textContent.trim()
+  document.getElementById("data-notes-dialog-title").textContent = title
+  document.getElementById("data-notes-dialog-sources").textContent = `Data source: ${source}`
+  document.getElementById("data-notes-dialog-notes").replaceChildren(
     ...notes.map((note) => {
-      const item = document.createElement("li")
-      item.textContent = note
-      return item
+      const noteItem = document.createElement("li")
+      noteItem.textContent = note
+      return noteItem
     }),
   )
   const generatedAt = state.data?.meta?.generated_at
-  document.getElementById("data-dialog-updated").textContent = generatedAt
+  document.getElementById("data-notes-dialog-updated").textContent = generatedAt
     ? `Updated daily at 00:00 UTC from public Django sources. Last update: ${formatUtcDate(generatedAt)}.`
     : "Updated daily at 00:00 UTC from public Django sources."
   dialog.showModal()
 }
 
-function bindDataDialogs() {
+function bindDataNotesDialog() {
   document.addEventListener("click", (event) => {
-    const trigger = event.target.closest("[data-notes]")
-    if (!trigger) return
-    openDataDialog(trigger.dataset.notes, trigger)
+    const sourceButton = event.target.closest("[data-notes]")
+    if (!sourceButton) return
+    openDataNotesDialog(sourceButton.dataset.notes, sourceButton)
   })
-  const dialog = document.getElementById("data-dialog")
+  const dialog = document.getElementById("data-notes-dialog")
   if (!dialog) return
-  dialog.querySelector("[data-dialog-close]")?.addEventListener("click", () => dialog.close())
+  dialog.querySelector("[data-notes-dialog-close]")?.addEventListener("click", () => dialog.close())
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close()
   })
@@ -2775,7 +2776,7 @@ function renderProposals(data) {
             <h3>Combined process</h3>
             <p>Combines New Features board stages and DEP stages into one process.</p>
           </div>
-          ${createSourceTag("blue", "GitHub", "chart-pipeline-waterfall", "Combined process")}
+          ${createDataSourceTag("blue", "GitHub", "chart-pipeline-waterfall", "Combined process")}
         </div>
         <div class="stat-inline">
           <div class="mini-stat"><span class="mini-label">Board items</span><span class="mini-value">${formatCount(board.total)}</span><span class="mini-sub">${formatCount(board.open)} open · ${formatCount(board.done)} done</span></div>
@@ -2792,7 +2793,7 @@ function renderProposals(data) {
             <h3>Labels on open new feature ideas</h3>
             <p>Top labels on open issues in django/new-features each month since April 2025. One issue can have more than one label.</p>
           </div>
-          ${createSourceTag("blue", "GitHub", "chart-feature-labels", "Labels on open new feature ideas")}
+          ${createDataSourceTag("blue", "GitHub", "chart-feature-labels", "Labels on open new feature ideas")}
         </div>
         <div class="chart compact" id="chart-feature-labels"></div>
       </article>
@@ -2802,7 +2803,7 @@ function renderProposals(data) {
             <h3>Open Trac new feature tickets</h3>
             <p>Accepted new feature tickets must first pass the New Features board or a DEP.</p>
           </div>
-          ${createSourceTag("green", "Trac", "chart-nf-open", "Open Trac new feature tickets")}
+          ${createDataSourceTag("green", "Trac", "chart-nf-open", "Open Trac new feature tickets")}
         </div>
         <div class="chart compact" id="chart-nf-open"></div>
       </article>
@@ -2812,7 +2813,7 @@ function renderProposals(data) {
             <h3><a href="${escapeHtml(deps.html_url)}" target="_blank" rel="noopener">${escapeHtml(deps.full_name)}</a></h3>
             <p>${escapeHtml(deps.description || "Django Enhancement Proposals")}. Current DEP stages from the DEP repository directories.</p>
           </div>
-          ${createSourceTag("blue", "GitHub", "deps-card", "django/deps")}
+          ${createDataSourceTag("blue", "GitHub", "deps-card", "django/deps")}
         </div>
         <div class="proposal-stats">
           <div class="proposal-stat"><div class="label">Final</div><div class="value">${formatCount(stageCount("final"))}</div></div>
@@ -2830,7 +2831,7 @@ function renderProposals(data) {
             <h3><a href="${escapeHtml(newFeatures.html_url)}" target="_blank" rel="noopener">${escapeHtml(newFeatures.full_name)}</a></h3>
             <p>${escapeHtml(newFeatures.description || "New feature proposals")}. Current board stages from the public <a class="inline-link" href="${escapeHtml(board.url)}" target="_blank" rel="noopener">New Features board</a>.</p>
           </div>
-          ${createSourceTag("blue", "GitHub", "new-features-card", "django/new-features")}
+          ${createDataSourceTag("blue", "GitHub", "new-features-card", "django/new-features")}
         </div>
         <div class="proposal-stats">
           <div class="proposal-stat"><div class="label">Open on board</div><div class="value">${formatCount(board.open)}</div></div>
@@ -3181,7 +3182,7 @@ function scrollToHash() {
 
 async function boot() {
   bindControls()
-  bindDataDialogs()
+  bindDataNotesDialog()
   enhanceHeadings()
   try {
     await fetchDashboardData()

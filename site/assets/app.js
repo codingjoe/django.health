@@ -37,6 +37,25 @@ function formatCompactCount(value) {
   })
 }
 
+function formatSiCount(value, options) {
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric)) return "n/a"
+  const maximumFractionDigits = options?.maximumFractionDigits ?? 1
+  const absolute = Math.abs(numeric)
+  const units = [
+    ["T", 1e12],
+    ["G", 1e9],
+    ["M", 1e6],
+    ["k", 1e3],
+  ]
+  for (const [suffix, factor] of units) {
+    if (absolute >= factor) {
+      return `${formatLocalizedValue(numeric / factor, { maximumFractionDigits })}${suffix}`
+    }
+  }
+  return formatLocalizedValue(numeric, { maximumFractionDigits: 0 })
+}
+
 function formatPercent(value) {
   if (value == null || Number.isNaN(value)) return "n/a"
   return `${formatLocalizedValue(value * 100, { maximumFractionDigits: 1 })}%`
@@ -123,7 +142,7 @@ function getChartColors() {
 }
 
 async function fetchDashboardData() {
-  const names = ["meta", "github", "trac", "events", "proposals", "scatter"]
+  const names = ["meta", "github", "trac", "events", "proposals", "scatter", "code_half_life"]
   const entries = await Promise.all(
     names.map(async (name) => {
       const response = await fetch(`./data/${name}.json`, { cache: "no-store" })
@@ -1756,6 +1775,115 @@ function createTriageQueuesOption(colors, trac) {
   )
 }
 
+function createCodeHalfLifeOption(colors, data) {
+  const versions = data?.versions || []
+  const shipped = data?.shipped_kloc || []
+  if (!versions.length) {
+    return createEmptyChartOption(colors, "No code half-life data")
+  }
+
+  const cells = []
+  for (let cohortIndex = 0; cohortIndex < versions.length; cohortIndex += 1) {
+    const row = data.survival_kloc?.[cohortIndex] || []
+    const total = shipped[cohortIndex]
+    for (let releaseIndex = 0; releaseIndex < row.length; releaseIndex += 1) {
+      const surviving = row[releaseIndex]
+      if (surviving == null || !total) continue
+      const share = Math.min(100, Math.max(0, (surviving / total) * 100))
+      const lines = Math.round(surviving * 1000)
+      cells.push([releaseIndex, cohortIndex, Number(share.toFixed(1)), lines])
+    }
+  }
+
+  const heatColors = ["#f87171", "#fbbf24", "#34d399", "#22d3ee", "#60a5fa"]
+  const labelColor = "#08120d"
+  const baseOption = {
+    animationDuration: 500,
+    grid: { left: 12, right: 20, top: 18, bottom: 44, containLabel: true },
+    tooltip: {
+      ...createTooltipBase(colors, "item"),
+      formatter: (tooltipItems) => {
+        const [releaseIndex, cohortIndex, share, lines] = tooltipItems.value || []
+        const cohort = versions[cohortIndex]
+        const release = versions[releaseIndex]
+        const total = shipped[cohortIndex]
+        const rowStyle =
+          "display:flex;align-items:baseline;justify-content:space-between;gap:28px;min-width:240px;line-height:1.6"
+        const labelStyle = `color:${colors.muted}`
+        return `<div style="font-weight:750;margin-bottom:4px">Django ${escapeHtml(cohort)} → ${escapeHtml(release)}</div><div style="${rowStyle}"><span style="${labelStyle}">Newly added lines in ${escapeHtml(cohort)}</span><b>${formatSiCount(Math.round(total * 1000))} lines</b></div><div style="${rowStyle}"><span style="${labelStyle}">Still present in ${escapeHtml(release)}</span><b>${formatSiCount(lines)} lines</b></div><div style="${rowStyle}"><span style="${labelStyle}">Share still present</span><b>${formatLocalizedValue(share, { maximumFractionDigits: 0 })}%</b></div>`
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: versions,
+      name: "Later release",
+      nameLocation: "middle",
+      nameGap: 40,
+      nameTextStyle: { color: colors.muted, fontSize: 11 },
+      ...createAxisBase(colors),
+      splitLine: { show: false },
+      axisLabel: {
+        color: colors.muted,
+        fontSize: 10,
+        interval: 0,
+        rotate: 45,
+      },
+    },
+    yAxis: {
+      type: "category",
+      data: versions,
+      inverse: true,
+      ...createAxisBase(colors),
+      splitLine: { show: false },
+      axisLabel: {
+        color: colors.muted,
+        fontSize: 10,
+        interval: 0,
+      },
+    },
+    visualMap: {
+      show: false,
+      min: 0,
+      max: 100,
+      dimension: 2,
+      inRange: { color: heatColors },
+    },
+    series: [
+      {
+        name: "Share still present",
+        type: "heatmap",
+        data: cells,
+        label: {
+          show: true,
+          color: labelColor,
+          fontSize: 9,
+          fontWeight: 700,
+          formatter: (tooltipItems) => formatSiCount(tooltipItems.value[3]),
+        },
+        itemStyle: { borderWidth: 0 },
+        emphasis: {
+          itemStyle: { shadowBlur: 8, shadowColor: "rgba(0, 0, 0, 0.3)" },
+        },
+      },
+    ],
+  }
+  return createResponsiveOption(baseOption, [
+    {
+      query: { maxWidth: 760 },
+      option: {
+        series: [{ label: { show: false } }],
+        xAxis: {
+          nameGap: 32,
+          axisLabel: { interval: 2, rotate: 45, fontSize: 9 },
+        },
+        yAxis: {
+          axisLabel: { fontSize: 9 },
+        },
+      },
+    },
+  ])
+}
+
 function createScatterOption(colors, scatter) {
   const points = (scatter?.points || []).map((point) => [
     point.resolution_days,
@@ -2238,6 +2366,32 @@ function renderSummary(data) {
     `The chart groups current open Trac tickets by triage queue as of ${asOfDate}.`
   document.getElementById("scatter-description").textContent =
     `The chart matches fixed Trac tickets to merged django/django pull requests from the last 2 years as of ${asOfDate}. Both axes use a log scale.`
+  const codeHalfLife = data.code_half_life
+  if (codeHalfLife && document.getElementById("code-half-life-stats")) {
+    const versions = codeHalfLife.versions || []
+    const summary = codeHalfLife.summary || {}
+    const latestVersion = versions.at(-1) || ""
+    const latestShipped = (codeHalfLife.shipped_kloc || []).at(-1) || 0
+    document.getElementById("code-half-life-description").textContent =
+      `Each row is a Django feature release. It tracks the lines newly added in that release and how many remain in each later release through ${asOfDate}. The diagonal is 100%. Colors show the share still present. Hover a cell for details.`
+    document.getElementById("code-half-life-stats").innerHTML = `
+      <div class="mini-stat">
+        <span class="mini-label">Pooled half-life</span>
+        <span class="mini-value">${summary.half_life_releases == null ? "n/a" : `${formatLocalizedValue(summary.half_life_releases, { maximumFractionDigits: 1 })} releases`}</span>
+        <span class="mini-sub">Share falls below 50%</span>
+      </div>
+      <div class="mini-stat">
+        <span class="mini-label">Shipped in ${escapeHtml(latestVersion)}</span>
+        <span class="mini-value">${formatLocalizedValue(latestShipped, { maximumFractionDigits: 1 })} kLOC</span>
+        <span class="mini-sub">Formatting revisions excluded</span>
+      </div>
+      <div class="mini-stat">
+        <span class="mini-label">Current code</span>
+        <span class="mini-value">${formatLocalizedValue(summary.current_kloc || 0, { maximumFractionDigits: 1 })} kLOC</span>
+        <span class="mini-sub">${escapeHtml(versions[0] || "")} to ${escapeHtml(latestVersion)}</span>
+      </div>
+    `
+  }
   const calendarPoints = createCalendarSeries(data)
   const calendarCounts = calendarPoints.map((point) => point[1])
   const calendarTotal = calendarCounts.reduce((sum, value) => sum + value, 0)
@@ -2787,6 +2941,9 @@ function renderCharts() {
     }),
   )
   setChart("chart-resolution-scatter", (colors) => createScatterOption(colors, state.data.scatter))
+  setChart("chart-code-half-life", (colors) =>
+    createCodeHalfLifeOption(colors, state.data.code_half_life),
+  )
   setChart("chart-contributors", (colors) => createContributorsOption(colors, alignedData))
   setChart("chart-reviewers-submitters", (colors) =>
     createReviewersSubmittersOption(colors, alignedDjango),

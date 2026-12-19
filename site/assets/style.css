@@ -1148,6 +1148,61 @@ main h3[id],
   line-height: 1.5;
 }
 
+.funding-disclaimer {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  margin-block-end: 18px;
+  padding: 24px 26px;
+  border: 2px solid color-mix(in srgb, var(--amber) 55%, var(--border));
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--amber) 12%, var(--surface));
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+
+  .funding-disclaimer-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 52px;
+    block-size: 52px;
+    border-radius: 15px;
+    background: color-mix(in srgb, var(--amber) 18%, transparent);
+    color: var(--amber);
+
+    svg {
+      inline-size: 30px;
+      block-size: 30px;
+    }
+  }
+
+  .kicker {
+    color: var(--amber);
+  }
+
+  h3 {
+    margin: 4px 0 8px;
+    font-size: clamp(1.3rem, 2.4vi, 1.75rem);
+    line-height: 1.15;
+  }
+
+  p {
+    margin: 0;
+    max-inline-size: 82ch;
+    color: var(--text);
+    font-size: 0.95rem;
+    line-height: 1.55;
+  }
+}
+
+.funding-disclaimer-link {
+  color: var(--amber);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
 @media (width <= 1200px) {
   .stat-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1312,6 +1367,22 @@ main h3[id],
 
   .proposal-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .funding-disclaimer {
+    gap: 14px;
+    padding: 18px;
+
+    .funding-disclaimer-icon {
+      inline-size: 42px;
+      block-size: 42px;
+      border-radius: 12px;
+
+      svg {
+        inline-size: 24px;
+        block-size: 24px;
+      }
+    }
   }
 
 }

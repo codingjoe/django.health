@@ -1261,6 +1261,17 @@ main h3[id],
     }
   }
 
+  .card-head:has(.chart-toolbar + .chart-toolbar) {
+    grid-template-columns: minmax(0, 1fr);
+
+    & > .card-head-actions {
+      grid-column: 1;
+      grid-row: 3;
+      flex-wrap: wrap;
+      justify-self: start;
+    }
+  }
+
   .sponsor-panel {
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;

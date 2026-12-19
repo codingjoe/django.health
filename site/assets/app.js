@@ -610,55 +610,147 @@ function createChartImageUrl(chart) {
   })
 }
 
+function createChartImageFilename(id) {
+  return `${id.replace(/^chart-/, "django-health-")}.png`
+}
+
+function createChartImageBlob(chart) {
+  const binary = atob(createChartImageUrl(chart).split(",")[1])
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index)
+  }
+  return new Blob([bytes], { type: "image/png" })
+}
+
+function downloadChartImage(chart, id) {
+  const link = document.createElement("a")
+  link.href = createChartImageUrl(chart)
+  link.download = createChartImageFilename(id)
+  link.click()
+}
+
+function createChartShareData(id, element) {
+  const card = element.closest(".card")
+  const head = card?.querySelector(".card-head")
+  const heading = head?.querySelector("h3")
+  const subheading = element.closest(".funding-pie")?.querySelector("h4")?.textContent?.trim()
+  const cardTitle = heading?.textContent?.trim() || "Django community health"
+  const chartTitle = subheading ? `${cardTitle}: ${subheading}` : cardTitle
+  const description = head?.querySelector("p")?.textContent?.trim().replace(/\s+/g, " ") || ""
+  const hash = card?.id ? `#${card.id}` : `#${heading?.id || id}`
+  return {
+    chartTitle,
+    title: `${chartTitle} | django.health`,
+    description,
+    text: description ? `${chartTitle}\n\n${description}` : chartTitle,
+    url: `${globalThis.location.href.split("#")[0]}${hash}`,
+    hash,
+  }
+}
+
+function supportsChartShare() {
+  if (typeof navigator.share === "function" && typeof navigator.canShare === "function") {
+    try {
+      return navigator.canShare({
+        files: [new File([], "chart.png", { type: "image/png" })],
+      })
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
+async function shareChart(id) {
+  const chart = charts.get(id)
+  const element = document.getElementById(id)
+  if (!chart || !element) return
+  const data = createChartShareData(id, element)
+  const shareData = {
+    title: data.title,
+    text: `${data.text}\n\n${data.url}`,
+    files: [
+      new File([createChartImageBlob(chart)], createChartImageFilename(id), {
+        type: "image/png",
+      }),
+    ],
+  }
+  try {
+    if (navigator.canShare(shareData)) {
+      await navigator.share(shareData)
+      return
+    }
+    showToast("Could not share chart")
+  } catch (error) {
+    if (error?.name === "AbortError") return
+    showToast("Could not share chart")
+  }
+}
+
+function createChartActionButton(label, icon) {
+  const button = document.createElement("button")
+  button.type = "button"
+  button.className = "chart-action"
+  button.title = label
+  button.setAttribute("aria-label", label)
+  button.innerHTML = icon
+  return button
+}
+
 function ensureChartActions(id) {
   const element = document.getElementById(id)
   const head = element?.closest(".card")?.querySelector(".card-head")
   if (!head || head.querySelector(`[data-chart-actions="${id}"]`)) return
-  const actions = document.createElement("div")
-  actions.className = "card-head-actions"
-  const first = head.firstElementChild
-  const last = head.lastElementChild
-  if (last && last !== first) actions.append(last)
+  let actions = head.querySelector(":scope > .card-head-actions")
+  if (!actions) {
+    actions = document.createElement("div")
+    actions.className = "card-head-actions"
+    const first = head.firstElementChild
+    const last = head.lastElementChild
+    if (last && last !== first) actions.append(last)
+    head.append(actions)
+  }
   const toolbar = document.createElement("div")
   toolbar.className = "chart-toolbar"
   toolbar.dataset.chartActions = id
-  const copyImageButton = document.createElement("button")
-  copyImageButton.type = "button"
-  copyImageButton.className = "chart-action"
-  copyImageButton.title = "Copy chart image"
-  copyImageButton.setAttribute("aria-label", "Copy chart image")
-  copyImageButton.innerHTML =
-    '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  if (supportsChartShare()) {
+    const shareButton = createChartActionButton(
+      "Share chart",
+      '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m0 0L8 8m4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    )
+    shareButton.addEventListener("click", async () => {
+      await shareChart(id)
+    })
+    toolbar.append(shareButton)
+  }
+  const copyImageButton = createChartActionButton(
+    "Copy chart image",
+    '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  )
   copyImageButton.addEventListener("click", async () => {
     const chart = charts.get(id)
     if (!chart) return
     try {
-      const response = await fetch(createChartImageUrl(chart))
-      const blob = await response.blob()
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })])
+      await navigator.clipboard.write([
+        new ClipboardItem({ "image/png": createChartImageBlob(chart) }),
+      ])
       showToast("Chart image copied")
-    } catch (error) {
+    } catch {
       showToast("Could not copy image")
     }
   })
-  const saveButton = document.createElement("button")
-  saveButton.type = "button"
-  saveButton.className = "chart-action"
-  saveButton.title = "Download chart image"
-  saveButton.setAttribute("aria-label", "Download chart image")
-  saveButton.innerHTML =
-    '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  const saveButton = createChartActionButton(
+    "Download chart image",
+    '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  )
   saveButton.addEventListener("click", () => {
     const chart = charts.get(id)
     if (!chart) return
-    const link = document.createElement("a")
-    link.href = createChartImageUrl(chart)
-    link.download = `${id.replace(/^chart-/, "django-health-")}.png`
-    link.click()
+    downloadChartImage(chart, id)
   })
   toolbar.append(copyImageButton, saveButton)
   actions.append(toolbar)
-  head.append(actions)
 }
 
 function calculateDefaultZoomStart(dates, monthsBack) {

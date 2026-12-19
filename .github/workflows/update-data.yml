@@ -46,6 +46,8 @@ jobs:
         with:
           name: dashboard-data
           path: site/data
+      - name: Stamp asset versions
+        run: uv run scripts/stamp_asset_versions.py
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact

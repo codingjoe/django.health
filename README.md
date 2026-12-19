@@ -32,6 +32,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - DSF board minutes archive at https://github.com/django/dsf-minutes for balances and prior-year fundraising results.
 - GitHub Sponsors pages for django and critical project maintainers.
 - `.github/FUNDING.yml` files in critical project repositories for sponsor account discovery.
+- PyPI JSON API for repository URLs of critical project packages.
 - GitHub commit history for critical project repositories for 90-day active contributor counts.
 - Django Probe public stats API at https://djangoprobe.org/api/stats/ for critical project ranking.
 

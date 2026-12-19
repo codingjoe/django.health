@@ -62,6 +62,11 @@ DSF_MINUTES_ARCHIVE_URL = (
 GITHUB_BASE_URL = "https://github.com"
 GITHUB_RAW_BASE_URL = "https://raw.githubusercontent.com"
 GITHUB_SPONSORS_BASE_URL = "https://github.com/sponsors/"
+PYPI_PROJECT_URL_TEMPLATE = "https://pypi.org/pypi/{name}/json"
+GITHUB_REPOSITORY_PATTERN = re.compile(r"^https?://github\.com/([^/\s]+)/([^/\s#?]+)")
+GITHUB_NON_REPOSITORY_OWNERS = frozenset(
+    {"marketplace", "orgs", "settings", "sponsors", "topics"}
+)
 CRITICAL_PROJECT_ACTIVE_CONTRIBUTOR_DAYS = 90
 DJANGO_PROBE_STATS_URL = "https://djangoprobe.org/api/stats/keys/"
 DJANGO_PROBE_EXCLUDED_DEPENDENCY = "django-probe"
@@ -69,157 +74,20 @@ DJANGO_PROBE_DJANGO_DEPENDENCIES = frozenset(
     {"celery", "channels", "dj-database-url", "whitenoise", "wagtail"}
 )
 CRITICAL_PROJECT_COUNT = 30
-CRITICAL_PROJECT_CONFIG = {
-    "celery": {
-        "label": "Celery",
-        "github_sponsor_handle": "celery",
-        "repository": "celery/celery",
-    },
-    "django-allauth": {
-        "label": "django-allauth",
-        "github_sponsor_handle": "pennersr",
-        "repository": "pennersr/django-allauth",
-    },
-    "django-appconf": {
-        "label": "django-appconf",
-        "github_sponsor_handle": None,
-        "repository": "django-compressor/django-appconf",
-    },
-    "django-cors-headers": {
-        "label": "django-cors-headers",
-        "github_sponsor_handle": "adamchainz",
-        "repository": "adamchainz/django-cors-headers",
-    },
-    "django-countries": {
-        "label": "django-countries",
-        "github_sponsor_handle": None,
-        "repository": "SmileyChris/django-countries",
-    },
-    "django-crispy-forms": {
-        "label": "django-crispy-forms",
-        "github_sponsor_handle": None,
-        "repository": "django-crispy-forms/django-crispy-forms",
-    },
-    "django-csp": {
-        "label": "django-csp",
-        "github_sponsor_handle": None,
-        "repository": "mozilla/django-csp",
-    },
-    "django-debug-toolbar": {
-        "label": "Django Debug Toolbar",
-        "github_sponsor_handle": None,
-        "repository": "django-commons/django-debug-toolbar",
-    },
-    "django-environ": {
-        "label": "django-environ",
-        "github_sponsor_handle": "joke2k",
-        "repository": "joke2k/django-environ",
-    },
-    "django-extensions": {
-        "label": "django-extensions",
-        "github_sponsor_handle": None,
-        "repository": "django-extensions/django-extensions",
-    },
-    "django-filter": {
-        "label": "django-filter",
-        "github_sponsor_handle": None,
-        "repository": "carltongibson/django-filter",
-    },
-    "django-health-check": {
-        "label": "django-health-check",
-        "github_sponsor_handle": None,
-        "repository": "codingjoe/django-health-check",
-    },
-    "django-ipware": {
-        "label": "django-ipware",
-        "github_sponsor_handle": None,
-        "repository": "un33k/django-ipware",
-    },
-    "django-js-asset": {
-        "label": "django-js-asset",
-        "github_sponsor_handle": None,
-        "repository": "feincms/django-js-asset",
-    },
-    "django-mptt": {
-        "label": "django-mptt",
-        "github_sponsor_handle": None,
-        "repository": "django-mptt/django-mptt",
-    },
-    "django-ninja": {
-        "label": "Django Ninja",
-        "github_sponsor_handle": None,
-        "repository": "vitalik/django-ninja",
-    },
-    "django-prometheus": {
-        "label": "django-prometheus",
-        "github_sponsor_handle": None,
-        "repository": "django-commons/django-prometheus",
-    },
-    "django-redis": {
-        "label": "django-redis",
-        "github_sponsor_handle": None,
-        "repository": "jazzband/django-redis",
-    },
-    "django-storages": {
-        "label": "django-storages",
-        "github_sponsor_handle": None,
-        "repository": "jschneier/django-storages",
-    },
-    "django-stubs": {
-        "label": "django-stubs",
-        "github_sponsor_handle": "typeddjango",
-        "repository": "typeddjango/django-stubs",
-    },
-    "django-stubs-ext": {
-        "label": "django-stubs-ext",
-        "github_sponsor_handle": "typeddjango",
-        "repository": "typeddjango/django-stubs",
-    },
-    "django-taggit": {
-        "label": "django-taggit",
-        "github_sponsor_handle": None,
-        "repository": "jazzband/django-taggit",
-    },
-    "django-timezone-field": {
-        "label": "django-timezone-field",
-        "github_sponsor_handle": None,
-        "repository": "mfogel/django-timezone-field",
-    },
-    "dj-database-url": {
-        "label": "dj-database-url",
-        "github_sponsor_handle": None,
-        "repository": "django-commons/dj-database-url",
-    },
+CRITICAL_PROJECT_OVERRIDES = {
+    "celery": {"label": "Celery"},
+    "django-allauth": {"repository": "pennersr/django-allauth"},
+    "django-debug-toolbar": {"label": "Django Debug Toolbar"},
+    "django-ninja": {"label": "Django Ninja"},
+    "django-prometheus": {"repository": "django-commons/django-prometheus"},
+    "django-stubs": {"github_sponsor_handle": "typeddjango"},
+    "django-stubs-ext": {"github_sponsor_handle": "typeddjango"},
     "djangorestframework": {
         "label": "Django REST Framework",
         "github_sponsor_handle": "encode",
-        "repository": "encode/django-rest-framework",
     },
-    "drf-spectacular": {
-        "label": "drf-spectacular",
-        "github_sponsor_handle": None,
-        "repository": "tfranzel/drf-spectacular",
-    },
-    "drf-spectacular-sidecar": {
-        "label": "drf-spectacular-sidecar",
-        "github_sponsor_handle": None,
-        "repository": "tfranzel/drf-spectacular-sidecar",
-    },
-    "pytest-django": {
-        "label": "pytest-django",
-        "github_sponsor_handle": "pytest-dev",
-        "repository": "pytest-dev/pytest-django",
-    },
-    "social-auth-app-django": {
-        "label": "social-auth-app-django",
-        "github_sponsor_handle": None,
-        "repository": "python-social-auth/social-app-django",
-    },
-    "whitenoise": {
-        "label": "WhiteNoise",
-        "github_sponsor_handle": None,
-        "repository": "evansd/whitenoise",
-    },
+    "pytest-django": {"github_sponsor_handle": "pytest-dev"},
+    "whitenoise": {"label": "WhiteNoise"},
 }
 DSF_FUNDRAISING_PATTERN = re.compile(
     r"(\d+)% funded \$([\d,]+\.\d{2}) donated of a \$([\d,]+\.\d{2}) USD goal for (\d{4})"
@@ -3161,6 +3029,25 @@ def fetch_active_contributors(
     return len(contributors)
 
 
+def fetch_pypi_repository(name: str) -> str | None:
+    raw, _ = send_http_request(
+        PYPI_PROJECT_URL_TEMPLATE.format(name=urllib.parse.quote(name)),
+        headers={"Accept": "application/json"},
+    )
+    payload = json.loads(raw.decode("utf-8"))
+    info = payload.get("info") or {}
+    urls = list((info.get("project_urls") or {}).values())
+    urls.append(info.get("home_page"))
+    for url in urls:
+        if not isinstance(url, str):
+            continue
+        match = GITHUB_REPOSITORY_PATTERN.match(url.strip())
+        if not match or match.group(1).lower() in GITHUB_NON_REPOSITORY_OWNERS:
+            continue
+        return f"{match.group(1)}/{match.group(2).removesuffix('.git')}"
+    return None
+
+
 def is_django_ecosystem_dependency(name: str) -> bool:
     normalized = name.lower()
     return (
@@ -3243,8 +3130,8 @@ def fetch_critical_projects(
     sponsor_pages: dict[str, dict[str, typing.Any] | None] = {}
     rows = []
     for item in probe["items"]:
-        config = CRITICAL_PROJECT_CONFIG.get(item["name"], {})
-        repository = config.get("repository")
+        config = CRITICAL_PROJECT_OVERRIDES.get(item["name"], {})
+        repository = config.get("repository") or fetch_pypi_repository(item["name"])
         handles: list[str] = []
         configured_handle = config.get("github_sponsor_handle")
         if configured_handle:

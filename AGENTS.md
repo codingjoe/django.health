@@ -18,6 +18,7 @@ Static dashboard for Django community health. `site/` holds the static HTML, CSS
 - DSF board minutes archive (`https://github.com/django/dsf-minutes`): treasurer-reported balances and prior-year fundraising results. No authentication.
 - GitHub Sponsors pages for django and critical project maintainers: public sponsor counts, account type, and goal progress. No authentication.
 - GitHub commit history for critical project repositories: 90-day active contributor counts. Authenticate with `GITHUB_TOKEN`.
+- PyPI JSON API (`https://pypi.org/pypi/{package}/json`): project repository URLs for critical packages. No authentication.
 - `.github/FUNDING.yml` files in critical project repositories: listed sponsor accounts. No authentication.
 - Django Probe public stats API (`https://djangoprobe.org/api/stats/keys/`): project dependency usage for critical project ranking. No authentication.
 

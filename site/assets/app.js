@@ -100,11 +100,25 @@ const DATA_NOTES = {
   ],
   "chart-components": ["Shows a current snapshot of open Trac tickets by component."],
   "chart-code-half-life": [
-    "Comes from django/django git history and tracks Python files under django/ by feature release.",
-    "Each row counts lines newly added since the previous feature release and still present at that release.",
+    "The chart uses django/django git history. It tracks Python files under django/ by feature release and main.",
+    "Feature release tags such as 5.2, 6.0, and 6.1 define the release labels. The chart skips patch tags such as 5.2.1 and prerelease tags.",
+    "The chart uses the main branch history. It excludes patch release backports on stable branches. It assigns commits merged to main after a feature release to the next feature release. Commits after the latest feature release belong to main.",
+    "The main row and column show unreleased code changes after the latest feature release.",
+    "Each release row counts lines added since the previous release that remain at that release. The main row counts lines added since the latest feature release that remain on main.",
     "The 1.0 row includes all Python lines present at the 1.0 release.",
-    "Cells show how many lines remain in each later release. Colors show the share still present.",
-    "Formatting-only revisions in .git-blame-ignore-revs are excluded.",
+    "Cells show the count of lines that remain in each later release or main. Colors show the share that remains.",
+    "The chart excludes formatting-only revisions in .git-blame-ignore-revs.",
+  ],
+  "chart-contributor-tenure": [
+    "The chart uses django/django git history. It tracks commit authors for all files by feature release and main.",
+    "Feature release tags such as 5.2, 6.0, and 6.1 define the release labels. The chart skips patch tags such as 5.2.1 and prerelease tags.",
+    "The chart uses the main branch history. It excludes patch release backports on stable branches. It assigns commits merged to main after a feature release to the next feature release. Commits after the latest feature release belong to main.",
+    "The main row and column show unreleased commits after the latest feature release.",
+    "Each release row counts unique contributors who authored commits since the previous feature release. The main row counts contributors who authored commits on main since the latest feature release.",
+    "The 1.0 row includes all contributors present at the 1.0 release. The chart counts commits from a merged pull request in the feature release that merged it.",
+    "Mean tenure is the mean count of releases from the first commit to the last commit of a contributor. The count includes the first release and the last release. Mean tenure uses feature releases only.",
+    "Cells show the count of contributors from that row who also contributed in each later release or main. Colors show the share that also contributed.",
+    "The chart excludes bots. It identifies contributors by commit author email.",
   ],
   "chart-resolution-scatter": [
     "Matches fixed Trac tickets to merged django/django pull requests by ticket number in the pull request title.",
@@ -208,6 +222,7 @@ const DATA_SOURCES = {
   "chart-open-flags": [{ label: "Trac", url: TRAC_OPEN_QUERY_URL }],
   "chart-components": [{ label: "Trac", url: TRAC_OPEN_QUERY_URL }],
   "chart-code-half-life": [{ label: "Git history", url: GITHUB_DJANGO_URL }],
+  "chart-contributor-tenure": [{ label: "Git history", url: GITHUB_DJANGO_URL }],
   "chart-resolution-scatter": [
     { label: "Trac", url: TRAC_CLOSED_QUERY_URL },
     { label: "GitHub", url: GITHUB_DJANGO_PULLS_URL },
@@ -454,6 +469,7 @@ async function fetchDashboardData() {
     "scatter",
     "code_half_life",
     "funding",
+    "contributor_tenure",
   ]
   const entries = await Promise.all(
     names.map(async (name) => {
@@ -2582,15 +2598,19 @@ function createCriticalFundingOption(colors, critical) {
   }
 }
 
+function formatReleaseLocation(label) {
+  return label === "main" ? "on main" : `in ${escapeHtml(label)}`
+}
+
 function createCodeHalfLifeOption(colors, data) {
-  const versions = data?.versions || []
+  const labels = data?.labels || data?.versions || []
   const shippedKloc = data?.shipped_kloc || []
-  if (!versions.length) {
+  if (!labels.length) {
     return createEmptyChartOption(colors, "No code half-life data")
   }
 
   const cells = []
-  for (let cohortIndex = 0; cohortIndex < versions.length; cohortIndex += 1) {
+  for (let cohortIndex = 0; cohortIndex < labels.length; cohortIndex += 1) {
     const row = data.survival_kloc?.[cohortIndex] || []
     const totalKloc = shippedKloc[cohortIndex]
     for (let releaseIndex = 0; releaseIndex < row.length; releaseIndex += 1) {
@@ -2611,19 +2631,19 @@ function createCodeHalfLifeOption(colors, data) {
       ...createTooltipBase(colors, "item"),
       formatter: (tooltipItems) => {
         const [releaseIndex, cohortIndex, sharePercent, lineCount] = tooltipItems.value || []
-        const cohort = versions[cohortIndex]
-        const release = versions[releaseIndex]
+        const cohort = labels[cohortIndex]
+        const release = labels[releaseIndex]
         const totalKloc = shippedKloc[cohortIndex]
         const rowStyle =
           "display:flex;align-items:baseline;justify-content:space-between;gap:28px;min-width:240px;line-height:1.6"
         const labelStyle = `color:${colors.muted}`
-        return `<div style="font-weight:750;margin-bottom:4px">Django ${escapeHtml(cohort)} → ${escapeHtml(release)}</div><div style="${rowStyle}"><span style="${labelStyle}">Newly added lines in ${escapeHtml(cohort)}</span><b>${formatSiCount(Math.round(totalKloc * 1000))} lines</b></div><div style="${rowStyle}"><span style="${labelStyle}">Still present in ${escapeHtml(release)}</span><b>${formatSiCount(lineCount)} lines</b></div><div style="${rowStyle}"><span style="${labelStyle}">Share still present</span><b>${formatLocalizedValue(sharePercent, { maximumFractionDigits: 0 })}%</b></div>`
+        return `<div style="font-weight:750;margin-bottom:4px">Django ${escapeHtml(cohort)} → ${escapeHtml(release)}</div><div style="${rowStyle}"><span style="${labelStyle}">Newly added lines ${formatReleaseLocation(cohort)}</span><b>${formatSiCount(Math.round(totalKloc * 1000))} lines</b></div><div style="${rowStyle}"><span style="${labelStyle}">Still present ${formatReleaseLocation(release)}</span><b>${formatSiCount(lineCount)} lines</b></div><div style="${rowStyle}"><span style="${labelStyle}">Share that remains</span><b>${formatLocalizedValue(sharePercent, { maximumFractionDigits: 0 })}%</b></div>`
       },
     },
     xAxis: {
       type: "category",
-      data: versions,
-      name: "Later release",
+      data: labels,
+      name: "Later release or main",
       nameLocation: "middle",
       nameGap: 40,
       nameTextStyle: { color: colors.muted, fontSize: 11 },
@@ -2638,7 +2658,7 @@ function createCodeHalfLifeOption(colors, data) {
     },
     yAxis: {
       type: "category",
-      data: versions,
+      data: labels,
       inverse: true,
       ...createAxisBase(colors),
       splitLine: { show: false },
@@ -2657,7 +2677,131 @@ function createCodeHalfLifeOption(colors, data) {
     },
     series: [
       {
-        name: "Share still present",
+        name: "Share that remains",
+        type: "heatmap",
+        data: cells,
+        label: {
+          show: true,
+          color: labelColor,
+          fontSize: 9,
+          fontWeight: 700,
+          formatter: (tooltipItems) => formatSiCount(tooltipItems.value[3]),
+        },
+        itemStyle: { borderWidth: 0 },
+        emphasis: {
+          itemStyle: { shadowBlur: 8, shadowColor: "rgba(0, 0, 0, 0.3)" },
+        },
+      },
+    ],
+  }
+  return createResponsiveOption(baseOption, [
+    {
+      query: { maxWidth: 760 },
+      option: {
+        series: [{ label: { show: false } }],
+        xAxis: {
+          nameGap: 32,
+          axisLabel: { interval: 2, rotate: 45, fontSize: 9 },
+        },
+        yAxis: {
+          axisLabel: { fontSize: 9 },
+        },
+      },
+    },
+  ])
+}
+
+function createContributorCountDelta(currentCount, previousCount, previousVersion) {
+  if (!previousVersion) return ""
+  const delta = currentCount - previousCount
+  const className = delta > 0 ? "delta-good" : delta < 0 ? "delta-bad" : "delta-flat"
+  return ` <sub class="stat-delta ${className}" title="Compared with ${escapeHtml(previousVersion)} (${formatCount(previousCount)})">${delta > 0 ? "+" : delta < 0 ? "-" : ""}${formatCount(Math.abs(delta))}</sub>`
+}
+
+function createContributorTenureOption(colors, data) {
+  const labels = data?.labels || data?.versions || []
+  const releaseContributorCounts = data?.release_contributor_counts || []
+  if (!labels.length) {
+    return createEmptyChartOption(colors, "No contributor tenure data")
+  }
+
+  const cells = []
+  for (let releaseIndex = 0; releaseIndex < labels.length; releaseIndex += 1) {
+    const row = data.continuing_contributor_counts?.[releaseIndex] || []
+    const releaseContributorCount = releaseContributorCounts[releaseIndex]
+    for (let laterReleaseIndex = 0; laterReleaseIndex < row.length; laterReleaseIndex += 1) {
+      const continuingContributorCount = row[laterReleaseIndex]
+      if (continuingContributorCount == null || !releaseContributorCount) continue
+      const sharePercent = Math.min(
+        100,
+        Math.max(0, (continuingContributorCount / releaseContributorCount) * 100),
+      )
+      cells.push([
+        laterReleaseIndex,
+        releaseIndex,
+        Number(sharePercent.toFixed(1)),
+        continuingContributorCount,
+      ])
+    }
+  }
+
+  const heatColors = ["#f87171", "#fbbf24", "#34d399", "#22d3ee", "#60a5fa"]
+  const labelColor = "#08120d"
+  const baseOption = {
+    animationDuration: 500,
+    grid: { left: 12, right: 20, top: 18, bottom: 44, containLabel: true },
+    tooltip: {
+      ...createTooltipBase(colors, "item"),
+      formatter: (tooltipItems) => {
+        const [laterReleaseIndex, releaseIndex, sharePercent, continuingContributorCount] =
+          tooltipItems.value || []
+        const release = labels[releaseIndex]
+        const laterRelease = labels[laterReleaseIndex]
+        const releaseContributorCount = releaseContributorCounts[releaseIndex]
+        const rowStyle =
+          "display:flex;align-items:baseline;justify-content:space-between;gap:28px;min-width:240px;line-height:1.6"
+        const labelStyle = `color:${colors.muted}`
+        return `<div style="font-weight:750;margin-bottom:4px">Django ${escapeHtml(release)} → ${escapeHtml(laterRelease)}</div><div style="${rowStyle}"><span style="${labelStyle}">Contributors ${formatReleaseLocation(release)}</span><b>${formatCount(releaseContributorCount)}</b></div><div style="${rowStyle}"><span style="${labelStyle}">Also contributed ${formatReleaseLocation(laterRelease)}</span><b>${formatCount(continuingContributorCount)}</b></div><div style="${rowStyle}"><span style="${labelStyle}">Share of contributors</span><b>${formatLocalizedValue(sharePercent, { maximumFractionDigits: 0 })}%</b></div>`
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: labels,
+      name: "Later release or main",
+      nameLocation: "middle",
+      nameGap: 40,
+      nameTextStyle: { color: colors.muted, fontSize: 11 },
+      ...createAxisBase(colors),
+      splitLine: { show: false },
+      axisLabel: {
+        color: colors.muted,
+        fontSize: 10,
+        interval: 0,
+        rotate: 45,
+      },
+    },
+    yAxis: {
+      type: "category",
+      data: labels,
+      inverse: true,
+      ...createAxisBase(colors),
+      splitLine: { show: false },
+      axisLabel: {
+        color: colors.muted,
+        fontSize: 10,
+        interval: 0,
+      },
+    },
+    visualMap: {
+      show: false,
+      min: 0,
+      max: 100,
+      dimension: 2,
+      inRange: { color: heatColors },
+    },
+    series: [
+      {
+        name: "Share of contributors",
         type: "heatmap",
         data: cells,
         label: {
@@ -3187,9 +3331,10 @@ function renderSummary(data) {
     const versions = codeHalfLife.versions || []
     const summary = codeHalfLife.summary || {}
     const latestVersion = versions.at(-1) || ""
-    const latestShippedKloc = (codeHalfLife.shipped_kloc || []).at(-1) || 0
+    const latestShippedKloc =
+      versions.length > 0 ? (codeHalfLife.shipped_kloc || [])[versions.length - 1] || 0 : 0
     document.getElementById("code-half-life-description").textContent =
-      `Each row is a Django feature release. Lines added in that release are tracked across later releases. The diagonal is 100%. Colors show the share still present. Hover a cell for details.`
+      `Each row is a Django feature release or main. The chart tracks lines added to Python files under django/ in django/django during that release. It shows how many of those lines remain in each later release or main. The diagonal is 100%. Colors show the share that remains. The tooltip shows cell details.`
     document.getElementById("code-half-life-stats").innerHTML = `
       <div class="mini-stat">
         <span class="mini-label">Pooled half-life</span>
@@ -3356,6 +3501,38 @@ function renderSummary(data) {
         <span class="mini-label">No public sponsors</span>
         <span class="mini-value">${formatCount(summary.projects_with_no_public_sponsors)}</span>
         <span class="mini-sub">Top projects without sponsor accounts</span>
+      </div>
+    `
+  }
+  const contributorTenure = data.contributor_tenure
+  if (contributorTenure && document.getElementById("contributor-tenure-stats")) {
+    const versions = contributorTenure.versions || []
+    const summary = contributorTenure.summary || {}
+    const latestVersion = versions.at(-1) || ""
+    const previousVersion = versions.at(-2) || ""
+    const contributorCounts = contributorTenure.release_contributor_counts || []
+    const latestReleaseIndex = versions.length - 1
+    const latestContributorCount =
+      latestReleaseIndex >= 0 ? contributorCounts[latestReleaseIndex] || 0 : 0
+    const previousContributorCount =
+      latestReleaseIndex > 0 ? contributorCounts[latestReleaseIndex - 1] || 0 : 0
+    document.getElementById("contributor-tenure-description").textContent =
+      `Each row is a Django feature release or main. The chart tracks the people who authored commits in django/django during that release. It shows how many of them also contributed in each later release or main. The diagonal is 100%. Colors show the share that also contributed. The tooltip shows cell details.`
+    document.getElementById("contributor-tenure-stats").innerHTML = `
+      <div class="mini-stat">
+        <span class="mini-label">Mean tenure</span>
+        <span class="mini-value">${summary.mean_tenure_releases == null ? "n/a" : `${formatLocalizedValue(summary.mean_tenure_releases, { maximumFractionDigits: 1 })} releases`}</span>
+        <span class="mini-sub">First to last release</span>
+      </div>
+      <div class="mini-stat">
+        <span class="mini-label">Contributors in ${escapeHtml(latestVersion)}</span>
+        <span class="mini-value">${formatCount(latestContributorCount)}${createContributorCountDelta(latestContributorCount, previousContributorCount, previousVersion)}</span>
+        <span class="mini-sub">Unique commit authors</span>
+      </div>
+      <div class="mini-stat">
+        <span class="mini-label">Total contributors</span>
+        <span class="mini-value">${formatCount(summary.total_contributor_count || 0)}</span>
+        <span class="mini-sub">Across all history</span>
       </div>
     `
   }
@@ -3937,6 +4114,9 @@ function renderCharts() {
   setChart("chart-resolution-scatter", (colors) => createScatterOption(colors, state.data.scatter))
   setChart("chart-code-half-life", (colors) =>
     createCodeHalfLifeOption(colors, state.data.code_half_life),
+  )
+  setChart("chart-contributor-tenure", (colors) =>
+    createContributorTenureOption(colors, state.data.contributor_tenure),
   )
   setChart("chart-contributors", (colors) =>
     createContributorsOption(colors, alignedData, releases),

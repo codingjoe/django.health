@@ -33,7 +33,9 @@ GITHUB_GRAPHQL = "https://api.github.com/graphql"
 CODE_HALF_LIFE_REPOSITORY = "https://github.com/django/django.git"
 CODE_HALF_LIFE_PATHSPEC = ":(glob)django/**/*.py"
 CODE_HALF_LIFE_IGNORE_FILE = ".git-blame-ignore-revs"
+MAIN_BRANCH_LABEL = "main"
 CACHE_SCHEMA_VERSION = 1
+CODE_HISTORY_SCHEMA_VERSION = 4
 CACHE_DIRECTORY_ENVIRONMENT_VARIABLE = "DJANGO_HEALTH_CACHE_DIR"
 CACHE_DIRECTORY_NAME = "django-health"
 CACHE_LOCK_FILENAME = ".lock"
@@ -550,6 +552,15 @@ def is_bot(login: str | None) -> bool:
         "renovate",
         "web-flow",
     }
+
+
+def clean_contributor_email(email: str) -> str:
+    normalized_email = email.strip().lower()
+    local, separator, domain = normalized_email.partition("@")
+    if separator and domain == "users.noreply.github.com":
+        local = local.rsplit("+", 1)[-1]
+        return f"{local}@{domain}"
+    return normalized_email
 
 
 def classify_ai(body: str | None, labels: Iterable[str] = ()) -> str:
@@ -1610,6 +1621,10 @@ def deserialize_replay_state(payload: dict[str, typing.Any]) -> dict[str, typing
             str(key): str(value)
             for key, value in payload["fallback_origin_cohorts"].items()
         },
+        "contributors_by_release": {
+            str(version): {str(email) for email in emails}
+            for version, emails in payload["contributors_by_release"].items()
+        },
         "current_release_index": int(payload["current_release_index"]),
     }
 
@@ -1623,13 +1638,20 @@ def serialize_replay_state(state: dict[str, typing.Any]) -> dict[str, typing.Any
         "survival_line_counts": [list(row) for row in state["survival_line_counts"]],
         "commit_cohort_by_sha": dict(state["commit_cohort_by_sha"]),
         "fallback_origin_cohorts": dict(state["fallback_origin_cohorts"]),
+        "contributors_by_release": {
+            version: sorted(emails)
+            for version, emails in state["contributors_by_release"].items()
+        },
         "current_release_index": int(state["current_release_index"]),
     }
 
 
 def get_code_history_state(cache_directory: Path) -> dict[str, typing.Any] | None:
     payload = read_gzip_json(cache_directory / CODE_HISTORY_STATE_FILENAME)
-    if not isinstance(payload, dict) or payload.get("version") != CACHE_SCHEMA_VERSION:
+    if (
+        not isinstance(payload, dict)
+        or payload.get("version") != CODE_HISTORY_SCHEMA_VERSION
+    ):
         return None
     return payload
 
@@ -1643,7 +1665,7 @@ def create_code_history_state(
     replay_state: dict[str, typing.Any],
 ) -> dict[str, typing.Any]:
     return {
-        "version": CACHE_SCHEMA_VERSION,
+        "version": CODE_HISTORY_SCHEMA_VERSION,
         "processed_head_sha": processed_head_sha,
         "ignore_digest": ignore_digest,
         "versions": list(versions),
@@ -1681,6 +1703,11 @@ def resume_code_history(
         replay_state = deserialize_replay_state(cached_state["replay"])
         if len(replay_state["survival_line_counts"]) != old_count:
             return None
+        if set(replay_state["contributors_by_release"]) != {
+            *old_versions,
+            MAIN_BRANCH_LABEL,
+        }:
+            return None
         if not 0 <= replay_state["current_release_index"] <= old_count:
             return None
     except (KeyError, TypeError, ValueError) as exc:
@@ -1689,16 +1716,75 @@ def resume_code_history(
     return replay_state, processed_head_sha
 
 
-def create_code_half_life_data(  # noqa: C901
+def calculate_half_life_releases(
+    cohort_totals: list[int | float],
+    survival_rows: list[list[int | float | None]],
+) -> float | None:
+    def pooled_survival(age: int) -> float | None:
+        cohorts = [
+            index
+            for index, total in enumerate(cohort_totals)
+            if total > 0 and index + age < len(cohort_totals)
+        ]
+        if not cohorts:
+            return None
+        surviving = sum(survival_rows[index][index + age] or 0 for index in cohorts)
+        return surviving / sum(cohort_totals[index] for index in cohorts)
+
+    previous_ratio = pooled_survival(0)
+    if previous_ratio is None:
+        return None
+    if previous_ratio <= 0.5:
+        return 0.0
+    for age in range(1, len(cohort_totals)):
+        ratio = pooled_survival(age)
+        if ratio is None:
+            break
+        if ratio <= 0.5:
+            fraction = (
+                (previous_ratio - 0.5) / (previous_ratio - ratio)
+                if previous_ratio > ratio
+                else 0.0
+            )
+            return round(age - 1 + fraction, 1)
+        previous_ratio = ratio
+    return None
+
+
+def calculate_mean_tenure_releases(
+    versions: list[str],
+    contributors_by_release: dict[str, set[str]],
+) -> float:
+    first_release_by_contributor: dict[str, int] = {}
+    last_release_by_contributor: dict[str, int] = {}
+    for release_index, version in enumerate(versions):
+        for contributor in contributors_by_release[version]:
+            first_release_by_contributor.setdefault(contributor, release_index)
+            last_release_by_contributor[contributor] = release_index
+    if not first_release_by_contributor:
+        raise CodeHistoryError
+    total_tenure_releases = sum(
+        last_release_by_contributor[contributor] - first_release_index + 1
+        for contributor, first_release_index in first_release_by_contributor.items()
+    )
+    return round(total_tenure_releases / len(first_release_by_contributor), 1)
+
+
+def create_code_history_data(  # noqa: C901
     repository: Path,
     generated_at: str,
     cached_state: dict[str, typing.Any] | None = None,
-) -> tuple[dict[str, typing.Any], dict[str, typing.Any]]:
+) -> tuple[
+    dict[str, typing.Any],
+    dict[str, typing.Any],
+    dict[str, typing.Any],
+]:
     versions, snapshot_commit_shas, release_base_commit_shas = collect_feature_releases(
         repository
     )
     if not versions:
         raise CodeHistoryError
+    labels = [*versions, MAIN_BRANCH_LABEL]
     snapshot_indices_by_commit_sha: dict[str, list[int]] = collections.defaultdict(list)
     for index, commit_sha in enumerate(snapshot_commit_shas):
         snapshot_indices_by_commit_sha[commit_sha].append(index)
@@ -1719,6 +1805,12 @@ def create_code_half_life_data(  # noqa: C901
     if not first_parent_commits:
         raise CodeHistoryError
     head_sha = first_parent_commits[-1]
+    first_parent_positions = {
+        commit_sha: index for index, commit_sha in enumerate(first_parent_commits)
+    }
+    release_base_positions = [
+        first_parent_positions[commit_sha] for commit_sha in release_base_commit_shas
+    ]
 
     resume = None
     if cached_state is not None:
@@ -1745,6 +1837,7 @@ def create_code_half_life_data(  # noqa: C901
             "survival_line_counts": [[] for _ in versions],
             "commit_cohort_by_sha": {},
             "fallback_origin_cohorts": {},
+            "contributors_by_release": {label: set() for label in labels},
             "current_release_index": 0,
         }
         start_after_sha: str | None = None
@@ -1756,11 +1849,14 @@ def create_code_half_life_data(  # noqa: C901
     survival_line_counts: list[list[int]] = replay_state["survival_line_counts"]
     commit_cohort_by_sha: dict[str, str] = replay_state["commit_cohort_by_sha"]
     fallback_origin_cohorts: dict[str, str] = replay_state["fallback_origin_cohorts"]
+    contributors_by_release: dict[str, set[str]] = replay_state[
+        "contributors_by_release"
+    ]
     current_release_index = replay_state["current_release_index"]
     current_release = (
         versions[current_release_index]
         if current_release_index < len(versions)
-        else versions[-1]
+        else MAIN_BRANCH_LABEL
     )
     pending_patches: list[tuple[str | None, str | None]] = []
     current_commit_sha: str | None = None
@@ -1781,6 +1877,10 @@ def create_code_half_life_data(  # noqa: C901
             "survival_line_counts": [list(row) for row in survival_line_counts],
             "commit_cohort_by_sha": dict(commit_cohort_by_sha),
             "fallback_origin_cohorts": dict(fallback_origin_cohorts),
+            "contributors_by_release": {
+                version: set(emails)
+                for version, emails in contributors_by_release.items()
+            },
             "current_release_index": current_release_index,
         }
 
@@ -1827,7 +1927,8 @@ def create_code_half_life_data(  # noqa: C901
             if result.returncode == 0:
                 fallback_origin_cohorts[commit_sha] = version
                 return version
-        raise CodeHistoryError
+        fallback_origin_cohorts[commit_sha] = MAIN_BRANCH_LABEL
+        return MAIN_BRANCH_LABEL
 
     def blame_commit_shas(commit_sha: str, path: str) -> list[str]:
         output = run_git(
@@ -1952,10 +2053,68 @@ def create_code_half_life_data(  # noqa: C901
         for release_index in indices:
             record_snapshot(release_index)
         current_release_index = indices[-1] + 1
-        if current_release_index < len(versions):
-            current_release = versions[current_release_index]
+        current_release = (
+            versions[current_release_index]
+            if current_release_index < len(versions)
+            else MAIN_BRANCH_LABEL
+        )
+
+    def collect_contributors(start_after_sha: str | None) -> None:
+        commit_range = [] if start_after_sha is None else [f"{start_after_sha}..HEAD"]
+        result = subprocess.run(  # noqa: S603
+            create_git_command(
+                repository,
+                "log",
+                "--first-parent",
+                "--reverse",
+                "--format=\x1eCOMMIT\x1f%H\x1f%aE\x1f%P",
+                *commit_range,
+            ),
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        for line in result.stdout.split("\n"):
+            if not line.startswith("\x1eCOMMIT\x1f"):
+                continue
+            _, commit_sha, author_email, raw_parents = line.split("\x1f", 3)
+            release_index = bisect.bisect_left(
+                release_base_positions, first_parent_positions[commit_sha]
+            )
+            release_version = (
+                versions[release_index]
+                if release_index < len(versions)
+                else MAIN_BRANCH_LABEL
+            )
+            parent_shas = raw_parents.split()
+            contributor_emails: set[str] = set()
+            if len(parent_shas) > 1:
+                for parent_sha in parent_shas[1:]:
+                    side_result = subprocess.run(  # noqa: S603
+                        create_git_command(
+                            repository,
+                            "log",
+                            "--format=%aE",
+                            f"{parent_shas[0]}..{parent_sha}",
+                        ),
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                    )
+                    contributor_emails.update(side_result.stdout.splitlines())
+            if not contributor_emails:
+                contributor_emails.add(author_email)
+            for raw_email in contributor_emails:
+                email = clean_contributor_email(raw_email)
+                if email and not is_bot(email.partition("@")[0]):
+                    contributors_by_release[release_version].add(email)
 
     if start_after_sha != head_sha:
+        collect_contributors(start_after_sha)
         commit_range = [] if start_after_sha is None else [f"{start_after_sha}..HEAD"]
         process = subprocess.Popen(  # noqa: S603
             create_git_command(
@@ -2031,65 +2190,75 @@ def create_code_half_life_data(  # noqa: C901
 
     shipped_kloc: list[float] = []
     survival_kloc: list[list[float | None]] = []
-    for cohort_index in range(len(versions)):
-        row: list[float | None] = [None] * len(versions)
-        for release_index in range(cohort_index, len(versions)):
-            row[release_index] = round(
-                survival_line_counts[cohort_index][release_index - cohort_index] / 1000,
+    for release_index in range(len(versions)):
+        row: list[float | None] = [None] * len(labels)
+        for later_release_index in range(release_index, len(versions)):
+            row[later_release_index] = round(
+                survival_line_counts[release_index][later_release_index - release_index]
+                / 1000,
                 3,
             )
+        row[-1] = round(alive_line_counts[versions[release_index]] / 1000, 3)
         survival_kloc.append(row)
-        shipped_kloc.append(row[cohort_index] or 0.0)
+        shipped_kloc.append(row[release_index] or 0.0)
+    main_row: list[float | None] = [None] * len(labels)
+    main_row[-1] = round(alive_line_counts[MAIN_BRANCH_LABEL] / 1000, 3)
+    survival_kloc.append(main_row)
+    shipped_kloc.append(main_row[-1] or 0.0)
 
     if not any(shipped_kloc):
         raise CodeHistoryError
 
-    def pooled_survival(age: int) -> float | None:
-        cohorts = [
-            index
-            for index, shipped_kloc_value in enumerate(shipped_kloc)
-            if shipped_kloc_value > 0 and index + age < len(versions)
-        ]
-        if not cohorts:
-            return None
-        surviving_kloc = sum(
-            survival_kloc[index][index + age] or 0.0 for index in cohorts
-        )
-        return surviving_kloc / sum(shipped_kloc[index] for index in cohorts)
-
-    half_life_releases: float | None = None
-    previous_ratio = pooled_survival(0)
-    if previous_ratio is not None and previous_ratio <= 0.5:
-        half_life_releases = 0.0
-    elif previous_ratio is not None:
-        for age in range(1, len(versions)):
-            ratio = pooled_survival(age)
-            if ratio is None:
-                break
-            if ratio <= 0.5:
-                fraction = (
-                    (previous_ratio - 0.5) / (previous_ratio - ratio)
-                    if previous_ratio > ratio
-                    else 0.0
-                )
-                half_life_releases = round(age - 1 + fraction, 1)
-                break
-            previous_ratio = ratio
-
-    payload = {
+    code_half_life_payload = {
         "generated_at": generated_at,
         "source": "https://github.com/django/django",
         "scope": "Python files under django/",
         "versions": versions,
+        "labels": labels,
         "shipped_kloc": shipped_kloc,
         "survival_kloc": survival_kloc,
         "summary": {
-            "half_life_releases": half_life_releases,
+            "half_life_releases": calculate_half_life_releases(
+                shipped_kloc[: len(versions)],
+                [row[: len(versions)] for row in survival_kloc[: len(versions)]],
+            ),
             "current_kloc": round(
                 sum(len(origins) for origins in file_origins.values()) / 1000, 1
             ),
         },
     }
+
+    release_contributor_counts = [
+        len(contributors_by_release[label]) for label in labels
+    ]
+    continuing_contributor_counts: list[list[int | None]] = []
+    for release_index, release_label in enumerate(labels):
+        row: list[int | None] = [None] * len(labels)
+        release_contributors = contributors_by_release[release_label]
+        for later_release_index in range(release_index, len(labels)):
+            row[later_release_index] = len(
+                release_contributors
+                & contributors_by_release[labels[later_release_index]]
+            )
+        continuing_contributor_counts.append(row)
+    contributor_tenure_payload = {
+        "generated_at": generated_at,
+        "source": "https://github.com/django/django",
+        "scope": "All files",
+        "versions": versions,
+        "labels": labels,
+        "release_contributor_counts": release_contributor_counts,
+        "continuing_contributor_counts": continuing_contributor_counts,
+        "summary": {
+            "mean_tenure_releases": calculate_mean_tenure_releases(
+                versions, contributors_by_release
+            ),
+            "total_contributor_count": len(
+                set().union(*contributors_by_release.values())
+            ),
+        },
+    }
+
     cache_payload = create_code_history_state(
         processed_head_sha=head_sha,
         ignore_digest=ignore_digest,
@@ -2098,18 +2267,22 @@ def create_code_half_life_data(  # noqa: C901
         release_base_commit_shas=release_base_commit_shas,
         replay_state=capture_replay_state(),
     )
-    return payload, cache_payload
+    return code_half_life_payload, contributor_tenure_payload, cache_payload
 
 
-def fetch_code_half_life(
+def fetch_code_history(
     cache_directory: Path, generated_at: str
-) -> tuple[dict[str, typing.Any], dict[str, typing.Any]]:
+) -> tuple[
+    dict[str, typing.Any],
+    dict[str, typing.Any],
+    dict[str, typing.Any],
+]:
     repository = cache_directory / CODE_HISTORY_REPOSITORY_DIRECTORY
     reused_repository = prepare_django_repository(repository)
     cached_state = (
         get_code_history_state(cache_directory) if reused_repository else None
     )
-    return create_code_half_life_data(repository, generated_at, cached_state)
+    return create_code_history_data(repository, generated_at, cached_state)
 
 
 def create_resolution_scatter(
@@ -3237,13 +3410,14 @@ def main() -> int:
         log("Fetching Django release tags...")
         releases = fetch_django_releases(client)
 
-        log("Updating django/django code half-life...")
-        code_half_life, code_history_cache_payload = fetch_code_half_life(
-            cache_directory, generated_at
+        log("Updating django/django code history...")
+        code_half_life, contributor_tenure, code_history_cache_payload = (
+            fetch_code_history(cache_directory, generated_at)
         )
         log(
-            "  django/django code half-life: "
-            f"{len(code_half_life['versions'])} feature releases"
+            "  django/django code history: "
+            f"{len(code_half_life['versions'])} feature releases, "
+            f"{contributor_tenure['summary']['total_contributor_count']} contributors"
         )
 
         scatter_cutoff = today - dt.timedelta(days=730)
@@ -3361,6 +3535,9 @@ def main() -> int:
                 "scatter_points": len(scatter_points),
                 "reviews": reviews_stats["summary"]["total"],
                 "code_half_life_releases": len(code_half_life["versions"]),
+                "contributor_tenure_contributor_count": contributor_tenure["summary"][
+                    "total_contributor_count"
+                ],
                 "dsf_filings": len(dsf_filings),
                 "dsf_balance_points": len(dsf_balance_history),
                 "critical_projects": critical_projects["summary"][
@@ -3381,6 +3558,7 @@ def main() -> int:
             {"generated_at": generated_at, "points": scatter_points},
         )
         write_json(output_dir / "code_half_life.json", code_half_life)
+        write_json(output_dir / "contributor_tenure.json", contributor_tenure)
         write_json(
             output_dir / "funding.json",
             {

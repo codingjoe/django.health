@@ -3842,6 +3842,78 @@ function renderSummary(data) {
     `
 }
 
+function getInitials(name) {
+  const parts = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+  if (parts.length === 0) return "?"
+  return parts
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("")
+}
+
+function createContributorInitials(name) {
+  const initials = document.createElement("span")
+  initials.className = "contributor-initials"
+  initials.setAttribute("aria-hidden", "true")
+  initials.textContent = getInitials(name)
+  return initials
+}
+
+function createContributorItem(contributor) {
+  const name = contributor.name || contributor.login || "Contributor"
+  const item = document.createElement("li")
+  item.className = "contributor-item"
+  const element = document.createElement(contributor.url ? "a" : "span")
+  element.className = "contributor-avatar"
+  element.title = name
+  element.setAttribute("aria-label", contributor.url ? `${name} on GitHub` : name)
+  if (contributor.url) {
+    element.href = contributor.url
+    element.target = "_blank"
+    element.rel = "noopener"
+  }
+  if (contributor.avatar_url) {
+    const image = document.createElement("img")
+    image.src = contributor.avatar_url
+    image.alt = ""
+    image.width = 60
+    image.height = 60
+    image.loading = "lazy"
+    image.decoding = "async"
+    image.addEventListener("error", () => {
+      image.replaceWith(createContributorInitials(name))
+    })
+    element.append(image)
+  } else {
+    element.append(createContributorInitials(name))
+  }
+  item.append(element)
+  return item
+}
+
+async function fetchContributors() {
+  try {
+    const response = await fetch("./data/contributors.json", { cache: "no-store" })
+    if (!response.ok) return null
+    return await response.json()
+  } catch (error) {
+    console.warn("Failed to load contributors.json", error)
+    return null
+  }
+}
+
+function renderContributors(data) {
+  const group = document.getElementById("contributor-group")
+  const list = document.getElementById("contributor-list")
+  if (!group || !list) return
+  const contributors = data?.contributors || []
+  list.replaceChildren(...contributors.map(createContributorItem))
+  group.hidden = contributors.length === 0
+}
+
 function createOpenItemsHtml(items, emptyText) {
   if (!items || !items.length) {
     return `<div class="proposal-item"><span style="color: var(--muted); font-size: 0.82rem">${escapeHtml(emptyText || "No open items.")}</span></div>`
@@ -4349,9 +4421,11 @@ async function boot() {
   bindDataNotesDialog()
   enhanceHeadings()
   try {
+    const contributorsPromise = fetchContributors()
     await fetchDashboardData()
     renderSummary(state.data)
     renderProposals(state.data)
+    renderContributors(await contributorsPromise)
     enhanceHeadings()
     renderCharts()
     scrollToHash()

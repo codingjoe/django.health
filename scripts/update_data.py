@@ -546,9 +546,12 @@ def is_bot(login: str | None) -> bool:
     if lower.endswith("[bot]"):
         return True
     return lower in {
+        "actions",
+        "copilot",
         "copilot-pull-request-reviewer",
         "dependabot",
         "github-actions",
+        "noreply",
         "renovate",
         "web-flow",
     }
@@ -561,6 +564,24 @@ def clean_contributor_email(email: str) -> str:
         local = local.rsplit("+", 1)[-1]
         return f"{local}@{domain}"
     return normalized_email
+
+
+BOT_IDENTITY_PATTERN = re.compile(r"(?:^|[^a-z])bot(?:[^a-z]|$)|\[bot\]")
+CO_AUTHOR_PATTERN = re.compile(
+    r"^Co-authored-by:\s*(?P<name>[^<\n]+?)\s*<(?P<email>[^>\n]+)>\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def is_bot_identity(name: str, email: str) -> bool:
+    normalized_name = name.strip().lower()
+    normalized_email = clean_contributor_email(email)
+    local = normalized_email.partition("@")[0]
+    return (
+        is_bot(local)
+        or bool(BOT_IDENTITY_PATTERN.search(normalized_name))
+        or bool(BOT_IDENTITY_PATTERN.search(local))
+    )
 
 
 def classify_ai(body: str | None, labels: Iterable[str] = ()) -> str:
@@ -2270,6 +2291,100 @@ def create_code_history_data(  # noqa: C901
     return code_half_life_payload, contributor_tenure_payload, cache_payload
 
 
+def collect_contributor_identities(repository: Path) -> list[dict[str, str]]:
+    try:
+        output = run_git(
+            repository,
+            "log",
+            "--format=%x1e%aN%x1f%aE%x1f%B",
+            "HEAD",
+        )
+    except subprocess.CalledProcessError:
+        log("  Could not read local git history for contributors.")
+        return []
+    identities: dict[str, dict[str, str]] = {}
+    for record in output.split("\x1e"):
+        if not record.strip():
+            continue
+        name, _, fields = record.partition("\x1f")
+        email, _, message = fields.partition("\x1f")
+        candidates = [(name, email)]
+        candidates.extend(
+            (match.group("name"), match.group("email"))
+            for match in CO_AUTHOR_PATTERN.finditer(message)
+        )
+        for raw_name, raw_email in candidates:
+            contributor_name = raw_name.strip()
+            contributor_email = clean_contributor_email(raw_email)
+            if not contributor_name or not contributor_email:
+                continue
+            if is_bot_identity(contributor_name, contributor_email):
+                continue
+            identities.setdefault(
+                contributor_email,
+                {"name": contributor_name, "email": contributor_email},
+            )
+    return list(identities.values())
+
+
+def fetch_github_contributor(
+    client: GitHubClient,
+    email: str,
+) -> dict[str, str] | None:
+    local, _, domain = email.partition("@")
+    if domain == "users.noreply.github.com" and local:
+        if is_bot(local):
+            return None
+        return {
+            "login": local,
+            "avatar_url": f"{GITHUB_BASE_URL}/{local}.png?size=96",
+            "url": f"{GITHUB_BASE_URL}/{local}",
+        }
+    query = urllib.parse.urlencode({"q": f"{email} in:email", "per_page": 10})
+    try:
+        data, _ = client.request(f"{GITHUB_API}/search/users?{query}")
+    except urllib.error.URLError:
+        return None
+    for item in data.get("items", []):
+        login = item.get("login") or ""
+        if not login or is_bot(login):
+            continue
+        return {
+            "login": login,
+            "avatar_url": item.get("avatar_url")
+            or f"{GITHUB_BASE_URL}/{login}.png?size=96",
+            "url": item.get("html_url") or f"{GITHUB_BASE_URL}/{login}",
+        }
+    return None
+
+
+def create_contributors_data(
+    repository: Path,
+    client: GitHubClient,
+    generated_at: str,
+) -> dict[str, typing.Any]:
+    contributors: dict[str, dict[str, typing.Any]] = {}
+    for identity in collect_contributor_identities(repository):
+        profile = fetch_github_contributor(client, identity["email"])
+        key = profile["login"].casefold() if profile else identity["email"]
+        if key in contributors:
+            continue
+        contributors[key] = {
+            "name": identity["name"],
+            "login": profile["login"] if profile else None,
+            "avatar_url": profile["avatar_url"] if profile else None,
+            "url": profile["url"] if profile else None,
+        }
+    return {
+        "generated_at": generated_at,
+        "source": "https://github.com/codingjoe/django.health",
+        "contributors": sorted(
+            contributors.values(),
+            key=lambda contributor: contributor["name"].casefold(),
+        ),
+    }
+
+
 def fetch_code_history(
     cache_directory: Path, generated_at: str
 ) -> tuple[
@@ -3387,12 +3502,21 @@ def main() -> int:
     now = dt.datetime.now(dt.UTC)
     today = now.date()
     generated_at = format_timestamp(now)
-    output_dir = Path(__file__).resolve().parent.parent / "site" / "data"
+    repository_root = Path(__file__).resolve().parent.parent
+    output_dir = repository_root / "site" / "data"
     cache_directory = get_cache_directory()
     client = GitHubClient(token)
     with CacheLock(cache_directory):
         cache_state = get_cache_state(cache_directory)
         source_states = cache_state.get("sources", {})
+
+        log("Collecting project contributors...")
+        contributors_payload = create_contributors_data(
+            repository_root,
+            client,
+            generated_at,
+        )
+        log(f"  Project contributors: {len(contributors_payload['contributors'])}")
 
         log("Fetching django organization repositories...")
         repositories = fetch_organization_repositories(client)
@@ -3543,9 +3667,11 @@ def main() -> int:
                 "critical_projects": critical_projects["summary"][
                     "critical_project_count"
                 ],
+                "project_contributors": len(contributors_payload["contributors"]),
             },
         }
 
+        write_json(output_dir / "contributors.json", contributors_payload)
         write_json(output_dir / "github.json", github_payload)
         write_json(output_dir / "trac.json", trac_data)
         write_json(output_dir / "events.json", events_payload)

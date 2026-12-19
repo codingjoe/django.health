@@ -561,6 +561,10 @@ input {
   &.release-chart {
     block-size: 250px;
   }
+
+  &.matrix-chart {
+    block-size: 640px;
+  }
 }
 
 .calendar-section {
@@ -1207,6 +1211,10 @@ main h3[id],
 
     &.tall {
       block-size: 340px;
+    }
+
+    &.matrix-chart {
+      block-size: 600px;
     }
   }
 

@@ -6,10 +6,12 @@ const state = {
   timelineMonths: null,
   timelineMonthRange: null,
   isSynchronizingTimeline: false,
+  localTimelineRanges: new Map(),
 }
 const charts = new Map()
 const transitionUpdaters = new Map()
-const GROUP_SEPARATOR = "\u202f"
+const GROUP_SEPARATOR = "\u00a0"
+const LOCAL_TIMELINE_CHARTS = new Set(["chart-funding-history"])
 const HTML_ESCAPES = {
   "&": "&amp;",
   "<": "&lt;",
@@ -110,6 +112,34 @@ const DATA_NOTES = {
     "Resolution time uses Trac created and last modified dates. The CSV export has no exact closure event.",
     "Lines of code count additions and deletions in the pull request. Both axes use a log scale.",
   ],
+  "chart-funding-history": [
+    "Uses annual Form 990 filings from ProPublica Nonprofit Explorer for the Django Software Foundation, EIN 26-2708549.",
+    "Covers 2016 through 2024. The 2018 filing is Form 990-EZ.",
+    "The waterfall starts at the implied 2016 opening balance and applies each year of revenue and expenses.",
+    "Ending bars use reported year-end total assets. Other change reconciles reported assets with revenue minus expenses.",
+  ],
+  "chart-funding-breakdown": [
+    "Uses figures from the DSF 2024 Annual Impact Report.",
+    "Donations and revenue add up to the reported 2024 budget. The inner ring splits donations from revenue. The outer ring splits corporate and individual donations.",
+    "Form 990 investment income splits revenue. The remaining amount is shown as other income.",
+    "Spending splits wages, grants, fees and hosting, and the reported surplus.",
+    "Totals can differ slightly from Form 990 filings because of reporting and rounding.",
+  ],
+  "chart-funding-balance": [
+    "Uses treasurer-reported USD balances in DSF board meeting minutes from django/dsf-minutes.",
+    "Series covers January 2019 through November 2026. Some meetings are missing and values are unaudited.",
+    "Balances are rounded to whole dollars in some minutes.",
+  ],
+  "critical-project-funding": [
+    "Projects are the top 30 Django ecosystem packages by share of Django Probe projects with the package installed.",
+    "The x axis counts Django Probe projects that install the package. Project use counts the latest submission per project and includes transitive and development dependencies.",
+    "Funding counts current public GitHub sponsors across sponsor accounts from package metadata and each repository .github/FUNDING.yml file. It is a sponsor count, not a dollar amount.",
+    "Sponsor accounts listed for a project are aggregated. Some accounts cover several projects, such as TypedDjango, Encode and adamchainz.",
+    "Bubble size shows unique commit authors on the default branch in the last 90 days. Bots are excluded.",
+    "Bubble color grades from coral for individual sponsors to green for organization sponsors. Private sponsors are not classified.",
+    "Projects without a funding config or sponsor page count as zero. Absence of public sponsors does not mean a project has no funding.",
+    "Both axes use a non-linear scale. Sponsor counts use a log scale offset by one so zero sponsors remain visible.",
+  ],
   "chart-pipeline-waterfall": [
     "Combines New Features board stages and DEP stages from django/deps into a current snapshot.",
     "Aligns DEP draft with refinement, DEP accepted with in progress, and DEP final with done.",
@@ -150,6 +180,11 @@ const NEW_FEATURES_BOARD_URL = "https://github.com/orgs/django/projects/24/views
 const TRAC_QUERY_URL = "https://code.djangoproject.com/query"
 const TRAC_OPEN_QUERY_URL = `${TRAC_QUERY_URL}?status=!closed`
 const TRAC_CLOSED_QUERY_URL = `${TRAC_QUERY_URL}?status=closed`
+const DSF_2024_REPORT_URL = "https://www.djangoproject.com/foundation/reports/2024/"
+const PROPUBLICA_DSF_URL = "https://projects.propublica.org/nonprofits/organizations/262708549"
+const DSF_MINUTES_URL = "https://github.com/django/dsf-minutes"
+const DJANGO_PROBE_URL = "https://djangoprobe.org/stats/dependencies/"
+const GITHUB_SPONSORS_URL = "https://github.com/sponsors"
 const DATA_SOURCES = {
   "chart-calendar": [
     { label: "GitHub", url: GITHUB_ORGANIZATION_URL },
@@ -187,6 +222,16 @@ const DATA_SOURCES = {
   "new-features-card": [
     { label: "GitHub", url: GITHUB_NEW_FEATURES_URL },
     { label: "New Features board", url: NEW_FEATURES_BOARD_URL },
+  ],
+  "chart-funding-history": [{ label: "ProPublica Nonprofit Explorer", url: PROPUBLICA_DSF_URL }],
+  "chart-funding-breakdown": [
+    { label: "DSF 2024 report", url: DSF_2024_REPORT_URL },
+    { label: "ProPublica Nonprofit Explorer", url: PROPUBLICA_DSF_URL },
+  ],
+  "chart-funding-balance": [{ label: "DSF board minutes", url: DSF_MINUTES_URL }],
+  "critical-project-funding": [
+    { label: "Django Probe", url: DJANGO_PROBE_URL },
+    { label: "GitHub Sponsors", url: GITHUB_SPONSORS_URL },
   ],
 }
 
@@ -303,6 +348,35 @@ function formatRatio(value) {
   return formatLocalizedValue(value, { maximumFractionDigits: 1 })
 }
 
+function formatCurrency(value, options = {}) {
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric)) return "n/a"
+  const digits = options.digits ?? 0
+  return formatLocalizedValue(numeric, {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
+}
+
+function formatCompactCurrency(value) {
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric)) return "n/a"
+  return `$${formatSiCount(numeric, { maximumFractionDigits: 1 })}`
+}
+
+function formatIsoDate(value) {
+  let parsed
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    parsed = new Date(`${value}T00:00:00Z`)
+  } else {
+    parsed = new Date(value)
+  }
+  if (Number.isNaN(parsed.getTime())) return String(value ?? "")
+  return parsed.toLocaleDateString("en-GB", { dateStyle: "medium", timeZone: "UTC" })
+}
+
 function formatUtcDateTime(value) {
   const parsed = new Date(value)
   if (Number.isNaN(parsed.getTime())) return value || "n/a"
@@ -371,7 +445,16 @@ function getChartColors() {
 }
 
 async function fetchDashboardData() {
-  const names = ["meta", "github", "trac", "events", "proposals", "scatter", "code_half_life"]
+  const names = [
+    "meta",
+    "github",
+    "trac",
+    "events",
+    "proposals",
+    "scatter",
+    "code_half_life",
+    "funding",
+  ]
   const entries = await Promise.all(
     names.map(async (name) => {
       const response = await fetch(`./data/${name}.json`, { cache: "no-store" })
@@ -1326,9 +1409,9 @@ function createAiOption(colors, ai, releases) {
         }
 
         const rows = [
-          `<div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor("AI tools used")}AI tools used</span><b>${formatCount(used)} · ${formatShare(used)}</b></div>`,
-          `<div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor("No AI tools")}No AI tools</span><b>${formatCount(notUsed)} · ${formatShare(notUsed)}</b></div>`,
-          `<div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor("No disclosure")}No disclosure</span><b>${formatCount(undisclosed)} · ${formatShare(undisclosed)}</b></div>`,
+          `<div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor("AI tools used")}AI tools used</span><b>${formatCount(used)}</b> (${formatShare(used)})</div>`,
+          `<div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor("No AI tools")}No AI tools</span><b>${formatCount(notUsed)}</b> (${formatShare(notUsed)})</div>`,
+          `<div style="display:flex;justify-content:space-between;gap:20px"><span>${markerFor("No disclosure")}No disclosure</span><b>${formatCount(undisclosed)}</b> (${formatShare(undisclosed)})</div>`,
           `<div style="display:flex;justify-content:space-between;gap:20px;margin-top:4px"><span>Total</span><b>${formatCount(total)}</b></div>`,
         ]
         return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(tooltipItems[0].axisValue)}</div>${rows.join("")}`
@@ -1587,7 +1670,7 @@ function createOpenTypeOption(colors, summary) {
       tooltip: {
         ...createTooltipBase(colors, "item"),
         formatter: (tooltipItems) =>
-          `${tooltipItems.marker}${escapeHtml(tooltipItems.name)}<br><b>${formatCount(tooltipItems.value)}</b> · ${tooltipItems.percent}%`,
+          `${tooltipItems.marker}${escapeHtml(tooltipItems.name)}<br><b>${formatCount(tooltipItems.value)}</b><br>${tooltipItems.percent}%`,
       },
       legend: {
         type: "plain",
@@ -1661,16 +1744,16 @@ function createOpenFlagsOption(colors, summary) {
         ...createTooltipBase(colors, "item"),
         formatter: (tooltipItems) => {
           if (tooltipItems.name === "Has patch") {
-            return `${tooltipItems.marker}Has patch<br><b>${formatCount(hasPatch)}</b> open tickets · ${tooltipItems.percent}%`
+            return `${tooltipItems.marker}Has patch<br><b>${formatCount(hasPatch)}</b> open tickets<br>${tooltipItems.percent}%`
           }
           if (tooltipItems.name === "No patch") {
-            return `${tooltipItems.marker}No patch<br><b>${formatCount(noPatch)}</b> open tickets · ${tooltipItems.percent}%<br>Easy pickings: ${formatCount(flags.easy_pickings || 0)}`
+            return `${tooltipItems.marker}No patch<br><b>${formatCount(noPatch)}</b> open tickets<br>${tooltipItems.percent}%<br>Easy pickings: ${formatCount(flags.easy_pickings || 0)}`
           }
           if (tooltipItems.name === "Needs attention") {
             return `${tooltipItems.marker}Needs attention<br><b>${formatCount(needsAttention)}</b> open tickets<br>Needs better patch ${formatCount(flags.needs_better_patch || 0)}<br>Needs tests ${formatCount(flags.needs_tests || 0)}<br>Needs docs ${formatCount(flags.needs_docs || 0)}`
           }
           if (tooltipItems.name === "Ready for review") {
-            return `${tooltipItems.marker}Ready for review<br><b>${formatCount(readyForReview)}</b> open tickets · has patch and no requested changes`
+            return `${tooltipItems.marker}Ready for review<br><b>${formatCount(readyForReview)}</b> open tickets<br>Has patch and no requested changes`
           }
           return `${tooltipItems.marker}No patch<br><b>${formatCount(noPatch)}</b> open tickets`
         },
@@ -1792,7 +1875,7 @@ function createComponentsOption(colors, summary) {
         ...createTooltipBase(colors, "item"),
         formatter: (tooltipItems) => {
           const share = formatPercent(tooltipItems.value / summary.open)
-          return `<b>${escapeHtml(tooltipItems.name)}</b><br><b>${formatCount(tooltipItems.value)}</b> open tickets · ${share}`
+          return `<b>${escapeHtml(tooltipItems.name)}</b><br><b>${formatCount(tooltipItems.value)}</b> open tickets<br>${share}`
         },
       },
       series: [
@@ -1947,6 +2030,553 @@ function createTriageQueuesOption(colors, trac) {
   )
 }
 
+function createFundingHistoryOption(colors, filings) {
+  const rows = (filings || [])
+    .filter((row) => row?.year)
+    .slice()
+    .sort((a, b) => a.year - b.year)
+  if (!rows.length) return createEmptyChartOption(colors, "No DSF filing history is available")
+  const first = rows[0]
+  const opening = first.assets - first.revenue + first.expenses
+  const blocks = [
+    {
+      axisLabel: String(first.year),
+      year: first.year,
+      formType: first.form_type,
+      kind: "Balance",
+      title: `${first.year} opening balance`,
+      delta: opening,
+      start: 0,
+      end: opening,
+    },
+  ]
+  let balance = opening
+  for (const [index, row] of rows.entries()) {
+    const revenueEnd = balance + row.revenue
+    blocks.push({
+      axisLabel: index === 0 ? "" : String(row.year),
+      year: row.year,
+      formType: row.form_type,
+      kind: "Revenue",
+      title: `${row.year} revenue`,
+      delta: row.revenue,
+      start: balance,
+      end: revenueEnd,
+    })
+    const expenseEnd = revenueEnd - row.expenses
+    blocks.push({
+      axisLabel: "",
+      year: row.year,
+      formType: row.form_type,
+      kind: "Expenses",
+      title: `${row.year} expenses`,
+      delta: -row.expenses,
+      start: revenueEnd,
+      end: expenseEnd,
+    })
+    const otherChange = Math.round((row.assets - expenseEnd) * 100) / 100
+    if (Math.abs(otherChange) >= 1) {
+      blocks.push({
+        axisLabel: "",
+        year: row.year,
+        formType: row.form_type,
+        kind: "Other change",
+        title: `${row.year} other change`,
+        delta: otherChange,
+        start: expenseEnd,
+        end: row.assets,
+      })
+    }
+    balance = row.assets
+  }
+  const last = rows.at(-1)
+  blocks.push({
+    axisLabel: "End",
+    year: last.year,
+    formType: last.form_type,
+    kind: "Balance",
+    title: `${last.year} year-end assets`,
+    delta: balance,
+    start: 0,
+    end: balance,
+  })
+  const typeColors = {
+    Revenue: colors.green,
+    Expenses: colors.coral,
+    "Other change": colors.amber,
+    Balance: colors.blue,
+  }
+  const types = Object.keys(typeColors)
+  const series = types.flatMap((type) => {
+    function belongs(block) {
+      return block.kind === type
+    }
+
+    return [
+      {
+        name: `${type} base`,
+        type: "bar",
+        stack: "funding-waterfall",
+        silent: true,
+        legendHoverLink: false,
+        tooltip: { show: false },
+        emphasis: { disabled: true },
+        itemStyle: { color: "transparent" },
+        data: blocks.map((block) => (belongs(block) ? Math.min(block.start, block.end) : 0)),
+      },
+      {
+        name: type,
+        type: "bar",
+        stack: "funding-waterfall",
+        barMaxWidth: 20,
+        itemStyle: { color: typeColors[type], borderRadius: [3, 3, 0, 0] },
+        emphasis: { focus: "series" },
+        data: blocks.map((block) => (belongs(block) ? Math.abs(block.end - block.start) : 0)),
+      },
+    ]
+  })
+  return createResponsiveOption(
+    {
+      animationDuration: 500,
+      grid: { left: 8, right: 14, top: 42, bottom: 50, containLabel: true },
+      legend: { ...createLegendBase(colors), data: types },
+      dataZoom: createZoomBase(colors, 0, { minValueSpan: 6 }),
+      tooltip: {
+        ...createTooltipBase(colors, "axis"),
+        formatter(tooltipItems) {
+          const index = tooltipItems?.[0]?.dataIndex
+          const block = blocks[index]
+          if (!block) return ""
+          const negative =
+            block.kind === "Expenses" || (block.kind === "Other change" && block.delta < 0)
+          const positive =
+            block.kind === "Revenue" || (block.kind === "Other change" && block.delta > 0)
+          const sign = negative ? "-" : positive ? "+" : ""
+          const valueLine =
+            block.kind === "Balance"
+              ? `Balance: <b>${escapeHtml(formatCurrency(block.end))}</b>`
+              : `${escapeHtml(block.kind)}: <b>${sign}${escapeHtml(formatCurrency(Math.abs(block.delta)))}</b>`
+          const endingLine =
+            block.kind === "Balance"
+              ? ""
+              : `<br>Ending balance: <b>${escapeHtml(formatCurrency(block.end))}</b>`
+          const note =
+            block.kind === "Other change"
+              ? `<br><span style="color:${colors.muted}">Reconciles reported year-end assets</span>`
+              : ""
+          return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(block.title)}<br>Form ${escapeHtml(block.formType || "990")}</div>${valueLine}${endingLine}${note}`
+        },
+      },
+      xAxis: {
+        type: "category",
+        data: blocks.map((block) => block.axisLabel),
+        boundaryGap: true,
+        ...createAxisBase(colors),
+        splitLine: { show: false },
+        axisLabel: {
+          color: colors.muted,
+          fontSize: 10,
+          interval: 0,
+          lineHeight: 11,
+          hideOverlap: true,
+        },
+      },
+      yAxis: {
+        type: "value",
+        min: 0,
+        ...createAxisBase(colors),
+        axisLabel: {
+          color: colors.muted,
+          fontSize: 11,
+          formatter: (value) => formatCompactCurrency(value),
+        },
+      },
+      series,
+    },
+    [
+      {
+        query: { maxWidth: 560 },
+        option: {
+          grid: { left: 4, right: 8, bottom: 46 },
+          xAxis: { axisLabel: { fontSize: 9, interval: 0 } },
+        },
+      },
+    ],
+  )
+}
+
+function createFundingRevenueOption(colors, report, filings) {
+  if (!report) return createEmptyChartOption(colors, "No DSF 2024 budget data is available")
+  const filing = (filings || []).find((row) => row.year === report.year) || (filings || []).at(-1)
+  const total = report.budget || report.corporate + report.individual + report.other
+  const contributions = report.corporate + report.individual
+  const otherRevenue = report.other || 0
+  const investmentIncome = Math.min(
+    otherRevenue,
+    Math.max(0, Number(filing?.investment_income) || 0),
+  )
+  const otherIncome = Math.max(0, Math.round((otherRevenue - investmentIncome) * 100) / 100)
+  const groups = [
+    {
+      name: "Donations",
+      value: contributions,
+      itemStyle: { color: colors.green },
+    },
+  ]
+  if (otherRevenue > 0) {
+    groups.push({
+      name: "Revenue",
+      value: otherRevenue,
+      itemStyle: { color: colors.slate },
+    })
+  }
+  const leaves = [
+    {
+      name: "Corporate",
+      value: report.corporate,
+      group: "Donations",
+      itemStyle: { color: colors.green },
+    },
+    {
+      name: "Individual",
+      value: report.individual,
+      group: "Donations",
+      itemStyle: { color: colors.blue },
+    },
+  ]
+  if (otherRevenue > 0) {
+    if (investmentIncome > 0) {
+      leaves.push({
+        name: "Investment income",
+        value: investmentIncome,
+        group: "Revenue",
+        itemStyle: { color: colors.cyan },
+      })
+    }
+    if (otherIncome > 0) {
+      leaves.push({
+        name: "Other income",
+        value: otherIncome,
+        group: "Revenue",
+        itemStyle: { color: colors.slate },
+      })
+    }
+  }
+  const legend = createLegendBase(colors)
+  delete legend.top
+  return {
+    animationDuration: 500,
+    legend: {
+      ...legend,
+      type: "plain",
+      bottom: 0,
+      left: "center",
+      right: "auto",
+      data: leaves.map((row) => row.name),
+      itemGap: 8,
+      itemWidth: 8,
+      itemHeight: 8,
+      textStyle: { color: colors.muted, fontSize: 9 },
+    },
+    tooltip: {
+      ...createTooltipBase(colors, "item"),
+      formatter(item) {
+        if (!item) return ""
+        const share = total ? item.value / total : 0
+        const group = item.data?.group
+          ? `<br><span style="color:${colors.muted}">${escapeHtml(item.data.group)}</span>`
+          : ""
+        return `<b>${escapeHtml(item.name)}</b><br>${escapeHtml(formatCurrency(item.value))}<br>${escapeHtml(formatPercent(share))}${group}`
+      },
+    },
+    series: [
+      {
+        name: "Revenue groups",
+        type: "pie",
+        radius: ["0%", "33%"],
+        center: ["50%", "43%"],
+        startAngle: 90,
+        clockwise: true,
+        sort: "none",
+        selectedMode: false,
+        label: {
+          show: true,
+          position: "inner",
+          formatter: (item) => (item.percent >= 12 ? item.name : ""),
+          color: colors.surface,
+          fontSize: 8,
+          fontWeight: 700,
+        },
+        labelLine: { show: false },
+        itemStyle: { borderColor: colors.surface, borderWidth: 1 },
+        emphasis: { scale: true, scaleSize: 3 },
+        data: groups,
+      },
+      {
+        name: "Revenue detail",
+        type: "pie",
+        radius: ["42%", "64%"],
+        center: ["50%", "43%"],
+        startAngle: 90,
+        clockwise: true,
+        sort: "none",
+        selectedMode: false,
+        label: { show: false },
+        labelLine: { show: false },
+        itemStyle: { borderColor: colors.surface, borderWidth: 2 },
+        emphasis: { scale: true, scaleSize: 3 },
+        data: leaves,
+      },
+    ],
+  }
+}
+
+function createFundingSpendingOption(colors, report) {
+  if (!report) return createEmptyChartOption(colors, "No DSF 2024 budget data is available")
+  const data = [
+    { name: "Wages", value: report.wages, itemStyle: { color: colors.amber } },
+    { name: "Grants", value: report.grants, itemStyle: { color: colors.purple } },
+    {
+      name: "Fees and hosting",
+      value: report.fees,
+      itemStyle: { color: colors.cyan },
+    },
+    { name: "Surplus", value: report.surplus, itemStyle: { color: colors.coral } },
+  ]
+  const total = data.reduce((sum, row) => sum + (row.value || 0), 0)
+  const legend = createLegendBase(colors)
+  delete legend.top
+  return {
+    animationDuration: 500,
+    legend: {
+      ...legend,
+      type: "plain",
+      bottom: 0,
+      left: "center",
+      right: "auto",
+      data: data.map((row) => row.name),
+      itemGap: 8,
+      itemWidth: 8,
+      itemHeight: 8,
+      textStyle: { color: colors.muted, fontSize: 9 },
+    },
+    tooltip: {
+      ...createTooltipBase(colors, "item"),
+      formatter(item) {
+        if (!item) return ""
+        const share = total ? item.value / total : 0
+        return `<b>${escapeHtml(item.name)}</b><br>${escapeHtml(formatCurrency(item.value))}<br>${escapeHtml(formatPercent(share))}`
+      },
+    },
+    series: [
+      {
+        name: "Spending",
+        type: "pie",
+        radius: ["42%", "64%"],
+        center: ["50%", "43%"],
+        startAngle: 90,
+        clockwise: true,
+        sort: "none",
+        selectedMode: false,
+        label: { show: false },
+        labelLine: { show: false },
+        itemStyle: { borderColor: colors.surface, borderWidth: 2 },
+        emphasis: { scale: true, scaleSize: 3 },
+        data,
+      },
+    ],
+  }
+}
+
+function createFundingBalanceOption(colors, history) {
+  const rows = history || []
+  if (!rows.length) return createEmptyChartOption(colors, "No DSF balance history is available")
+  return {
+    animationDuration: 500,
+    grid: { left: 8, right: 14, top: 16, bottom: 50, containLabel: true },
+    dataZoom: createZoomBase(colors, 0, {
+      minValueSpan: 30 * 24 * 60 * 60 * 1000,
+    }),
+    tooltip: {
+      ...createTooltipBase(colors, "axis"),
+      formatter(tooltipItems) {
+        const item = tooltipItems?.[0]
+        if (!item) return ""
+        const [dateValue, balance] = Array.isArray(item.value)
+          ? item.value
+          : [item.name, item.value]
+        return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(formatIsoDate(dateValue))}</div>${item.marker}Reported balance <b>${escapeHtml(formatCurrency(balance))}</b>`
+      },
+    },
+    xAxis: {
+      type: "time",
+      ...createAxisBase(colors),
+      axisLabel: {
+        color: colors.muted,
+        fontSize: 10,
+        hideOverlap: true,
+        formatter: (value) => {
+          const date = new Date(value)
+          return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`
+        },
+      },
+      splitLine: { show: false },
+    },
+    yAxis: {
+      type: "value",
+      scale: true,
+      ...createAxisBase(colors),
+      axisLabel: {
+        color: colors.muted,
+        fontSize: 10,
+        formatter: (value) => formatCompactCurrency(value),
+      },
+    },
+    series: [
+      {
+        name: "Reported balance",
+        type: "line",
+        data: rows.map((row) => [row.date, row.balance]),
+        symbol: "none",
+        lineStyle: { width: 2.4, color: colors.green },
+        areaStyle: { color: rgba(colors.green, 0.1) },
+        emphasis: { focus: "series" },
+      },
+    ],
+  }
+}
+
+function createCriticalFundingOption(colors, critical) {
+  const projects = critical?.projects || []
+  if (!projects.length) {
+    return createEmptyChartOption(colors, "No critical project data is available")
+  }
+  const maxContributors = Math.max(
+    1,
+    ...projects.map((project) => project.active_contributors || 0),
+  )
+  const maxSponsors = Math.max(
+    0,
+    ...projects.map((project) => project.github_sponsors?.current_sponsors || 0),
+  )
+  const minProjects = Math.min(...projects.map((project) => project.projects || 0))
+  const maxProjects = Math.max(...projects.map((project) => project.projects || 0))
+  const xAxisMin = 2 ** Math.floor(Math.log2(Math.max(1, minProjects)))
+  const xAxisMax = 2 ** Math.ceil(Math.log2(Math.max(1, maxProjects)))
+  const yAxisMax = 2 ** Math.max(1, Math.ceil(Math.log2(maxSponsors + 1)))
+  const points = projects.map((project) => {
+    const sponsors = project.github_sponsors || {}
+    const total = sponsors.current_sponsors || 0
+    const individual = sponsors.individual_sponsors || 0
+    const organization = sponsors.organization_sponsors || 0
+    const classified = individual + organization
+    const organizationShare = total > 0 && classified > 0 ? (organization / classified) * 100 : 0
+    return {
+      name: project.label,
+      value: [project.projects, total + 1, project.active_contributors || 0, organizationShare],
+      project,
+      itemStyle:
+        total > 0 && classified > 0
+          ? undefined
+          : { color: rgba(colors.slate, 0.55), opacity: 0.55 },
+    }
+  })
+
+  function symbolSize(value) {
+    const contributors = value[2] || 0
+    return 8 + Math.sqrt(contributors / maxContributors) * 36
+  }
+
+  return {
+    animationDuration: 500,
+    grid: { left: 44, right: 24, top: 48, bottom: 50, containLabel: true },
+    tooltip: {
+      ...createTooltipBase(colors, "item"),
+      formatter: (tooltipItems) => {
+        const project = tooltipItems.data.project
+        const sponsors = project.github_sponsors || {}
+        const total = sponsors.current_sponsors || 0
+        const accounts = (sponsors.accounts || []).map((account) => `@${account.handle}`).join(", ")
+        const sponsorLine =
+          total > 0
+            ? `<br>GitHub sponsors: <b>${formatCount(total)}</b><br><span style="color:${colors.muted}">${formatCount(sponsors.individual_sponsors || 0)} individual<br>${formatCount(sponsors.organization_sponsors || 0)} organization${sponsors.anonymous_sponsors ? `<br>${formatCount(sponsors.anonymous_sponsors)} private` : ""}</span>`
+            : "<br>GitHub sponsors: <b>0</b>"
+        const accountLine = accounts
+          ? `<br><span style="color:${colors.muted}">Accounts: ${escapeHtml(accounts)}</span>`
+          : ""
+        return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(project.label)}</div>
+          Probe projects: <b>${formatCount(project.projects)}</b> (${escapeHtml(formatLocalizedValue(project.share, { maximumFractionDigits: 1 }))}% relevance)
+          ${sponsorLine}
+          <br>Active contributors (90d): <b>${formatCount(project.active_contributors || 0)}</b>
+          ${accountLine}`
+      },
+    },
+    visualMap: {
+      type: "continuous",
+      dimension: 3,
+      min: 0,
+      max: 100,
+      orient: "horizontal",
+      right: 8,
+      top: 0,
+      itemWidth: 10,
+      itemHeight: 120,
+      text: ["More org sponsors", "More individual sponsors"],
+      textGap: 8,
+      textStyle: { color: colors.muted, fontSize: 10 },
+      inRange: { color: [colors.coral, colors.amber, colors.green] },
+      calculable: false,
+      hoverLink: false,
+    },
+    xAxis: {
+      type: "log",
+      logBase: 2,
+      name: "Probe projects using package (log)",
+      nameLocation: "middle",
+      nameGap: 30,
+      nameTextStyle: { color: colors.muted, fontSize: 11 },
+      ...createAxisBase(colors),
+      min: xAxisMin,
+      max: xAxisMax,
+      axisLabel: {
+        color: colors.muted,
+        fontSize: 10,
+        formatter: (value) => formatCount(Math.round(value)),
+      },
+    },
+    yAxis: {
+      type: "log",
+      logBase: 2,
+      name: "Public GitHub sponsors (log)",
+      nameLocation: "middle",
+      nameRotate: 90,
+      nameGap: 42,
+      nameTextStyle: { color: colors.muted, fontSize: 11 },
+      ...createAxisBase(colors),
+      min: 1,
+      max: yAxisMax,
+      axisLabel: {
+        color: colors.muted,
+        fontSize: 10,
+        formatter: (value) => formatCount(Math.max(0, Math.round(value - 1))),
+      },
+    },
+    series: [
+      {
+        name: "Critical projects",
+        type: "scatter",
+        data: points,
+        symbolSize,
+        itemStyle: { opacity: 0.82 },
+        emphasis: {
+          focus: "series",
+          itemStyle: { opacity: 1, borderColor: colors.text, borderWidth: 1 },
+        },
+      },
+    ],
+  }
+}
+
 function createCodeHalfLifeOption(colors, data) {
   const versions = data?.versions || []
   const shippedKloc = data?.shipped_kloc || []
@@ -2077,7 +2707,7 @@ function createScatterOption(colors, scatter) {
       ...createTooltipBase(colors, "item"),
       formatter: (tooltipItems) => {
         const point = tooltipItems.data[3]
-        return `<b>Ticket #${point.ticket_id} · PR #${point.pull_request}</b><br>${escapeHtml(point.author)}<br>Resolution time: ${formatDays(point.resolution_days)}<br>Lines of code: ${formatCount(point.lines_of_code)}<br>Files changed: ${formatCount(point.changed_files)}`
+        return `<b>Ticket #${point.ticket_id}</b><br>PR #${point.pull_request}<br>${escapeHtml(point.author)}<br>Resolution time: ${formatDays(point.resolution_days)}<br>Lines of code: ${formatCount(point.lines_of_code)}<br>Files changed: ${formatCount(point.changed_files)}`
       },
     },
     xAxis: {
@@ -2573,6 +3203,157 @@ function renderSummary(data) {
       </div>
     `
   }
+  const funding = data.funding
+  if (funding && document.getElementById("funding-tiles")) {
+    const dsf = funding.dsf || {}
+    const fundraising = dsf.fundraising || {}
+    const balanceHistory = dsf.balance_history || []
+    const latestBalance = dsf.latest_balance
+    const sponsors = funding.github_sponsors || {}
+    const critical = funding.critical_projects || {}
+    const criticalSummary = critical.summary || {}
+    let previousBalance = null
+    if (latestBalance && balanceHistory.length > 1) {
+      const latestTime = Date.parse(`${latestBalance.date}T00:00:00Z`)
+      const targetTime = latestTime - 365 * 24 * 60 * 60 * 1000
+      let closestDiff = Infinity
+      for (const row of balanceHistory.slice(0, -1)) {
+        const rowTime = Date.parse(`${row.date}T00:00:00Z`)
+        if (!Number.isFinite(rowTime)) continue
+        const diff = Math.abs(rowTime - targetTime)
+        if (diff < closestDiff) {
+          closestDiff = diff
+          previousBalance = row
+        }
+      }
+    }
+    const balanceChange =
+      latestBalance && previousBalance ? latestBalance.balance - previousBalance.balance : null
+    const balanceChangeShare =
+      balanceChange != null && previousBalance.balance
+        ? balanceChange / previousBalance.balance
+        : null
+    const balanceChangeSign =
+      balanceChange == null || balanceChange === 0 ? "" : balanceChange > 0 ? "+" : "-"
+    const balanceDeltaTitle =
+      previousBalance && latestBalance && balanceChange != null
+        ? `${balanceChangeSign}${formatCurrency(Math.abs(balanceChange))} over 12 months (${balanceChangeSign}${formatPercent(Math.abs(balanceChangeShare || 0))}) from ${formatIsoDate(previousBalance.date)} to ${formatIsoDate(latestBalance.date)}`
+        : ""
+    const balanceDeltaHtml =
+      balanceChange == null
+        ? ""
+        : `<sub class="stat-delta delta-${balanceChange >= 0 ? "good" : "bad"}" title="${escapeHtml(balanceDeltaTitle)}">${balanceChangeSign}${escapeHtml(formatCurrency(Math.abs(balanceChange)))}</sub>`
+    const balanceChangeSub =
+      previousBalance && latestBalance && balanceChange != null
+        ? `${balanceChangeSign}${escapeHtml(formatPercent(Math.abs(balanceChangeShare || 0)))} over 12 months`
+        : ""
+    const paceGap = Number(fundraising.pace_gap)
+    const paceLabel = !Number.isFinite(paceGap)
+      ? "Pace unavailable"
+      : Math.abs(paceGap) < 1
+        ? "On pace"
+        : `${formatCurrency(Math.abs(paceGap))} ${paceGap < 0 ? "behind" : "ahead of"} pace`
+    const goalYear = Number(fundraising.goal_year)
+    const fundraisingHistory = dsf.fundraising_history || []
+    const previousFundraising = fundraisingHistory.find((row) => row.year === goalYear - 1)
+    const currentRaised = Number(fundraising.donated_amount)
+    const previousRaised = Number(previousFundraising?.raised)
+    const fundraisingChange =
+      Number.isFinite(currentRaised) && Number.isFinite(previousRaised)
+        ? currentRaised - previousRaised
+        : null
+    const fundraisingChangeShare =
+      fundraisingChange != null && previousRaised ? fundraisingChange / previousRaised : null
+    const fundraisingChangeSign =
+      fundraisingChange == null || fundraisingChange === 0 ? "" : fundraisingChange > 0 ? "+" : "-"
+    const fundraisingDeltaTitle =
+      previousFundraising && fundraisingChange != null
+        ? `${fundraisingChangeSign}${formatCurrency(Math.abs(fundraisingChange))} (${fundraisingChangeSign}${formatPercent(Math.abs(fundraisingChangeShare || 0))}) vs ${formatCurrency(previousRaised)} raised in ${previousFundraising.year}`
+        : ""
+    const fundraisingDeltaHtml =
+      fundraisingChange == null
+        ? ""
+        : `<sub class="stat-delta delta-${fundraisingChange >= 0 ? "good" : "bad"}" title="${escapeHtml(fundraisingDeltaTitle)}">${fundraisingChangeSign}${escapeHtml(formatCurrency(Math.abs(fundraisingChange)))}</sub>`
+    const sponsorCount =
+      sponsors.current_sponsors == null ? "n/a" : formatCount(sponsors.current_sponsors)
+    const tiles = [
+      {
+        accent: "purple",
+        href: "#funding-balance",
+        label: "DSF balance",
+        value: latestBalance ? escapeHtml(formatCurrency(latestBalance.balance)) : "n/a",
+        valueHtml: latestBalance
+          ? `${escapeHtml(formatCurrency(latestBalance.balance))}${balanceDeltaHtml}`
+          : "n/a",
+        sub: latestBalance
+          ? `Reported ${escapeHtml(formatIsoDate(latestBalance.date))}<br>${balanceChangeSub ? `${balanceChangeSub}<br>` : ""}Board meeting minutes`
+          : "No balance data",
+      },
+      {
+        accent: paceGap < 0 ? "amber" : "green",
+        href: "#funding-history",
+        label: `DSF ${fundraising.goal_year || ""} raised`.trim(),
+        value: Number.isFinite(currentRaised) ? escapeHtml(formatCurrency(currentRaised)) : "n/a",
+        valueHtml: Number.isFinite(currentRaised)
+          ? `${escapeHtml(formatCurrency(currentRaised))}${fundraisingDeltaHtml}`
+          : "n/a",
+        sub: `${formatCount(fundraising.progress_percent)}% of ${escapeHtml(formatCurrency(fundraising.goal_amount))} goal<br>${escapeHtml(paceLabel)}${previousFundraising ? `<br>${previousFundraising.year} raised ${escapeHtml(formatCurrency(previousRaised))}` : ""}`,
+      },
+      {
+        accent: "cyan",
+        label: "GitHub Sponsors",
+        value: sponsors.goal_percent == null ? "n/a" : `${formatCount(sponsors.goal_percent)}%`,
+        sub:
+          sponsors.monthly_goal == null
+            ? "No goal data"
+            : `of ${escapeHtml(formatCurrency(sponsors.monthly_goal))}/month goal<br>${escapeHtml(sponsorCount)} current sponsors`,
+      },
+      {
+        accent: "coral",
+        href: "#critical-projects",
+        label: "Critical project sponsors",
+        value: formatCount(criticalSummary.github_sponsors),
+        sub: `${formatCount(criticalSummary.projects_with_public_funding)} of ${formatCount(criticalSummary.project_count)} projects<br>${formatCount(criticalSummary.github_individual_sponsors)} individual sponsors<br>${formatCount(criticalSummary.github_organization_sponsors)} organization sponsors`,
+      },
+    ]
+    document.getElementById("funding-tiles").innerHTML = tiles
+      .map((tile) => {
+        const tag = tile.href ? "a" : "article"
+        const href = tile.href ? ` href="${escapeHtml(tile.href)}"` : ""
+        return `<${tag} class="stat-card accent-${tile.accent}"${href}>
+          <div class="stat-label">${escapeHtml(tile.label)}</div>
+          <div class="stat-value">${tile.valueHtml || tile.value}</div>
+          <div class="stat-sub">${tile.sub}</div>
+        </${tag}>`
+      })
+      .join("")
+  }
+  const critical = funding?.critical_projects
+  if (critical && document.getElementById("critical-funding-stats")) {
+    const summary = critical.summary || {}
+    document.getElementById("critical-funding-stats").innerHTML = `
+      <div class="mini-stat">
+        <span class="mini-label">Projects with sponsors</span>
+        <span class="mini-value">${formatCount(summary.projects_with_public_funding)} / ${formatCount(summary.project_count)}</span>
+        <span class="mini-sub">Public GitHub sponsor accounts</span>
+      </div>
+      <div class="mini-stat">
+        <span class="mini-label">Public GitHub sponsors</span>
+        <span class="mini-value">${formatCount(summary.github_sponsors)}</span>
+        <span class="mini-sub">${formatCount(summary.github_sponsor_accounts)} public sponsor accounts</span>
+      </div>
+      <div class="mini-stat">
+        <span class="mini-label">Individual / org sponsors</span>
+        <span class="mini-value">${formatCount(summary.github_individual_sponsors)} / ${formatCount(summary.github_organization_sponsors)}</span>
+        <span class="mini-sub">${formatCount(summary.github_anonymous_sponsors)} private sponsors</span>
+      </div>
+      <div class="mini-stat">
+        <span class="mini-label">No public sponsors</span>
+        <span class="mini-value">${formatCount(summary.projects_with_no_active_public_funding)}</span>
+        <span class="mini-sub">Top projects without sponsor accounts</span>
+      </div>
+    `
+  }
   const calendarPoints = createCalendarSeries(data)
   const calendarCounts = calendarPoints.map((point) => point[1])
   const calendarTotal = calendarCounts.reduce((sum, value) => sum + value, 0)
@@ -2691,7 +3472,7 @@ function renderSummary(data) {
       label: "New feature backlog",
       href: "#proposals",
       value: formatCount(board.open),
-      sub: `${formatCount(newFeatures.summary.opened_90d)} opened · ${formatCount(newFeatures.summary.closed_90d)} closed<br>${formatCount(ideaCount)} in Idea · ${formatCount(ideaShare)}% of open`,
+      sub: `${formatCount(newFeatures.summary.opened_90d)} opened<br>${formatCount(newFeatures.summary.closed_90d)} closed<br>${formatCount(ideaCount)} in Idea (${formatCount(ideaShare)}% of open)`,
       delta: createPreviousDelta(
         newFeatures.summary.opened_90d,
         newFeatures.summary.closed_90d,
@@ -2724,7 +3505,7 @@ function renderSummary(data) {
       (source) => `<div class="mini-stat">
           <span class="mini-label">${escapeHtml(source.label)}</span>
           <span class="mini-value">${formatCount(source.data["90d"])}</span>
-          <span class="mini-sub">30 days ${formatCount(source.data["30d"])} · 1 year ${formatCount(source.data["365d"])}</span>
+          <span class="mini-sub">30 days ${formatCount(source.data["30d"])}<br>1 year ${formatCount(source.data["365d"])}</span>
         </div>`,
     )
     .join("")
@@ -2845,7 +3626,7 @@ function renderProposals(data) {
           ${createDataSourceTag("blue", "GitHub", "chart-pipeline-waterfall", "Combined process")}
         </div>
         <div class="stat-inline">
-          <div class="mini-stat"><span class="mini-label">Board items</span><span class="mini-value">${formatCount(board.total)}</span><span class="mini-sub">${formatCount(board.open)} open · ${formatCount(board.done)} done</span></div>
+          <div class="mini-stat"><span class="mini-label">Board items</span><span class="mini-value">${formatCount(board.total)}</span><span class="mini-sub">${formatCount(board.open)} open<br>${formatCount(board.done)} done</span></div>
           <div class="mini-stat"><span class="mini-label">DEP documents</span><span class="mini-value">${formatCount(depTotal)}</span><span class="mini-sub">${formatCount(deps.summary.open_pull_requests)} open pull requests</span></div>
           <div class="mini-stat"><span class="mini-label">Done / final</span><span class="mini-value">${formatCount(doneOrFinal)}</span><span class="mini-sub">board done and DEP final</span></div>
           <div class="mini-stat"><span class="mini-label">Oldest open idea</span><span class="mini-value">${formatCount(newFeatures.summary.oldest_open_days)} days</span><span class="mini-sub">started ${escapeHtml(newFeatures.summary.oldest_open)}</span></div>
@@ -2981,6 +3762,7 @@ function setChart(id, builder, transitionBuilder) {
     element.setAttribute("role", "img")
     element.setAttribute("aria-label", title ? `${title} chart` : "Chart")
   }
+  const localTimeline = LOCAL_TIMELINE_CHARTS.has(id)
   let chart = charts.get(id)
   if (!chart) {
     chart = echarts.init(element, null, { renderer: "canvas" })
@@ -2988,16 +3770,39 @@ function setChart(id, builder, transitionBuilder) {
     chart.on("datazoom", () => {
       const draw = transitionUpdaters.get(id)
       if (draw) draw()
-      synchronizeTimeline(id)
+      if (!localTimeline) {
+        synchronizeTimeline(id)
+        return
+      }
+      const option = chart.getOption()
+      const zoom = Array.isArray(option.dataZoom) ? option.dataZoom[0] : null
+      if (zoom && Number.isFinite(zoom.start) && Number.isFinite(zoom.end)) {
+        state.localTimelineRanges.set(id, { start: zoom.start, end: zoom.end })
+      }
     })
   }
   const colors = getChartColors()
   const option = builder(colors)
+  const baseOption = option.baseOption || option
+  baseOption.textStyle = {
+    ...(baseOption.textStyle || {}),
+    fontFamily: getComputedStyle(document.body).fontFamily,
+  }
   if (globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     if (option.baseOption) option.baseOption.animation = false
     else option.animation = false
   }
   chart.setOption(option, true)
+  if (localTimeline) {
+    const storedRange = state.localTimelineRanges.get(id)
+    if (storedRange) {
+      chart.dispatchAction({
+        type: "dataZoom",
+        start: storedRange.start,
+        end: storedRange.end,
+      })
+    }
+  }
   if (transitionBuilder) {
     const transitionSpec = transitionBuilder(colors)
 
@@ -3010,7 +3815,7 @@ function setChart(id, builder, transitionBuilder) {
   } else {
     transitionUpdaters.delete(id)
   }
-  applyStoredTimelineMonthRange(chart)
+  if (!localTimeline) applyStoredTimelineMonthRange(chart)
 }
 
 function responsiveLayoutKey() {
@@ -3046,6 +3851,22 @@ function renderResponsiveCharts() {
   setChart("chart-triage-queues", (colors) => createTriageQueuesOption(colors, trac))
   setChart("chart-pipeline-waterfall", (colors) =>
     createPipelineWaterfallOption(colors, state.data),
+  )
+  const funding = state.data.funding || {}
+  setChart("chart-funding-history", (colors) =>
+    createFundingHistoryOption(colors, funding.dsf?.filings || []),
+  )
+  setChart("chart-funding-revenue", (colors) =>
+    createFundingRevenueOption(colors, funding.dsf?.annual_report, funding.dsf?.filings || []),
+  )
+  setChart("chart-funding-spending", (colors) =>
+    createFundingSpendingOption(colors, funding.dsf?.annual_report),
+  )
+  setChart("chart-funding-balance", (colors) =>
+    createFundingBalanceOption(colors, funding.dsf?.balance_history || []),
+  )
+  setChart("chart-critical-funding", (colors) =>
+    createCriticalFundingOption(colors, funding.critical_projects || {}),
   )
 }
 

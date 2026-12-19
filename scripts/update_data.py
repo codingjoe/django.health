@@ -2,12 +2,14 @@
 """Fetch Django community data and write static dashboard JSON files."""
 
 import bisect
+import calendar
 import collections
 import csv
 import datetime as dt
 import fcntl
 import gzip
 import hashlib
+import html
 import io
 import json
 import os
@@ -15,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import time
 import typing
 import urllib.error
@@ -48,6 +51,194 @@ USER_AGENT = "django.health-dashboard/1.0 (+https://github.com/codingjoe/django.
 RELEASE_URL = "https://github.com/django/django/tree/{version}"
 NEW_FEATURES_BOARD_URL = "https://github.com/orgs/django/projects/24/views/1"
 NEW_FEATURES_BOARD_CANONICAL_URL = "https://github.com/orgs/django/projects/24"
+DSF_FUNDRAISING_URL = "https://www.djangoproject.com/fundraising/"
+DSF_ANNUAL_REPORT_2024_URL = "https://www.djangoproject.com/foundation/reports/2024/"
+DSF_FILINGS_URL = (
+    "https://projects.propublica.org/nonprofits/api/v2/organizations/262708549.json"
+)
+DSF_MINUTES_ARCHIVE_URL = (
+    "https://github.com/django/dsf-minutes/archive/refs/heads/main.tar.gz"
+)
+GITHUB_BASE_URL = "https://github.com"
+GITHUB_RAW_BASE_URL = "https://raw.githubusercontent.com"
+GITHUB_SPONSORS_BASE_URL = "https://github.com/sponsors/"
+CRITICAL_PROJECT_ACTIVE_CONTRIBUTOR_DAYS = 90
+DJANGO_PROBE_STATS_URL = "https://djangoprobe.org/api/stats/keys/"
+DJANGO_PROBE_EXCLUDED_DEPENDENCY = "django-probe"
+DJANGO_PROBE_DJANGO_DEPENDENCIES = frozenset(
+    {"celery", "channels", "dj-database-url", "whitenoise", "wagtail"}
+)
+CRITICAL_PROJECT_COUNT = 30
+CRITICAL_PROJECT_FUNDING = {
+    "celery": {
+        "label": "Celery",
+        "github_sponsors": "celery",
+        "repo": "celery/celery",
+    },
+    "django-allauth": {
+        "label": "django-allauth",
+        "github_sponsors": "pennersr",
+        "repo": "pennersr/django-allauth",
+    },
+    "django-appconf": {
+        "label": "django-appconf",
+        "github_sponsors": None,
+        "repo": "django-compressor/django-appconf",
+    },
+    "django-cors-headers": {
+        "label": "django-cors-headers",
+        "github_sponsors": "adamchainz",
+        "repo": "adamchainz/django-cors-headers",
+    },
+    "django-countries": {
+        "label": "django-countries",
+        "github_sponsors": None,
+        "repo": "SmileyChris/django-countries",
+    },
+    "django-crispy-forms": {
+        "label": "django-crispy-forms",
+        "github_sponsors": None,
+        "repo": "django-crispy-forms/django-crispy-forms",
+    },
+    "django-csp": {
+        "label": "django-csp",
+        "github_sponsors": None,
+        "repo": "mozilla/django-csp",
+    },
+    "django-debug-toolbar": {
+        "label": "Django Debug Toolbar",
+        "github_sponsors": None,
+        "repo": "django-commons/django-debug-toolbar",
+    },
+    "django-environ": {
+        "label": "django-environ",
+        "github_sponsors": "joke2k",
+        "repo": "joke2k/django-environ",
+    },
+    "django-extensions": {
+        "label": "django-extensions",
+        "github_sponsors": None,
+        "repo": "django-extensions/django-extensions",
+    },
+    "django-filter": {
+        "label": "django-filter",
+        "github_sponsors": None,
+        "repo": "carltongibson/django-filter",
+    },
+    "django-health-check": {
+        "label": "django-health-check",
+        "github_sponsors": None,
+        "repo": "codingjoe/django-health-check",
+    },
+    "django-ipware": {
+        "label": "django-ipware",
+        "github_sponsors": None,
+        "repo": "un33k/django-ipware",
+    },
+    "django-js-asset": {
+        "label": "django-js-asset",
+        "github_sponsors": None,
+        "repo": "feincms/django-js-asset",
+    },
+    "django-mptt": {
+        "label": "django-mptt",
+        "github_sponsors": None,
+        "repo": "django-mptt/django-mptt",
+    },
+    "django-ninja": {
+        "label": "Django Ninja",
+        "github_sponsors": None,
+        "repo": "vitalik/django-ninja",
+    },
+    "django-prometheus": {
+        "label": "django-prometheus",
+        "github_sponsors": None,
+        "repo": "django-commons/django-prometheus",
+    },
+    "django-redis": {
+        "label": "django-redis",
+        "github_sponsors": None,
+        "repo": "jazzband/django-redis",
+    },
+    "django-storages": {
+        "label": "django-storages",
+        "github_sponsors": None,
+        "repo": "jschneier/django-storages",
+    },
+    "django-stubs": {
+        "label": "django-stubs",
+        "github_sponsors": "typeddjango",
+        "repo": "typeddjango/django-stubs",
+    },
+    "django-stubs-ext": {
+        "label": "django-stubs-ext",
+        "github_sponsors": "typeddjango",
+        "repo": "typeddjango/django-stubs",
+    },
+    "django-taggit": {
+        "label": "django-taggit",
+        "github_sponsors": None,
+        "repo": "jazzband/django-taggit",
+    },
+    "django-timezone-field": {
+        "label": "django-timezone-field",
+        "github_sponsors": None,
+        "repo": "mfogel/django-timezone-field",
+    },
+    "dj-database-url": {
+        "label": "dj-database-url",
+        "github_sponsors": None,
+        "repo": "django-commons/dj-database-url",
+    },
+    "djangorestframework": {
+        "label": "Django REST Framework",
+        "github_sponsors": "encode",
+        "repo": "encode/django-rest-framework",
+    },
+    "drf-spectacular": {
+        "label": "drf-spectacular",
+        "github_sponsors": None,
+        "repo": "tfranzel/drf-spectacular",
+    },
+    "drf-spectacular-sidecar": {
+        "label": "drf-spectacular-sidecar",
+        "github_sponsors": None,
+        "repo": "tfranzel/drf-spectacular-sidecar",
+    },
+    "pytest-django": {
+        "label": "pytest-django",
+        "github_sponsors": "pytest-dev",
+        "repo": "pytest-dev/pytest-django",
+    },
+    "social-auth-app-django": {
+        "label": "social-auth-app-django",
+        "github_sponsors": None,
+        "repo": "python-social-auth/social-app-django",
+    },
+    "whitenoise": {
+        "label": "WhiteNoise",
+        "github_sponsors": None,
+        "repo": "evansd/whitenoise",
+    },
+}
+DSF_FUNDRAISING_PATTERN = re.compile(
+    r"(\d+)% funded \$([\d,]+\.\d{2}) donated of a \$([\d,]+\.\d{2}) USD goal for (\d{4})"
+)
+DSF_ANNUAL_REPORT_PATTERN = re.compile(
+    r"For our 2024 budget of USD \$([\d,]+); \$([\d,]+) of our revenue comes from Corporate Donors, and \$([\d,]+) comes from individual donors\. Expenses comprise \$([\d,]+) of wages, \$([\d,]+) of grants, \$([\d,]+) of professional fees including hosting\. We also generated a surplus of \$([\d,]+)\."
+)
+DSF_MINUTES_FILE_PATTERN = re.compile(r"/(\d{4})/(\d{4}-\d{2}-\d{2})\.md$")
+DSF_MINUTES_BALANCE_PATTERN = re.compile(r"### Balance\s+USD \$([\d,]+(?:\.\d+)?)")
+DSF_MINUTES_FUNDRAISING_PATTERN = re.compile(
+    r"(\d{4}) Results:.*?raised \$([\d,]+(?:\.\d+)?)k"
+)
+GITHUB_SPONSORS_CURRENT_PATTERN = re.compile(r"Current sponsors (\d+)")
+GITHUB_SPONSORS_PAST_PATTERN = re.compile(r"Past sponsors (\d+)")
+GITHUB_SPONSORS_GOAL_PATTERN = re.compile(r"(\d+)% towards \$([\d,]+) per month goal")
+GITHUB_SPONSORS_NEXT_PAGE_PATTERN = re.compile(
+    r'data-pagination-src\s*=\s*["\']?([^"\'\s>]+)'
+)
+FUNDING_GITHUB_LINE_PATTERN = re.compile(r"^github:\s*(.*)$")
 BOARD_JSON_PATTERN = re.compile(
     r'<script type="application/json" id="memex-paginated-items-data">(.*?)</script>',
     re.DOTALL,
@@ -225,6 +416,10 @@ class GraphQLRequestError(RuntimeError):
 
 
 class CodeHistoryError(RuntimeError):
+    pass
+
+
+class FundingDataError(RuntimeError):
     pass
 
 
@@ -2673,6 +2868,449 @@ def fetch_deps_stages(client: GitHubClient) -> list[dict[str, typing.Any]]:
     return stages
 
 
+def html_to_text(raw: str) -> str:
+    text = re.sub(
+        r"<(script|style)[^>]*>.*?</\1>",
+        " ",
+        raw,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = html.unescape(text)
+    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"\s+([,.;])", r"\1", text)
+    return text.strip()
+
+
+def parse_currency_amount(value: str) -> float:
+    return round(float(value.replace(",", "")), 2)
+
+
+def fetch_dsf_fundraising_status(today: dt.date) -> dict[str, typing.Any]:
+    raw, _ = send_http_request(DSF_FUNDRAISING_URL)
+    match = DSF_FUNDRAISING_PATTERN.search(html_to_text(raw.decode("utf-8")))
+    if not match:
+        raise FundingDataError
+    progress_percent = int(match.group(1))
+    donated_amount = parse_currency_amount(match.group(2))
+    goal_amount = parse_currency_amount(match.group(3))
+    goal_year = int(match.group(4))
+    days_in_year = 366 if calendar.isleap(goal_year) else 365
+    expected_amount = round(
+        goal_amount * today.timetuple().tm_yday / days_in_year,
+        2,
+    )
+    return {
+        "goal_year": goal_year,
+        "goal_amount": goal_amount,
+        "donated_amount": donated_amount,
+        "progress_percent": progress_percent,
+        "expected_amount": expected_amount,
+        "pace_gap": round(donated_amount - expected_amount, 2),
+        "days_remaining": max(0, (dt.date(goal_year, 12, 31) - today).days),
+    }
+
+
+def fetch_dsf_annual_report_2024() -> dict[str, typing.Any]:
+    raw, _ = send_http_request(DSF_ANNUAL_REPORT_2024_URL)
+    match = DSF_ANNUAL_REPORT_PATTERN.search(html_to_text(raw.decode("utf-8")))
+    if not match:
+        raise FundingDataError
+    budget, corporate, individual, wages, grants, fees, surplus = (
+        parse_currency_amount(value) for value in match.groups()
+    )
+    return {
+        "year": 2024,
+        "budget": budget,
+        "corporate": corporate,
+        "individual": individual,
+        "other": round(budget - corporate - individual, 2),
+        "wages": wages,
+        "grants": grants,
+        "fees": fees,
+        "surplus": surplus,
+    }
+
+
+def fetch_dsf_filings() -> list[dict[str, typing.Any]]:
+    raw, _ = send_http_request(
+        DSF_FILINGS_URL,
+        headers={"Accept": "application/json"},
+    )
+    payload = json.loads(raw.decode("utf-8"))
+    filings = []
+    for filing in payload.get("filings_with_data", []):
+        year = filing.get("tax_prd_yr")
+        if not isinstance(year, int):
+            continue
+        filings.append(
+            {
+                "year": year,
+                "form_type": "990" if filing.get("formtype") == 0 else "990-EZ",
+                "revenue": filing.get("totrevenue") or 0,
+                "expenses": filing.get("totfuncexpns") or 0,
+                "assets": filing.get("totassetsend") or 0,
+                "contributions": filing.get("totcntrbgfts"),
+                "investment_income": filing.get("invstmntinc"),
+            }
+        )
+    if not filings:
+        raise FundingDataError
+    filings.sort(key=lambda filing: filing["year"])
+    return filings
+
+
+def fetch_dsf_minutes_data() -> dict[str, typing.Any]:
+    raw, _ = send_http_request(DSF_MINUTES_ARCHIVE_URL)
+    balances: dict[str, float] = {}
+    fundraising: dict[int, float] = {}
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:*") as archive:
+        for member in archive.getmembers():
+            if not member.isfile():
+                continue
+            extracted = archive.extractfile(member)
+            if extracted is None:
+                continue
+            text = extracted.read().decode("utf-8", "replace")
+            for match in DSF_MINUTES_FUNDRAISING_PATTERN.finditer(text):
+                fundraising[int(match.group(1))] = round(
+                    float(match.group(2).replace(",", "")) * 1000, 2
+                )
+            file_match = DSF_MINUTES_FILE_PATTERN.search(member.name)
+            if not file_match:
+                continue
+            balance_match = DSF_MINUTES_BALANCE_PATTERN.search(text)
+            if not balance_match:
+                continue
+            balances[file_match.group(2)] = parse_currency_amount(
+                balance_match.group(1)
+            )
+    if not balances:
+        raise FundingDataError
+    return {
+        "balances": [
+            {"date": date, "balance": balance}
+            for date, balance in sorted(balances.items())
+        ],
+        "fundraising_history": [
+            {"year": year, "raised": amount}
+            for year, amount in sorted(fundraising.items())
+        ],
+    }
+
+
+def extract_github_sponsors_region(raw_html: str) -> str:
+    marker = 'id="sponsors"'
+    start = raw_html.find(marker)
+    if start == -1:
+        return raw_html
+    end = raw_html.find("</remote-pagination>", start)
+    if end == -1:
+        return raw_html[start:]
+    return raw_html[start : end + len("</remote-pagination>")]
+
+
+def parse_github_sponsors_region(
+    region: str,
+) -> tuple[int, int, int, str | None]:
+    individual = region.count('data-hovercard-type="user"')
+    organization = region.count('data-hovercard-type="organization"')
+    anonymous = region.count('id="anonymous-sponsor-tooltip-avatar-')
+    next_page = None
+    for match in GITHUB_SPONSORS_NEXT_PAGE_PATTERN.finditer(region):
+        candidate = html.unescape(match.group(1))
+        if candidate.startswith("/sponsors/") and "filter=active" in candidate:
+            next_page = candidate
+            break
+    return individual, organization, anonymous, next_page
+
+
+def fetch_github_sponsor_breakdown(handle: str, raw_html: str) -> tuple[int, int, int]:
+    region = extract_github_sponsors_region(raw_html)
+    individual = 0
+    organization = 0
+    anonymous = 0
+    seen_pages: set[str] = set()
+    while region:
+        page_individual, page_organization, page_anonymous, next_page = (
+            parse_github_sponsors_region(region)
+        )
+        individual += page_individual
+        organization += page_organization
+        anonymous += page_anonymous
+        if not next_page or next_page in seen_pages:
+            break
+        seen_pages.add(next_page)
+        raw_page, _ = send_http_request(f"{GITHUB_BASE_URL}{next_page}")
+        region = extract_github_sponsors_region(raw_page.decode("utf-8", "replace"))
+    return individual, organization, anonymous
+
+
+def fetch_github_sponsors_page(handle: str) -> dict[str, typing.Any] | None:
+    url = f"{GITHUB_SPONSORS_BASE_URL}{handle}"
+    try:
+        raw, _ = send_http_request(url)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
+    raw_html = raw.decode("utf-8", "replace")
+    text = html_to_text(raw_html)
+    current_match = GITHUB_SPONSORS_CURRENT_PATTERN.search(text)
+    if current_match:
+        current_sponsors = int(current_match.group(1))
+        individual, organization, anonymous = fetch_github_sponsor_breakdown(
+            handle, raw_html
+        )
+    elif "Become a sponsor to" in text:
+        current_sponsors = 0
+        individual = 0
+        organization = 0
+        anonymous = 0
+    else:
+        raise FundingDataError
+    past_match = GITHUB_SPONSORS_PAST_PATTERN.search(text)
+    goal_match = GITHUB_SPONSORS_GOAL_PATTERN.search(text)
+    return {
+        "handle": handle,
+        "url": url,
+        "current_sponsors": current_sponsors,
+        "past_sponsors": int(past_match.group(1)) if past_match else None,
+        "individual_sponsors": individual,
+        "organization_sponsors": organization,
+        "anonymous_sponsors": anonymous,
+        "goal_percent": int(goal_match.group(1)) if goal_match else None,
+        "monthly_goal": (
+            parse_currency_amount(goal_match.group(2)) if goal_match else None
+        ),
+    }
+
+
+def parse_funding_yml_github_handles(text: str) -> list[str]:
+    handles: list[str] = []
+    in_github = False
+    for raw_line in text.splitlines():
+        line = raw_line.split("#", 1)[0].rstrip()
+        stripped = line.strip()
+        if not stripped:
+            continue
+        match = FUNDING_GITHUB_LINE_PATTERN.match(stripped)
+        if match:
+            value = match.group(1).strip()
+            in_github = not value
+            if value.startswith("[") and value.endswith("]"):
+                items = value[1:-1].split(",")
+            else:
+                items = [value]
+            for item in items:
+                handle = item.strip().strip("\"'")
+                if handle and handle not in handles:
+                    handles.append(handle)
+            continue
+        if in_github:
+            if stripped.startswith("-"):
+                handle = stripped[1:].strip().strip("\"'")
+                if handle and handle not in handles:
+                    handles.append(handle)
+            else:
+                in_github = False
+    return handles
+
+
+def fetch_funding_yml_github_handles(repo: str) -> list[str]:
+    url = f"{GITHUB_RAW_BASE_URL}/{repo}/HEAD/.github/FUNDING.yml"
+    try:
+        raw, _ = send_http_request(url)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return []
+        raise
+    return parse_funding_yml_github_handles(raw.decode("utf-8", "replace"))
+
+
+def fetch_active_contributors(
+    client: GitHubClient,
+    repo: str,
+    since: str,
+) -> int:
+    contributors: set[tuple[str, str]] = set()
+    page = 1
+    while True:
+        data, _ = client.request(
+            f"{GITHUB_API}/repos/{repo}/commits?since={urllib.parse.quote(since)}&per_page=100&page={page}"
+        )
+        if not isinstance(data, list) or not data:
+            break
+        for commit in data:
+            author = commit.get("author")
+            if author:
+                login = author.get("login") or ""
+                if author.get("type") == "Bot" or login.endswith("[bot]"):
+                    continue
+                contributors.add(("github", login))
+                continue
+            info = (commit.get("commit") or {}).get("author") or {}
+            name = info.get("name") or ""
+            email = (info.get("email") or "").lower()
+            if "bot" in name.lower() or "bot@" in email:
+                continue
+            contributors.add(("email", email or name))
+        if len(data) < 100:
+            break
+        page += 1
+    return len(contributors)
+
+
+def is_django_ecosystem_dependency(name: str) -> bool:
+    normalized = name.lower()
+    return (
+        "django" in normalized
+        or normalized.startswith("drf-")
+        or normalized in DJANGO_PROBE_DJANGO_DEPENDENCIES
+    )
+
+
+def fetch_critical_django_probe_dependencies() -> dict[str, typing.Any]:
+    raw, _ = send_http_request(
+        DJANGO_PROBE_STATS_URL,
+        headers={"Accept": "application/json"},
+    )
+    payload = json.loads(raw.decode("utf-8"))
+    project_count = payload.get("projects")
+    if not isinstance(project_count, int) or project_count <= 0:
+        raise FundingDataError
+    minimum_projects = payload.get("minimum_projects")
+    if not isinstance(minimum_projects, int):
+        minimum_projects = 0
+    items = []
+    for key in payload.get("keys", []):
+        if not isinstance(key, dict) or key.get("source") != "dependency":
+            continue
+        name = key.get("name")
+        count = key.get("projects")
+        if (
+            not isinstance(name, str)
+            or name == DJANGO_PROBE_EXCLUDED_DEPENDENCY
+            or not is_django_ecosystem_dependency(name)
+            or not isinstance(count, int)
+            or count < minimum_projects
+        ):
+            continue
+        items.append(
+            {
+                "name": name,
+                "projects": count,
+                "share": round(count / project_count * 100, 1),
+            }
+        )
+    items.sort(key=lambda item: (-item["projects"], item["name"]))
+    return {
+        "project_count": project_count,
+        "minimum_projects": minimum_projects,
+        "items": items[:CRITICAL_PROJECT_COUNT],
+    }
+
+
+def build_github_sponsor_aggregate(
+    accounts: list[dict[str, typing.Any]],
+) -> dict[str, typing.Any] | None:
+    if not accounts:
+        return None
+    individual = sum(account["individual_sponsors"] for account in accounts)
+    organization = sum(account["organization_sponsors"] for account in accounts)
+    anonymous = sum(account["anonymous_sponsors"] for account in accounts)
+    classified = individual + organization
+    return {
+        "current_sponsors": sum(account["current_sponsors"] for account in accounts),
+        "individual_sponsors": individual,
+        "organization_sponsors": organization,
+        "anonymous_sponsors": anonymous,
+        "organization_share": round(organization / classified, 3)
+        if classified
+        else None,
+        "accounts": accounts,
+    }
+
+
+def fetch_critical_project_funding(
+    client: GitHubClient,
+    now: dt.datetime,
+) -> dict[str, typing.Any]:
+    probe = fetch_critical_django_probe_dependencies()
+    since = format_timestamp(
+        now - dt.timedelta(days=CRITICAL_PROJECT_ACTIVE_CONTRIBUTOR_DAYS)
+    )
+    sponsor_pages: dict[str, dict[str, typing.Any] | None] = {}
+    rows = []
+    for item in probe["items"]:
+        config = CRITICAL_PROJECT_FUNDING.get(item["name"], {})
+        repo = config.get("repo")
+        handles: list[str] = []
+        configured_handle = config.get("github_sponsors")
+        if configured_handle:
+            handles.append(configured_handle)
+        if repo:
+            for handle in fetch_funding_yml_github_handles(repo):
+                if handle not in handles:
+                    handles.append(handle)
+        accounts = []
+        for handle in handles:
+            if handle not in sponsor_pages:
+                sponsor_pages[handle] = fetch_github_sponsors_page(handle)
+            page = sponsor_pages[handle]
+            if page:
+                accounts.append(page)
+        rows.append(
+            {
+                "name": item["name"],
+                "label": config.get("label", item["name"]),
+                "repo": repo,
+                "projects": item["projects"],
+                "share": item["share"],
+                "active_contributors": (
+                    fetch_active_contributors(client, repo, since) if repo else 0
+                ),
+                "github_sponsors": build_github_sponsor_aggregate(accounts),
+            }
+        )
+
+    active_pages = {
+        handle: page
+        for handle, page in sponsor_pages.items()
+        if page and page["current_sponsors"] > 0
+    }
+    rows_with_sponsors = [
+        row
+        for row in rows
+        if row["github_sponsors"] and row["github_sponsors"]["current_sponsors"] > 0
+    ]
+    summary = {
+        "project_count": len(rows),
+        "projects_with_public_funding": len(rows_with_sponsors),
+        "projects_with_no_active_public_funding": len(rows) - len(rows_with_sponsors),
+        "github_sponsor_accounts": len(active_pages),
+        "github_sponsors": sum(
+            page["current_sponsors"] for page in active_pages.values()
+        ),
+        "github_individual_sponsors": sum(
+            page["individual_sponsors"] for page in active_pages.values()
+        ),
+        "github_organization_sponsors": sum(
+            page["organization_sponsors"] for page in active_pages.values()
+        ),
+        "github_anonymous_sponsors": sum(
+            page["anonymous_sponsors"] for page in active_pages.values()
+        ),
+    }
+    return {
+        "source_url": "https://djangoprobe.org/stats/dependencies/",
+        "minimum_projects": probe["minimum_projects"],
+        "timeframe_days": CRITICAL_PROJECT_ACTIVE_CONTRIBUTOR_DAYS,
+        "summary": summary,
+        "projects": rows,
+    }
+
+
 def write_json(path: Path, payload: typing.Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
@@ -2738,6 +3376,22 @@ def main() -> int:
         log("Fetching new feature board and DEP stages...")
         board = fetch_new_features_board()
         deps_stages = fetch_deps_stages(client)
+
+        log("Fetching funding data...")
+        dsf_fundraising = fetch_dsf_fundraising_status(today)
+        dsf_annual_report = fetch_dsf_annual_report_2024()
+        dsf_filings = fetch_dsf_filings()
+        dsf_minutes = fetch_dsf_minutes_data()
+        dsf_balance_history = dsf_minutes["balances"]
+        dsf_fundraising_history = dsf_minutes["fundraising_history"]
+        github_sponsors = fetch_github_sponsors_page("django")
+        critical_projects = fetch_critical_project_funding(client, now)
+        log(
+            "  Funding: "
+            f"{len(dsf_filings)} DSF filings, "
+            f"{len(dsf_balance_history)} DSF balances, "
+            f"{critical_projects['summary']['project_count']} critical projects"
+        )
 
         log("Fetching Trac tickets...")
         open_rows = fetch_trac_rows("!closed", TRAC_OPEN_COLUMNS)
@@ -2817,6 +3471,9 @@ def main() -> int:
                 "scatter_points": len(scatter_points),
                 "reviews": reviews_stats["summary"]["total"],
                 "code_half_life_releases": len(code_half_life["versions"]),
+                "dsf_filings": len(dsf_filings),
+                "dsf_balance_points": len(dsf_balance_history),
+                "critical_projects": critical_projects["summary"]["project_count"],
             },
         }
 
@@ -2832,6 +3489,22 @@ def main() -> int:
             {"generated_at": generated_at, "points": scatter_points},
         )
         write_json(output_dir / "code_half_life.json", code_half_life)
+        write_json(
+            output_dir / "funding.json",
+            {
+                "generated_at": generated_at,
+                "dsf": {
+                    "fundraising": dsf_fundraising,
+                    "annual_report": dsf_annual_report,
+                    "filings": dsf_filings,
+                    "fundraising_history": dsf_fundraising_history,
+                    "balance_history": dsf_balance_history,
+                    "latest_balance": dsf_balance_history[-1],
+                },
+                "github_sponsors": github_sponsors,
+                "critical_projects": critical_projects,
+            },
+        )
         write_json(output_dir / "meta.json", metadata_payload)
 
         write_gzip_json(

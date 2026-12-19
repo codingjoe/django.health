@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light" />
   <title>django.health | Django community health dashboard</title>
-  <meta name="description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, code half-life, AI-assisted pull requests, releases, and new feature proposals.">
+  <meta name="description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency usage, and funding.">
   <link rel="canonical" href="https://django.health/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="django.health">
   <meta property="og:title" content="django.health | Django community health dashboard">
-  <meta property="og:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, code half-life, AI-assisted pull requests, releases, and new feature proposals.">
+  <meta property="og:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency usage, and funding.">
   <meta property="og:url" content="https://django.health/">
   <meta property="og:image" content="https://django.health/og-image.png?v=2">
   <meta property="og:image:type" content="image/png">
@@ -19,13 +19,16 @@
   <meta property="og:image:alt" content="django.health card with a contribution heatmap, contributor trends, and the headline Django is healthy. The community is strong.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="django.health | Django community health dashboard">
-  <meta name="twitter:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, code half-life, AI-assisted pull requests, releases, and new feature proposals.">
+  <meta name="twitter:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency usage, and funding.">
   <meta name="twitter:image" content="https://django.health/og-image.png?v=2">
   <meta name="twitter:image:alt" content="django.health card with a contribution heatmap, contributor trends, and the headline Django is healthy. The community is strong.">
   <meta name="theme-color" content="#0c4b33">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="assets/style.css?v=20261219-18">
-  <script type="module" src="assets/app.js?v=20261219-18"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400..700&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=20261219-43">
+  <script type="module" src="assets/app.js?v=20261219-43"></script>
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -338,6 +341,73 @@
         </article>
       </div>
     </section>
+
+    <section class="section" id="funding">
+      <div class="section-head">
+        <div>
+          <span class="kicker">Funding</span>
+          <h2>Follow the money</h2>
+          <p>How much money is there, where does it come from and where does it go? These tiles and charts track the Django Software Foundation and public funding for the top critical community projects.</p>
+        </div>
+      </div>
+      <div class="funding-grid" id="funding-tiles"></div>
+      <div class="chart-grid two">
+        <article class="card chart-card wide" id="funding-history">
+          <div class="card-head">
+            <div><h3>DSF revenue and expenses</h3><p>Annual Form 990 waterfall from 2016 to 2024. Revenue adds to the balance, expenses subtract, and the bars end at reported year-end assets.</p></div>
+            <button type="button" class="tag tag-button blue" data-notes="chart-funding-history" aria-label="Data notes for DSF revenue and expenses">
+              <span>IRS Form 990</span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
+            </button>
+          </div>
+          <div class="chart" id="chart-funding-history"></div>
+        </article>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card" id="funding-breakdown">
+          <div class="card-head">
+            <div><h3>2024 money in and out</h3><p>Donations and revenue sources and budget allocation from the DSF 2024 Annual Impact Report. The inner ring splits donations from revenue.</p></div>
+            <button type="button" class="tag tag-button green" data-notes="chart-funding-breakdown" aria-label="Data notes for 2024 money in and out">
+              <span>DSF 2024 report</span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
+            </button>
+          </div>
+          <div class="funding-pies">
+            <div class="funding-pie">
+              <h4>Money in</h4>
+              <div class="chart" id="chart-funding-revenue"></div>
+            </div>
+            <div class="funding-pie">
+              <h4>Spending</h4>
+              <div class="chart" id="chart-funding-spending"></div>
+            </div>
+          </div>
+        </article>
+        <article class="card chart-card" id="funding-balance">
+          <div class="card-head">
+            <div><h3>DSF reported balance</h3><p>Treasurer-reported balance from monthly board minutes since 2019.</p></div>
+            <button type="button" class="tag tag-button purple" data-notes="chart-funding-balance" aria-label="Data notes for DSF reported balance">
+              <span>DSF minutes</span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
+            </button>
+          </div>
+          <div class="chart" id="chart-funding-balance"></div>
+        </article>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card wide" id="critical-projects">
+          <div class="card-head">
+            <div><h3>Critical project funding</h3><p>Top 30 Django ecosystem packages by Django Probe project use. Bubble size shows active contributors over 90 days.</p></div>
+            <button type="button" class="tag tag-button green" data-notes="critical-project-funding" aria-label="Data notes for Critical project funding">
+              <span>Probe + GitHub</span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
+            </button>
+          </div>
+          <div class="stat-inline" id="critical-funding-stats"></div>
+          <div class="chart tall" id="chart-critical-funding"></div>
+        </article>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
@@ -368,7 +438,10 @@
       </div>
     </div>
     <div class="wrap footer-legal">
-      <p>© 2026 <a href="https://codingjoe.dev" target="_blank" rel="noopener">codingjoe.dev</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
+      <p class="footer-links">
+        <span>© 2026 <a href="https://codingjoe.dev" target="_blank" rel="noopener">codingjoe.dev</a></span>
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
+      </p>
       <p>Django is a registered trademark of the Django Software Foundation. This site is not affiliated with or endorsed by the Django Software Foundation.</p>
     </div>
   </footer>

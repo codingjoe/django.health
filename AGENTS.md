@@ -12,6 +12,15 @@ Static dashboard for Django community health. `site/` holds the static HTML, CSS
 - GitHub GraphQL API (`https://api.github.com/graphql`): `django/django` release tags, merged pull request metrics, and pull request reviews. Authenticate with `GITHUB_TOKEN`.
 - Django Trac CSV export (`https://code.djangoproject.com/query`): open and closed tickets. Pass `format=csv` and `status=!closed` or `status=closed`. No authentication.
 - Django New Features project board (`https://github.com/orgs/django/projects/24/views/1`): parses the embedded `memex-paginated-items-data` JSON from the public HTML page. No authentication.
+- Django Software Foundation fundraising page (`https://www.djangoproject.com/fundraising/`): current annual goal progress. No authentication.
+- DSF 2024 Annual Impact Report (`https://www.djangoproject.com/foundation/reports/2024/`): 2024 revenue and spending breakdown. No authentication.
+- ProPublica Nonprofit Explorer API (`https://projects.propublica.org/nonprofits/api/v2/organizations/262708549.json`): DSF Form 990 summaries. No authentication.
+- DSF board minutes archive (`https://github.com/django/dsf-minutes`): treasurer-reported balances and prior-year fundraising results. No authentication.
+- GitHub Sponsors pages for django and critical project maintainers: public sponsor counts, account type, and goal progress. No authentication.
+- GitHub commit history for critical project repositories: 90-day active contributor counts. Authenticate with `GITHUB_TOKEN`.
+- PyPI JSON API (`https://pypi.org/pypi/{package}/json`): project repository URLs for critical packages. No authentication.
+- `.github/FUNDING.yml` files in critical project repositories: listed sponsor accounts. No authentication.
+- Django Probe public stats API (`https://djangoprobe.org/api/stats/keys/`): project dependency usage for critical project ranking. No authentication.
 
 Set `GITHUB_TOKEN` before refreshing data. `just refresh` also accepts `GH_TOKEN`. The script writes JSON files to `site/data/`, which Git ignores. Run `just serve` to preview the data or `just fetch` to download the latest workflow artifact.
 
@@ -39,6 +48,10 @@ Follow these principles when adding or changing data sources:
 - Use the shared user cache outside worktrees for local development. Use GitHub Actions cache in CI. Serialize cache access with a file lock.
 - Never commit generated cache state.
 - Compare incremental output with a clean full rebuild before shipping.
+
+## UI conventions
+
+- Do not use middle dots (`·`) as separators in UI copy, tiles, tooltips, or footer text. Stack related values on separate lines or lay them out as separate elements with spacing.
 
 ## Linting
 

@@ -16,6 +16,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - New Features board stages, labels, backlog change, and the age of open ideas.
 - DEP stages and open proposals.
 - Issue and pull request flow across all public django repositories.
+- DSF fundraising progress, Form 990 history, 2024 budget breakdown, board-minute balances, GitHub Sponsors progress, and public sponsor counts for top critical community projects.
 
 ## Data sources
 
@@ -25,6 +26,15 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - Django Trac CSV export at https://code.djangoproject.com/query.
 - Public Django New Features project board at https://github.com/orgs/django/projects/24.
 - DEP stage directories in django/deps.
+- Django Software Foundation fundraising page at https://www.djangoproject.com/fundraising/.
+- DSF 2024 Annual Impact Report at https://www.djangoproject.com/foundation/reports/2024/.
+- ProPublica Nonprofit Explorer API for DSF Form 990 filings, EIN 26-2708549.
+- DSF board minutes archive at https://github.com/django/dsf-minutes for balances and prior-year fundraising results.
+- GitHub Sponsors pages for django and critical project maintainers.
+- `.github/FUNDING.yml` files in critical project repositories for sponsor account discovery.
+- PyPI JSON API for repository URLs of critical project packages.
+- GitHub commit history for critical project repositories for 90-day active contributor counts.
+- Django Probe public stats API at https://djangoprobe.org/api/stats/ for critical project ranking.
 
 The update script writes chart data to JSON files in `site/data/`, which Git ignores. The deployment workflow generates these files before upload. The markup, styles, and scripts in `site/` stay static.
 

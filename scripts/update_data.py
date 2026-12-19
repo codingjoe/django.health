@@ -34,13 +34,13 @@ CACHE_SCHEMA_VERSION = 1
 CACHE_DIRECTORY_ENVIRONMENT_VARIABLE = "DJANGO_HEALTH_CACHE_DIR"
 CACHE_DIRECTORY_NAME = "django-health"
 CACHE_LOCK_FILENAME = ".lock"
-CACHE_SYNC_STATE_FILENAME = "sync-state.json"
+CACHE_STATE_FILENAME = "cache-state.json"
 GITHUB_ITEMS_CACHE_FILENAME = "github-items.json.gz"
 GITHUB_REVIEWS_CACHE_FILENAME = "github-reviews.json.gz"
 CODE_HISTORY_STATE_FILENAME = "code-history-state.json.gz"
 CODE_HISTORY_REPOSITORY_DIRECTORY = "django.git"
 CACHE_FULL_RECONCILE_INTERVAL = dt.timedelta(days=7)
-GITHUB_SYNC_OVERLAP = dt.timedelta(minutes=5)
+GITHUB_CHANGE_OVERLAP = dt.timedelta(minutes=5)
 GITHUB_ITEMS_SOURCE = "github_items"
 GITHUB_REVIEWS_SOURCE = "github_reviews"
 TRAC_BASE_URL = "https://code.djangoproject.com"
@@ -400,8 +400,8 @@ def read_gzip_json(path: Path) -> typing.Any | None:
         return None
 
 
-def load_sync_state(cache_directory: Path) -> dict[str, typing.Any]:
-    path = cache_directory / CACHE_SYNC_STATE_FILENAME
+def get_cache_state(cache_directory: Path) -> dict[str, typing.Any]:
+    path = cache_directory / CACHE_STATE_FILENAME
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except OSError, UnicodeError, json.JSONDecodeError:
@@ -415,26 +415,28 @@ def load_sync_state(cache_directory: Path) -> dict[str, typing.Any]:
     return payload
 
 
-def write_sync_state(cache_directory: Path, sync_state: dict[str, typing.Any]) -> None:
+def write_cache_state(
+    cache_directory: Path, cache_state: dict[str, typing.Any]
+) -> None:
     write_json_atomic(
-        cache_directory / CACHE_SYNC_STATE_FILENAME,
+        cache_directory / CACHE_STATE_FILENAME,
         {
             "version": CACHE_SCHEMA_VERSION,
-            "sources": sync_state.get("sources", {}),
+            "sources": cache_state.get("sources", {}),
         },
     )
 
 
-def should_reconcile_source(
+def requires_full_reconcile(
     source_state: dict[str, typing.Any] | None, now: dt.datetime
 ) -> bool:
     if not source_state:
         return True
-    synced_at = parse_timestamp(source_state.get("synced_at"))
-    full_synced_at = parse_timestamp(source_state.get("full_synced_at"))
-    if synced_at is None or full_synced_at is None:
+    synchronized_at = parse_timestamp(source_state.get("synchronized_at"))
+    full_synchronized_at = parse_timestamp(source_state.get("full_synchronized_at"))
+    if synchronized_at is None or full_synchronized_at is None:
         return True
-    return now - full_synced_at >= CACHE_FULL_RECONCILE_INTERVAL
+    return now - full_synchronized_at >= CACHE_FULL_RECONCILE_INTERVAL
 
 
 def format_date(value: dt.date) -> str:
@@ -602,7 +604,7 @@ def create_github_items_cache_payload(
     }
 
 
-def load_github_items_cache(
+def get_github_items_cache(
     cache_directory: Path,
 ) -> tuple[set[str], dict[tuple[str, int], dict[str, typing.Any]]] | None:
     payload = read_gzip_json(cache_directory / GITHUB_ITEMS_CACHE_FILENAME)
@@ -988,7 +990,7 @@ def fetch_repository_items(
     return items
 
 
-def sync_github_items(
+def synchronize_github_items(
     client: GitHubClient,
     repositories: list[dict[str, typing.Any]],
     cache_directory: Path,
@@ -1002,25 +1004,29 @@ def sync_github_items(
     repository_names = {repository["full_name"] for repository in repositories}
     cached = (
         None
-        if should_reconcile_source(source_state, now)
-        else load_github_items_cache(cache_directory)
+        if requires_full_reconcile(source_state, now)
+        else get_github_items_cache(cache_directory)
     )
-    synced_at = parse_timestamp(source_state.get("synced_at")) if source_state else None
-    full_synced_at = (
-        parse_timestamp(source_state.get("full_synced_at")) if source_state else None
+    synchronized_at = (
+        parse_timestamp(source_state.get("synchronized_at")) if source_state else None
+    )
+    full_synchronized_at = (
+        parse_timestamp(source_state.get("full_synchronized_at"))
+        if source_state
+        else None
     )
     items: dict[tuple[str, int], dict[str, typing.Any]]
-    if cached is None or synced_at is None or full_synced_at is None:
+    if cached is None or synchronized_at is None or full_synchronized_at is None:
         log(
             f"Fetching full issues and pull requests for {len(repository_names)} repos..."
         )
         items = {}
         requests = [(name, None) for name in sorted(repository_names)]
-        full_synced_at = now
+        full_synchronized_at = now
     else:
         cached_repositories, items = cached
         items = {key: item for key, item in items.items() if key[0] in repository_names}
-        since = format_timestamp(synced_at - GITHUB_SYNC_OVERLAP)
+        since = format_timestamp(synchronized_at - GITHUB_CHANGE_OVERLAP)
         new_repositories = repository_names - cached_repositories
         requests = [
             (name, since) for name in sorted(repository_names & cached_repositories)
@@ -1049,12 +1055,12 @@ def sync_github_items(
     items_by_repository = {name: [] for name in sorted(repository_names)}
     for (full_name, _), item in sorted(items.items()):
         items_by_repository[full_name].append(item)
-    state = {
-        "synced_at": format_timestamp(now),
-        "full_synced_at": format_timestamp(full_synced_at),
+    next_source_state = {
+        "synchronized_at": format_timestamp(now),
+        "full_synchronized_at": format_timestamp(full_synchronized_at),
     }
     cache_payload = create_github_items_cache_payload(repository_names, items)
-    return items_by_repository, state, cache_payload
+    return items_by_repository, next_source_state, cache_payload
 
 
 def extract_tag_date(node: dict[str, typing.Any]) -> dt.date:
@@ -1170,7 +1176,7 @@ def create_github_reviews_cache_payload(
     }
 
 
-def load_github_reviews_cache(
+def get_github_reviews_cache(
     cache_directory: Path,
 ) -> dict[int, list[dict[str, typing.Any]]] | None:
     payload = read_gzip_json(cache_directory / GITHUB_REVIEWS_CACHE_FILENAME)
@@ -1321,7 +1327,7 @@ def create_reviews_data(
     }
 
 
-def sync_github_reviews(
+def synchronize_github_reviews(
     client: GitHubClient,
     cache_directory: Path,
     source_state: dict[str, typing.Any] | None,
@@ -1331,19 +1337,23 @@ def sync_github_reviews(
 ) -> tuple[dict[str, typing.Any], dict[str, str], dict[str, typing.Any]]:
     cached = (
         None
-        if should_reconcile_source(source_state, now)
-        else load_github_reviews_cache(cache_directory)
+        if requires_full_reconcile(source_state, now)
+        else get_github_reviews_cache(cache_directory)
     )
-    synced_at = parse_timestamp(source_state.get("synced_at")) if source_state else None
-    full_synced_at = (
-        parse_timestamp(source_state.get("full_synced_at")) if source_state else None
+    synchronized_at = (
+        parse_timestamp(source_state.get("synchronized_at")) if source_state else None
     )
-    if cached is None or synced_at is None or full_synced_at is None:
+    full_synchronized_at = (
+        parse_timestamp(source_state.get("full_synchronized_at"))
+        if source_state
+        else None
+    )
+    if cached is None or synchronized_at is None or full_synchronized_at is None:
         log("Fetching full django/django pull request reviews...")
         reviews_by_pull_request = fetch_django_reviews(client, cutoff, today)
-        full_synced_at = now
+        full_synchronized_at = now
     else:
-        since = synced_at - GITHUB_SYNC_OVERLAP
+        since = synchronized_at - GITHUB_CHANGE_OVERLAP
         log(
             "Fetching changed django/django pull request reviews since "
             f"{format_timestamp(since)}..."
@@ -1366,12 +1376,12 @@ def sync_github_reviews(
         }
     org_members = fetch_django_organization_members(client)
     data = create_reviews_data(reviews_by_pull_request, org_members, cutoff, today)
-    state = {
-        "synced_at": format_timestamp(now),
-        "full_synced_at": format_timestamp(full_synced_at),
+    next_source_state = {
+        "synchronized_at": format_timestamp(now),
+        "full_synchronized_at": format_timestamp(full_synchronized_at),
     }
     cache_payload = create_github_reviews_cache_payload(reviews_by_pull_request)
-    return data, state, cache_payload
+    return data, next_source_state, cache_payload
 
 
 def require_git_executable() -> str:
@@ -1381,13 +1391,13 @@ def require_git_executable() -> str:
     return executable
 
 
-def create_git_command_prefix(repository: Path) -> list[str]:
-    return [require_git_executable(), "-C", str(repository)]
+def create_git_command(repository: Path, *args: str) -> list[str]:
+    return [require_git_executable(), "-C", str(repository), *args]
 
 
 def run_git(repository: Path, *args: str) -> str:
     result = subprocess.run(  # noqa: S603
-        [*create_git_command_prefix(repository), *args],
+        create_git_command(repository, *args),
         check=True,
         capture_output=True,
         text=True,
@@ -1514,7 +1524,7 @@ def collect_feature_releases(
     return versions, snapshot_commit_shas, release_base_commit_shas
 
 
-def read_replay_state(payload: dict[str, typing.Any]) -> dict[str, typing.Any]:
+def deserialize_replay_state(payload: dict[str, typing.Any]) -> dict[str, typing.Any]:
     return {
         "file_origins": {
             str(path): list(origins)
@@ -1541,7 +1551,7 @@ def read_replay_state(payload: dict[str, typing.Any]) -> dict[str, typing.Any]:
     }
 
 
-def write_replay_state(state: dict[str, typing.Any]) -> dict[str, typing.Any]:
+def serialize_replay_state(state: dict[str, typing.Any]) -> dict[str, typing.Any]:
     return {
         "file_origins": {
             path: list(origins) for path, origins in state["file_origins"].items()
@@ -1554,7 +1564,7 @@ def write_replay_state(state: dict[str, typing.Any]) -> dict[str, typing.Any]:
     }
 
 
-def load_code_history_state(cache_directory: Path) -> dict[str, typing.Any] | None:
+def get_code_history_state(cache_directory: Path) -> dict[str, typing.Any] | None:
     payload = read_gzip_json(cache_directory / CODE_HISTORY_STATE_FILENAME)
     if not isinstance(payload, dict) or payload.get("version") != CACHE_SCHEMA_VERSION:
         return None
@@ -1576,11 +1586,11 @@ def create_code_history_state(
         "versions": list(versions),
         "snapshot_commit_shas": list(snapshot_commit_shas),
         "release_base_commit_shas": list(release_base_commit_shas),
-        "replay": write_replay_state(replay_state),
+        "replay": serialize_replay_state(replay_state),
     }
 
 
-def resolve_code_history_resume(
+def resume_code_history(
     cached_state: dict[str, typing.Any],
     versions: list[str],
     snapshot_commit_shas: list[str],
@@ -1605,7 +1615,7 @@ def resolve_code_history_resume(
         processed_head_sha = cached_state["processed_head_sha"]
         if processed_head_sha not in commit_positions:
             return None
-        replay_state = read_replay_state(cached_state["replay"])
+        replay_state = deserialize_replay_state(cached_state["replay"])
         if len(replay_state["survival_line_counts"]) != old_count:
             return None
         if not 0 <= replay_state["current_release_index"] <= old_count:
@@ -1649,7 +1659,7 @@ def create_code_half_life_data(  # noqa: C901
 
     resume = None
     if cached_state is not None:
-        resume = resolve_code_history_resume(
+        resume = resume_code_history(
             cached_state,
             versions,
             snapshot_commit_shas,
@@ -1741,13 +1751,13 @@ def create_code_half_life_data(  # noqa: C901
             versions, release_base_commit_shas, strict=True
         ):
             result = subprocess.run(  # noqa: S603
-                [
-                    *create_git_command_prefix(repository),
+                create_git_command(
+                    repository,
                     "merge-base",
                     "--is-ancestor",
                     commit_sha,
                     base_commit_sha,
-                ],
+                ),
                 capture_output=True,
                 check=False,
             )
@@ -1885,8 +1895,8 @@ def create_code_half_life_data(  # noqa: C901
     if start_after_sha != head_sha:
         commit_range = [] if start_after_sha is None else [f"{start_after_sha}..HEAD"]
         process = subprocess.Popen(  # noqa: S603
-            [
-                *create_git_command_prefix(repository),
+            create_git_command(
+                repository,
                 "log",
                 "--first-parent",
                 "--reverse",
@@ -1897,7 +1907,7 @@ def create_code_half_life_data(  # noqa: C901
                 *commit_range,
                 "--",
                 CODE_HALF_LIFE_PATHSPEC,
-            ],
+            ),
             stdout=subprocess.PIPE,
             text=True,
             encoding="utf-8",
@@ -2017,7 +2027,7 @@ def create_code_half_life_data(  # noqa: C901
             ),
         },
     }
-    state_payload = create_code_history_state(
+    cache_payload = create_code_history_state(
         processed_head_sha=head_sha,
         ignore_digest=ignore_digest,
         versions=versions,
@@ -2025,7 +2035,7 @@ def create_code_half_life_data(  # noqa: C901
         release_base_commit_shas=release_base_commit_shas,
         replay_state=capture_replay_state(),
     )
-    return payload, state_payload
+    return payload, cache_payload
 
 
 def fetch_code_half_life(
@@ -2034,7 +2044,7 @@ def fetch_code_half_life(
     repository = cache_directory / CODE_HISTORY_REPOSITORY_DIRECTORY
     reused_repository = prepare_django_repository(repository)
     cached_state = (
-        load_code_history_state(cache_directory) if reused_repository else None
+        get_code_history_state(cache_directory) if reused_repository else None
     )
     return create_code_half_life_data(repository, generated_at, cached_state)
 
@@ -2680,18 +2690,20 @@ def main() -> int:
     cache_directory = get_cache_directory()
     client = GitHubClient(token)
     with CacheLock(cache_directory):
-        sync_state = load_sync_state(cache_directory)
-        source_states = sync_state.get("sources", {})
+        cache_state = get_cache_state(cache_directory)
+        source_states = cache_state.get("sources", {})
 
         log("Fetching django organization repositories...")
         repositories = fetch_organization_repositories(client)
 
-        items_by_repository, items_state, items_cache_payload = sync_github_items(
-            client,
-            repositories,
-            cache_directory,
-            source_states.get(GITHUB_ITEMS_SOURCE),
-            now,
+        items_by_repository, items_source_state, items_cache_payload = (
+            synchronize_github_items(
+                client,
+                repositories,
+                cache_directory,
+                source_states.get(GITHUB_ITEMS_SOURCE),
+                now,
+            )
         )
 
         log("Fetching Django release tags...")
@@ -2711,13 +2723,15 @@ def main() -> int:
         pull_request_metrics = fetch_pull_request_metrics(client, scatter_cutoff)
 
         reviews_cutoff = today - dt.timedelta(days=5 * 365)
-        reviews_stats, reviews_state, reviews_cache_payload = sync_github_reviews(
-            client,
-            cache_directory,
-            source_states.get(GITHUB_REVIEWS_SOURCE),
-            reviews_cutoff,
-            today,
-            now,
+        reviews_stats, reviews_source_state, reviews_cache_payload = (
+            synchronize_github_reviews(
+                client,
+                cache_directory,
+                source_states.get(GITHUB_REVIEWS_SOURCE),
+                reviews_cutoff,
+                today,
+                now,
+            )
         )
         log(f"  django/django reviews: {reviews_stats['summary']['total']} reviews")
 
@@ -2830,13 +2844,13 @@ def main() -> int:
             cache_directory / CODE_HISTORY_STATE_FILENAME,
             code_history_cache_payload,
         )
-        write_sync_state(
+        write_cache_state(
             cache_directory,
             {
                 "sources": {
                     **source_states,
-                    GITHUB_ITEMS_SOURCE: items_state,
-                    GITHUB_REVIEWS_SOURCE: reviews_state,
+                    GITHUB_ITEMS_SOURCE: items_source_state,
+                    GITHUB_REVIEWS_SOURCE: reviews_source_state,
                 }
             },
         )

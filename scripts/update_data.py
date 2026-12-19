@@ -3115,6 +3115,31 @@ def fetch_dsf_filings() -> list[dict[str, typing.Any]]:
     return filings
 
 
+def calculate_previous_month_end(value: dt.date) -> dt.date:
+    return value.replace(day=1) - dt.timedelta(days=1)
+
+
+def create_month_end_balances(
+    meeting_balances: dict[str, float],
+) -> list[dict[str, typing.Any]]:
+    """
+    Date treasurer balances at the month end they report.
+
+    Each board meeting reports the balance at the end of the previous month.
+    January minutes match the prior year-end assets on Form 990. When two
+    meetings report the same month end, the later meeting wins.
+    """
+    balances: dict[str, dict[str, typing.Any]] = {}
+    for meeting_date, balance in sorted(meeting_balances.items()):
+        month_end = calculate_previous_month_end(dt.date.fromisoformat(meeting_date))
+        balances[format_date(month_end)] = {
+            "date": format_date(month_end),
+            "meeting_date": meeting_date,
+            "balance": balance,
+        }
+    return [balances[date] for date in sorted(balances)]
+
+
 def fetch_dsf_board_minutes() -> dict[str, typing.Any]:
     raw, _ = send_http_request(DSF_MINUTES_ARCHIVE_URL)
     balances: dict[str, float] = {}
@@ -3143,10 +3168,7 @@ def fetch_dsf_board_minutes() -> dict[str, typing.Any]:
     if not balances:
         raise FundingDataError
     return {
-        "balances": [
-            {"date": date, "balance": balance}
-            for date, balance in sorted(balances.items())
-        ],
+        "balances": create_month_end_balances(balances),
         "fundraising_history": [
             {"year": year, "raised": amount}
             for year, amount in sorted(fundraising.items())

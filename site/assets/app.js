@@ -141,7 +141,8 @@ const DATA_NOTES = {
   ],
   "chart-funding-balance": [
     "Uses treasurer-reported USD balances in DSF board meeting minutes from django/dsf-minutes.",
-    "Series covers January 2019 through November 2026. Some meetings are missing and values are unaudited.",
+    "Each meeting reports the balance at the end of the previous month. Points use that month-end date, not the meeting date.",
+    "Some months are missing and values are unaudited.",
     "Balances are rounded to whole dollars in some minutes.",
   ],
   "critical-project-funding": [
@@ -2421,7 +2422,11 @@ function createFundingBalanceOption(colors, history) {
         const [dateValue, balance] = Array.isArray(item.value)
           ? item.value
           : [item.name, item.value]
-        return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(formatIsoDate(dateValue))}</div>${item.marker}Reported balance <b>${escapeHtml(formatCurrency(balance))}</b>`
+        const row = rows[item.dataIndex]
+        const meetingLine = row?.meeting_date
+          ? `<br><span style="color:${colors.muted}">Reported at the ${escapeHtml(formatIsoDate(row.meeting_date))} board meeting</span>`
+          : ""
+        return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(formatIsoDate(dateValue))}</div>${item.marker}Month-end balance <b>${escapeHtml(formatCurrency(balance))}</b>${meetingLine}`
       },
     },
     xAxis: {
@@ -2450,7 +2455,7 @@ function createFundingBalanceOption(colors, history) {
     },
     series: [
       {
-        name: "Reported balance",
+        name: "Month-end balance",
         type: "line",
         data: rows.map((row) => [row.date, row.balance]),
         symbol: "none",
@@ -3436,7 +3441,7 @@ function renderSummary(data) {
           ? `${escapeHtml(formatCurrency(latestBalance.balance))}${balanceDeltaHtml}`
           : "n/a",
         sub: latestBalance
-          ? `Reported ${escapeHtml(formatIsoDate(latestBalance.date))}<br>${balanceChangeSub ? `${balanceChangeSub}<br>` : ""}Board meeting minutes`
+          ? `As of ${escapeHtml(formatIsoDate(latestBalance.date))}<br>${balanceChangeSub ? `${balanceChangeSub}<br>` : ""}Board meeting minutes`
           : "No balance data",
       },
       {

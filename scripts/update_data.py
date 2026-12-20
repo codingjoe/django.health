@@ -189,7 +189,7 @@ query($owner: String!, $repo: String!, $cursor: String) {
 PULL_REQUEST_METRICS_QUERY = """
 query($cursor: String) {
   repository(owner: "django", name: "django") {
-    pullRequests(first: 100, after: $cursor, orderBy: {field: CREATED_AT, direction: DESC}) {
+    pullRequests(first: 100, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}) {
       pageInfo {
         hasNextPage
         endCursor
@@ -203,6 +203,7 @@ query($cursor: String) {
         changedFiles
         mergedAt
         createdAt
+        updatedAt
         author {
           login
         }
@@ -1219,10 +1220,13 @@ def fetch_pull_request_metrics(
         pages += 1
         oldest: dt.date | None = None
         for node in connection["nodes"]:
-            created = parse_github_date(node["createdAt"])
-            if oldest is None or created < oldest:
-                oldest = created
+            updated = parse_github_date(node["updatedAt"])
+            if updated is not None and (oldest is None or updated < oldest):
+                oldest = updated
             if not node["mergedAt"]:
+                continue
+            merged = parse_github_date(node["mergedAt"])
+            if merged is None or merged < cutoff:
                 continue
             metrics[node["number"]] = {
                 "pull_request_number": node["number"],
@@ -1231,7 +1235,7 @@ def fetch_pull_request_metrics(
                 "additions": node["additions"],
                 "deletions": node["deletions"],
                 "changed_files": node["changedFiles"],
-                "merged": parse_github_date(node["mergedAt"]),
+                "merged": merged,
                 "created": parse_github_date(node["createdAt"]),
                 "author": node["author"]["login"] if node["author"] else None,
             }

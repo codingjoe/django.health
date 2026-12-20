@@ -130,7 +130,7 @@ const DATA_NOTES = {
   "chart-resolution-scatter": [
     "Matches fixed Trac tickets to merged django/django pull requests by an explicit Fixed #N or Fixes #N reference in the pull request title.",
     "Each ticket appears once. When multiple main-branch pull requests reference the same ticket, the latest merged pull request is used.",
-    "Covers the last 2 years. Backport, revert, refs, and follow-up pull requests are excluded. Bots are excluded.",
+    "The chart uses the merge date for the 2-year window. The chart excludes backports, reverts, refs, and follow-up pull requests. The chart excludes bots.",
     "Resolution time uses Trac created and last modified dates. The CSV export has no exact closure event.",
     "Lines of code count additions and deletions in the pull request. Pull requests with zero line changes are excluded. Both axes use a log scale.",
   ],
@@ -3478,7 +3478,7 @@ function renderSummary(data) {
   document.getElementById("triage-queues-description").textContent =
     "Current open Trac tickets by triage queue."
   document.getElementById("scatter-description").textContent =
-    "Fixed Trac tickets matched to merged main-branch django/django pull requests from the last 2 years. Each ticket appears once. Both axes use a log scale."
+    "The chart matches fixed Trac tickets to main-branch django/django pull requests merged in the last 2 years. Each ticket appears once. Both axes use a log scale."
   const codeHalfLife = data.code_half_life
   if (codeHalfLife && document.getElementById("code-half-life-stats")) {
     const versions = codeHalfLife.versions || []

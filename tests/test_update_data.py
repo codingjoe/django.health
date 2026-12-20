@@ -6,6 +6,115 @@ import pytest
 import update_data
 
 
+class FakeGraphQLClient:
+    def __init__(self, pages):
+        self.pages = list(pages)
+        self.queries = []
+
+    def graphql(self, query, variables):
+        self.queries.append((query, variables))
+        return {"repository": {"pullRequests": self.pages.pop(0)}}
+
+
+class TestFetchPullRequestMetrics:
+    CUTOFF_DATE = dt.date(2024, 12, 20)
+
+    @pytest.fixture
+    def create_pull_request_node(self):
+        def create_node(
+            number: int,
+            *,
+            created: str,
+            merged: str | None,
+            updated: str,
+        ) -> dict[str, object]:
+            return {
+                "number": number,
+                "title": f"Fixed #{number} -- Updated code.",
+                "baseRefName": "main",
+                "additions": 10,
+                "deletions": 2,
+                "changedFiles": 2,
+                "mergedAt": merged,
+                "createdAt": created,
+                "updatedAt": updated,
+                "author": {"login": "maintainer"},
+            }
+
+        return create_node
+
+    @staticmethod
+    def create_page(nodes, *, has_next_page: bool = False) -> dict[str, object]:
+        return {
+            "nodes": nodes,
+            "pageInfo": {
+                "hasNextPage": has_next_page,
+                "endCursor": "cursor" if has_next_page else None,
+            },
+        }
+
+    def test_fetch_pull_request_metrics__include_created_before_cutoff(
+        self, create_pull_request_node
+    ):
+        client = FakeGraphQLClient(
+            [
+                self.create_page(
+                    [
+                        create_pull_request_node(
+                            100,
+                            created="2024-06-01T00:00:00Z",
+                            merged="2025-01-15T00:00:00Z",
+                            updated="2025-01-15T00:00:00Z",
+                        )
+                    ],
+                    has_next_page=True,
+                ),
+                self.create_page(
+                    [
+                        create_pull_request_node(
+                            101,
+                            created="2024-01-01T00:00:00Z",
+                            merged="2025-02-01T00:00:00Z",
+                            updated="2025-02-01T00:00:00Z",
+                        )
+                    ]
+                ),
+            ]
+        )
+
+        metrics = update_data.fetch_pull_request_metrics(client, self.CUTOFF_DATE)
+
+        assert set(metrics) == {100, 101}
+        assert "UPDATED_AT" in client.queries[0][0]
+        assert "updatedAt" in client.queries[0][0]
+
+    def test_fetch_pull_request_metrics__exclude_merged_before_cutoff(
+        self, create_pull_request_node
+    ):
+        client = FakeGraphQLClient(
+            [
+                self.create_page(
+                    [
+                        create_pull_request_node(
+                            200,
+                            created="2024-01-01T00:00:00Z",
+                            merged="2024-12-19T00:00:00Z",
+                            updated="2024-12-19T00:00:00Z",
+                        ),
+                        create_pull_request_node(
+                            201,
+                            created="2024-01-01T00:00:00Z",
+                            merged=None,
+                            updated="2024-12-19T00:00:00Z",
+                        ),
+                    ]
+                )
+            ]
+        )
+
+        assert update_data.fetch_pull_request_metrics(client, self.CUTOFF_DATE) == {}
+
+
 class TestCreateResolutionScatter:
     CUTOFF_DATE = dt.date(2024, 12, 20)
     TODAY_DATE = dt.date(2026, 12, 20)

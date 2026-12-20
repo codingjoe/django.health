@@ -23,7 +23,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 ## Data sources
 
 - GitHub REST API for repositories, issues, and pull requests.
-- GitHub GraphQL API for django/django version tags, release dates, and pull request reviews.
+- GitHub GraphQL API for django/django version tags, release dates, pull request reviews, and sponsor counts, breakdowns, and goals for django and critical project maintainers. Non-GitHub funding platforms are excluded from sponsor counts.
 - The dashboard uses django/django git history and final feature release tags for code shipments and line survival in Python files under django/. Release snapshots use the final release tag tree. It uses the same history for contributor activity across all files. Main shows changes on main after the latest final feature release. The code half-life chart excludes formatting-only revisions in `.git-blame-ignore-revs` from line survival.
 - Django Trac CSV export at https://code.djangoproject.com/query.
 - Public Django New Features project board at https://github.com/orgs/django/projects/24.
@@ -32,7 +32,6 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - DSF 2024 Annual Impact Report at https://www.djangoproject.com/foundation/reports/2024/.
 - ProPublica Nonprofit Explorer API for DSF Form 990 filings, EIN 26-2708549.
 - DSF board minutes archive at https://github.com/django/dsf-minutes for balances and prior-year fundraising results.
-- GitHub Sponsors pages for django and critical project maintainers.
 - `.github/FUNDING.yml` files in critical project repositories and account `.github` repositories for sponsor account discovery.
 - PyPI BigQuery public dataset (`bigquery-public-data.pypi.distribution_metadata`) for classifiers, repository URLs, and GitHub Sponsors links of critical project packages.
 - top-pypi-packages 30-day download totals at https://hugovk.github.io/top-pypi-packages/.

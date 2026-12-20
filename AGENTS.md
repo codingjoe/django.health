@@ -9,14 +9,13 @@ Static dashboard for Django community health. `site/` holds the static HTML, CSS
 `scripts/update_data.py` reads these sources:
 
 - GitHub REST API (`https://api.github.com`): issues and pull requests for all public `django` organization repositories, public organization members, and `django/deps` stage directories. Authenticate with `Authorization: Bearer $GITHUB_TOKEN`.
-- GitHub GraphQL API (`https://api.github.com/graphql`): `django/django` release tags, merged pull request metrics, and pull request reviews. Authenticate with `GITHUB_TOKEN`.
+- GitHub GraphQL API (`https://api.github.com/graphql`): `django/django` release tags, merged pull request metrics, pull request reviews, and GitHub Sponsors counts, breakdowns, and goals for django and critical project maintainers. Authenticate with `GITHUB_TOKEN`.
 - Django Trac CSV export (`https://code.djangoproject.com/query`): open and closed tickets. Pass `format=csv` and `status=!closed` or `status=closed`. No authentication.
 - Django New Features project board (`https://github.com/orgs/django/projects/24/views/1`): parses the embedded `memex-paginated-items-data` JSON from the public HTML page. No authentication.
 - Django Software Foundation fundraising page (`https://www.djangoproject.com/fundraising/`): current annual goal progress. No authentication.
 - DSF 2024 Annual Impact Report (`https://www.djangoproject.com/foundation/reports/2024/`): 2024 revenue and spending breakdown. No authentication.
 - ProPublica Nonprofit Explorer API (`https://projects.propublica.org/nonprofits/api/v2/organizations/262708549.json`): DSF Form 990 summaries. No authentication.
 - DSF board minutes archive (`https://github.com/django/dsf-minutes`): treasurer-reported balances and prior-year fundraising results. No authentication.
-- GitHub Sponsors pages for django and critical project maintainers: public sponsor counts, account type, and goal progress. No authentication.
 - GitHub commit history for critical project repositories: 90-day active contributor counts. Authenticate with `GITHUB_TOKEN`.
 - PyPI BigQuery public dataset (`bigquery-public-data.pypi.distribution_metadata`): classifiers, repository URLs, and GitHub Sponsors links for critical packages. Authenticate with a Google Cloud service account via `GOOGLE_APPLICATION_CREDENTIALS_JSON` or `GOOGLE_APPLICATION_CREDENTIALS`.
 - top-pypi-packages 30-day download totals (`https://hugovk.github.io/top-pypi-packages/top-pypi-packages-30-days.min.json`): monthly download counts for critical packages. No authentication.

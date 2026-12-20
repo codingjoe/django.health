@@ -158,7 +158,7 @@ const DATA_NOTES = {
     "The django package itself, markdownify and repositories under the django GitHub organization are excluded.",
     "Package classifiers come from the public PyPI BigQuery distribution metadata table. Download counts are the latest 30-day totals from top-pypi-packages.",
     "The x axis shows monthly PyPI downloads.",
-    "Funding counts current public GitHub sponsors across sponsor accounts from package metadata, repository .github/FUNDING.yml files and account .github repository defaults. It is a sponsor count, not a dollar amount.",
+    "Funding counts current public GitHub sponsors across sponsor accounts from package metadata, repository .github/FUNDING.yml files and account .github repository defaults. Only GitHub Sponsors URLs count. Other funding platforms, such as OpenCollective, are excluded. It is a sponsor count, not a dollar amount.",
     "Sponsor accounts listed for a project are aggregated. Some accounts cover several projects, such as TypedDjango, Encode and adamchainz.",
     "Bubble size shows unique commit authors on the default branch in the last 90 days. Bots are excluded.",
     "Bubble color grades from coral for individual sponsors to green for organization sponsors. Private sponsors are not classified.",

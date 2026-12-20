@@ -616,7 +616,7 @@ class TestCreateCodeHistoryData:
             "Run workflow",
             committed_at="2024-03-01T00:00:00Z",
             author="GitHub Actions",
-            email="github-actions@example.com",
+            email="ci@example.com",
         )
         repository.commit(
             "first = 1\nbot = 2\ndependabot = 3\nnoreply_bot = 4\nbuild = 5\nreal = 6\nactions = 7\npost = 8\n",
@@ -641,7 +641,7 @@ class TestIsBotIdentity:
         [
             ("django-bot", "ops@djangoproject.com"),
             ("Dependabot", "updates@example.com"),
-            ("GitHub Actions", "github-actions@example.com"),
+            ("GitHub Actions", "ci@example.com"),
             ("Build Person", "build-bot@example.com"),
             ("Some Person", "49699333+dependabot[bot]@users.noreply.github.com"),
         ],

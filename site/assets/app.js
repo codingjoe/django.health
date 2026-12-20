@@ -3367,21 +3367,7 @@ function renderSummary(data) {
     const sponsors = funding.github_sponsor_page || {}
     const critical = funding.critical_projects || {}
     const criticalSummary = critical.summary || {}
-    let previousBalance = null
-    if (latestBalance && balanceHistory.length > 1) {
-      const latestTime = Date.parse(`${latestBalance.date}T00:00:00Z`)
-      const targetTime = latestTime - 365 * 24 * 60 * 60 * 1000
-      let closestDiff = Infinity
-      for (const row of balanceHistory.slice(0, -1)) {
-        const rowTime = Date.parse(`${row.date}T00:00:00Z`)
-        if (!Number.isFinite(rowTime)) continue
-        const diff = Math.abs(rowTime - targetTime)
-        if (diff < closestDiff) {
-          closestDiff = diff
-          previousBalance = row
-        }
-      }
-    }
+    const previousBalance = balanceHistory.length > 1 ? balanceHistory.at(-2) : null
     const balanceChange =
       latestBalance && previousBalance ? latestBalance.balance - previousBalance.balance : null
     const balanceChangeShare =
@@ -3392,7 +3378,7 @@ function renderSummary(data) {
       balanceChange == null || balanceChange === 0 ? "" : balanceChange > 0 ? "+" : "-"
     const balanceDeltaTitle =
       previousBalance && latestBalance && balanceChange != null
-        ? `${balanceChangeSign}${formatCurrency(Math.abs(balanceChange))} over 12 months (${balanceChangeSign}${formatPercent(Math.abs(balanceChangeShare || 0))}) from ${formatIsoDate(previousBalance.date)} to ${formatIsoDate(latestBalance.date)}`
+        ? `${balanceChangeSign}${formatCurrency(Math.abs(balanceChange))} (${balanceChangeSign}${formatPercent(Math.abs(balanceChangeShare || 0))}) vs previous month, from ${formatIsoDate(previousBalance.date)} to ${formatIsoDate(latestBalance.date)}`
         : ""
     const balanceDeltaHtml =
       balanceChange == null
@@ -3400,7 +3386,7 @@ function renderSummary(data) {
         : `<sub class="stat-delta delta-${balanceChange >= 0 ? "good" : "bad"}" title="${escapeHtml(balanceDeltaTitle)}">${balanceChangeSign}${escapeHtml(formatCurrency(Math.abs(balanceChange)))}</sub>`
     const balanceChangeSub =
       previousBalance && latestBalance && balanceChange != null
-        ? `${balanceChangeSign}${escapeHtml(formatPercent(Math.abs(balanceChangeShare || 0)))} over 12 months`
+        ? `${balanceChangeSign}${escapeHtml(formatPercent(Math.abs(balanceChangeShare || 0)))} vs previous month`
         : ""
     const remainingAmount = Number(fundraising.remaining_amount)
     const daysRemaining = Number(fundraising.days_remaining)

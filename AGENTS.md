@@ -14,6 +14,7 @@ Static dashboard for Django community health. `site/` holds the static HTML, CSS
 - OSV.dev API (`https://api.osv.dev/v1/query`): Django advisories for the PyPI `django` package. The update script removes duplicate CVEs. If NVD has a publication date, the script uses that date. If NVD has no date, the script uses the PyPI advisory date. No authentication.
 - Django New Features project board (`https://github.com/orgs/django/projects/24/views/1`): parses the embedded `memex-paginated-items-data` JSON from the public HTML page. No authentication.
 - Django Software Foundation fundraising page (`https://www.djangoproject.com/fundraising/`): current annual goal progress. No authentication.
+- Django Fellows (`https://www.djangoproject.com/fundraising/#who-are-the-django-fellows`): the update script stores fixed fellowship terms for current and former Fellows. No authentication is necessary at runtime.
 - DSF 2024 Annual Impact Report (`https://www.djangoproject.com/foundation/reports/2024/`): 2024 revenue and spending breakdown. No authentication.
 - ProPublica Nonprofit Explorer API (`https://projects.propublica.org/nonprofits/api/v2/organizations/262708549.json`): DSF Form 990 summaries. No authentication.
 - DSF board minutes archive (`https://github.com/django/dsf-minutes`): treasurer-reported balances and prior-year fundraising results. No authentication.

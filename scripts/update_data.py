@@ -30,6 +30,35 @@ from google.cloud import bigquery
 from google.oauth2 import service_account
 
 DJANGO_ORGANIZATION = "django"
+
+
+class DjangoFellowship:
+    """
+    Django Fellows and their paid fellowship terms.
+
+    Each term includes its start date and end date. Ongoing terms end at
+    dt.date.max. The Django Software Foundation publishes the Fellow list.
+    """
+
+    # When the Fellow list changes, update the terms manually.
+    TERMS: dict[str, tuple[tuple[dt.date, dt.date], ...]] = {
+        "berkerpeksag": ((dt.date(2014, 10, 27), dt.date(2015, 1, 18)),),
+        "carltongibson": ((dt.date(2018, 1, 1), dt.date(2023, 3, 31)),),
+        "felixxm": ((dt.date(2019, 4, 1), dt.date(2024, 3, 31)),),
+        "jacobtylerwalls": ((dt.date(2025, 8, 25), dt.date.max),),
+        "nessita": ((dt.date(2023, 4, 1), dt.date.max),),
+        "sarahboyce": ((dt.date(2024, 4, 1), dt.date.max),),
+        "timgraham": ((dt.date(2014, 10, 27), dt.date(2019, 3, 31)),),
+    }
+
+    @classmethod
+    def is_paid_fellow(cls, login: str, reviewed_at: dt.date) -> bool:
+        return any(
+            started_at <= reviewed_at <= ended_at
+            for started_at, ended_at in cls.TERMS.get(login, ())
+        )
+
+
 GITHUB_API = "https://api.github.com"
 GITHUB_GRAPHQL = "https://api.github.com/graphql"
 CODE_HALF_LIFE_REPOSITORY = "https://github.com/django/django.git"
@@ -1511,6 +1540,7 @@ def create_reviews_data(
     months = create_month_keys(cutoff, today)
     month_index = {key: index for index, key in enumerate(months)}
     groups = {
+        "fellows": [0] * len(months),
         "org_members": [0] * len(months),
         "non_members": [0] * len(months),
     }
@@ -1520,7 +1550,12 @@ def create_reviews_data(
         if index is None:
             continue
         login = review["reviewer"].lower()
-        group = "org_members" if login in org_members else "non_members"
+        if DjangoFellowship.is_paid_fellow(login, review["date"]):
+            group = "fellows"
+        elif login in org_members:
+            group = "org_members"
+        else:
+            group = "non_members"
         groups[group][index] += 1
         reviewer_sets[index].add(login)
     recent_cutoff = calculate_window_start(today, 365)
@@ -1544,6 +1579,7 @@ def create_reviews_data(
         },
         "monthly": {
             "dates": months,
+            "fellows": groups["fellows"],
             "org_members": groups["org_members"],
             "non_members": groups["non_members"],
             "reviewers": [len(group) for group in reviewer_sets],

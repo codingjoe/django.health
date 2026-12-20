@@ -18,11 +18,12 @@ Static dashboard for Django community health. `site/` holds the static HTML, CSS
 - DSF board minutes archive (`https://github.com/django/dsf-minutes`): treasurer-reported balances and prior-year fundraising results. No authentication.
 - GitHub Sponsors pages for django and critical project maintainers: public sponsor counts, account type, and goal progress. No authentication.
 - GitHub commit history for critical project repositories: 90-day active contributor counts. Authenticate with `GITHUB_TOKEN`.
-- PyPI JSON API (`https://pypi.org/pypi/{package}/json`): project repository URLs and GitHub Sponsors links for critical packages. No authentication.
+- PyPI BigQuery public dataset (`bigquery-public-data.pypi.distribution_metadata`): classifiers, repository URLs, and GitHub Sponsors links for critical packages. Authenticate with a Google Cloud service account via `GOOGLE_APPLICATION_CREDENTIALS_JSON` or `GOOGLE_APPLICATION_CREDENTIALS`.
+- top-pypi-packages 30-day download totals (`https://hugovk.github.io/top-pypi-packages/top-pypi-packages-30-days.min.json`): monthly download counts for critical packages. No authentication.
+- PyPI JSON API (`https://pypi.org/pypi/{package}/json`): fallback metadata for critical packages missing from BigQuery. No authentication.
 - `.github/FUNDING.yml` files in critical project repositories and account `.github` repositories: listed sponsor accounts. No authentication.
-- `django-pypi-packages.csv`: Django-classified PyPI packages with more than 2.5 million monthly downloads for critical project ranking, excluding Django organization repositories and markdownify. Local CSV file. No authentication.
 
-Set `GITHUB_TOKEN` before refreshing data. `just refresh` also accepts `GH_TOKEN`. The script writes JSON files to `site/data/`, which Git ignores. Run `just serve` to preview the data or `just fetch` to download the latest workflow artifact.
+Set `GITHUB_TOKEN` and Google Cloud credentials before refreshing data. `just refresh` also accepts `GH_TOKEN`. The script writes JSON files to `site/data/`, which Git ignores. Run `just serve` to preview the data or `just fetch` to download the latest workflow artifact.
 
 ## Development
 

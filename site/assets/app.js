@@ -154,10 +154,10 @@ const DATA_NOTES = {
     "Balances are rounded to whole dollars in some minutes.",
   ],
   "critical-project-funding": [
-    "Projects are Django-classified PyPI packages with more than 2.5 million monthly downloads in django-pypi-packages.csv.",
+    "Projects are Django-classified PyPI packages with more than 2.5 million monthly downloads.",
     "The django package itself, markdownify and repositories under the django GitHub organization are excluded.",
-    "The CSV lists PyPI packages with a Framework :: Django classifier and more than 1 million downloads per month.",
-    "The x axis shows monthly PyPI downloads from the CSV. Download counts cover the month recorded in the CSV.",
+    "Package classifiers come from the public PyPI BigQuery distribution metadata table. Download counts are the latest 30-day totals from top-pypi-packages.",
+    "The x axis shows monthly PyPI downloads.",
     "Funding counts current public GitHub sponsors across sponsor accounts from package metadata, repository .github/FUNDING.yml files and account .github repository defaults. It is a sponsor count, not a dollar amount.",
     "Sponsor accounts listed for a project are aggregated. Some accounts cover several projects, such as TypedDjango, Encode and adamchainz.",
     "Bubble size shows unique commit authors on the default branch in the last 90 days. Bots are excluded.",
@@ -208,7 +208,8 @@ const TRAC_CLOSED_QUERY_URL = `${TRAC_QUERY_URL}?status=closed`
 const DSF_2024_REPORT_URL = "https://www.djangoproject.com/foundation/reports/2024/"
 const PROPUBLICA_DSF_URL = "https://projects.propublica.org/nonprofits/organizations/262708549"
 const DSF_MINUTES_URL = "https://github.com/django/dsf-minutes"
-const PYPI_DJANGO_CLASSIFIER_URL = "https://pypi.org/search/?c=Framework+%3A%3A+Django"
+const PYPI_BIGQUERY_URL = "https://docs.pypi.org/api/bigquery/"
+const TOP_PYPI_PACKAGES_URL = "https://hugovk.github.io/top-pypi-packages/"
 const GITHUB_SPONSORS_URL = "https://github.com/sponsors"
 const DATA_SOURCES = {
   "chart-calendar": [
@@ -256,7 +257,8 @@ const DATA_SOURCES = {
   ],
   "chart-funding-balance": [{ label: "DSF board minutes", url: DSF_MINUTES_URL }],
   "critical-project-funding": [
-    { label: "PyPI", url: PYPI_DJANGO_CLASSIFIER_URL },
+    { label: "PyPI BigQuery", url: PYPI_BIGQUERY_URL },
+    { label: "Top PyPI packages", url: TOP_PYPI_PACKAGES_URL },
     { label: "GitHub Sponsors", url: GITHUB_SPONSORS_URL },
   ],
 }

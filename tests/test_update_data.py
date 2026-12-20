@@ -1161,3 +1161,348 @@ class TestFetchGitHubSponsorAccount:
 
         with pytest.raises(update_data.FundingDataError):
             update_data.fetch_github_sponsor_account(client, "maintainer")
+
+
+class TestTracKeyword:
+    def test_parse__split_commas_and_whitespace(self):
+        assert update_data.TracKeyword.parse(" admin, Oracle\nnot-security , ") == [
+            "admin",
+            "Oracle",
+            "not-security",
+        ]
+
+    def test_count__combine_case_variants_and_preserve_spelling(self):
+        items = [
+            {"keywords": "admin, not-security"},
+            {"keywords": "Admin  Oracle"},
+            {"keywords": "oracle, NOT-SECURITY"},
+        ]
+
+        assert update_data.TracKeyword.count(items) == [
+            {"keyword": "admin", "count": 2},
+            {"keyword": "not-security", "count": 2},
+            {"keyword": "oracle", "count": 2},
+        ]
+
+
+class TestCleanTracType:
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("défaut", "Bug"),
+            ("defect", "Bug"),
+            ("bug / defect", "Bug"),
+            ("enhancement", "New feature"),
+            ("task", "Cleanup/optimization"),
+            ("legacy value", "legacy value"),
+        ],
+    )
+    def test_clean_trac_type__normalize_legacy_aliases(self, raw, expected):
+        assert update_data.clean_trac_type(raw) == expected
+
+
+class TestCreateTracData:
+    TODAY = dt.date(2026, 3, 10)
+
+    @staticmethod
+    def create_row(
+        ticket_id: int,
+        *,
+        created: str,
+        modified: str,
+        status: str = "new",
+        resolution: str = "",
+        keywords: str = "",
+    ) -> dict[str, str]:
+        return {
+            "id": str(ticket_id),
+            "Created": created,
+            "Modified": modified,
+            "Status": status,
+            "Resolution": resolution,
+            "Type": "Bug",
+            "Has patch": "0",
+            "Patch needs improvement": "0",
+            "Needs tests": "0",
+            "Needs documentation": "0",
+            "Easy pickings": "0",
+            "Owner": "",
+            "Reporter": "reporter",
+            "Component": "Core (Other)",
+            "Severity": "Normal",
+            "Keywords": keywords,
+            "Triage Stage": "Unreviewed",
+            "Version": "dev",
+            "Summary": "Ticket",
+        }
+
+    def test_create_trac_data__count_not_security_tickets(self):
+        open_rows = [
+            self.create_row(
+                1,
+                created="Jan 10, 2026, 12:00:00 PM",
+                modified="Jan 10, 2026, 12:00:00 PM",
+                keywords="not-security, Security",
+            ),
+            self.create_row(
+                2,
+                created="Jan 11, 2026, 12:00:00 PM",
+                modified="Jan 11, 2026, 12:00:00 PM",
+                keywords="security",
+            ),
+        ]
+        closed_rows = [
+            self.create_row(
+                3,
+                created="Dec 20, 2025, 12:00:00 PM",
+                modified="Feb 10, 2026, 12:00:00 PM",
+                status="closed",
+                resolution="fixed",
+                keywords="Hardening, not-security",
+            ),
+            self.create_row(
+                4,
+                created="Jan 05, 2026, 12:00:00 PM",
+                modified="Mar 05, 2026, 12:00:00 PM",
+                status="closed",
+                resolution="wontfix",
+                keywords="not-security",
+            ),
+            self.create_row(
+                5,
+                created="Jan 06, 2026, 12:00:00 PM",
+                modified="Mar 06, 2026, 12:00:00 PM",
+                status="closed",
+                resolution="fixed",
+                keywords="databasecache",
+            ),
+            self.create_row(
+                6,
+                created="Dec 01, 2025, 12:00:00 PM",
+                modified="Dec 05, 2025, 12:00:00 PM",
+                status="closed",
+                resolution="fixed",
+            ),
+        ]
+
+        data = update_data.create_trac_data(open_rows, closed_rows, self.TODAY)
+
+        assert data["not_security"]["summary"] == {
+            "total": 3,
+            "open": 1,
+            "opened_90d": 3,
+            "closed_90d": 2,
+            "closed_previous_90d": 0,
+            "fixed_total": 1,
+            "fixed_90d": 1,
+            "fixed_previous_90d": 0,
+        }
+        assert data["not_security"]["monthly"] == {
+            "dates": ["2025-12", "2026-01", "2026-02", "2026-03"],
+            "opened": [1, 2, 0, 0],
+            "closed": [0, 0, 1, 1],
+            "fixed": [0, 0, 1, 0],
+            "closed_other": [0, 0, 0, 1],
+            "open_total": [1, 3, 2, 1],
+        }
+        assert data["summary"]["open_top_keywords"] == [
+            {"keyword": "security", "count": 2},
+            {"keyword": "not-security", "count": 1},
+        ]
+
+
+class TestOsvAdvisory:
+    @staticmethod
+    def create_vulnerability(
+        identifier: str,
+        *,
+        aliases: tuple[str, ...] = (),
+        published: str = "2022-05-01T00:00:00Z",
+        nvd_published_at: str | None = None,
+        summary: str | None = "Advisory",
+        fixed_versions: tuple[str, ...] = ("5.2.1",),
+        range_type: str = "ECOSYSTEM",
+        withdrawn: str | None = None,
+    ) -> dict[str, object]:
+        vulnerability: dict[str, object] = {
+            "id": identifier,
+            "aliases": list(aliases),
+            "published": published,
+            "summary": summary,
+            "affected": [
+                {
+                    "package": {"name": "django", "ecosystem": "PyPI"},
+                    "ranges": [
+                        {
+                            "type": range_type,
+                            "events": [
+                                {"fixed": version} for version in fixed_versions
+                            ],
+                        }
+                    ],
+                }
+            ],
+        }
+        if nvd_published_at is not None:
+            vulnerability["database_specific"] = {"nvd_published_at": nvd_published_at}
+        if withdrawn is not None:
+            vulnerability["withdrawn"] = withdrawn
+        return vulnerability
+
+    def test_fetch__paginate(self, monkeypatch):
+        responses = [
+            (
+                json.dumps(
+                    {
+                        "vulns": [{"id": "GHSA-first"}],
+                        "next_page_token": "next-page",
+                    }
+                ).encode(),
+                {},
+            ),
+            (json.dumps({"vulns": [{"id": "GHSA-second"}]}).encode(), {}),
+        ]
+        requests = []
+
+        def fake_send_http_request(url, headers=None, data=None):
+            requests.append((url, headers, json.loads(data)))
+            return responses.pop(0)
+
+        monkeypatch.setattr(update_data, "send_http_request", fake_send_http_request)
+
+        vulnerabilities = update_data.OsvAdvisory.fetch()
+
+        assert [item["id"] for item in vulnerabilities] == [
+            "GHSA-first",
+            "GHSA-second",
+        ]
+        assert requests[0][0] == update_data.OsvAdvisory.QUERY_URL
+        assert requests[0][2] == {"package": {"name": "django", "ecosystem": "PyPI"}}
+        assert requests[1][2]["page_token"] == "next-page"  # noqa: S105
+
+    def test_merge__combine_duplicate_cve_records(self):
+        advisories = update_data.OsvAdvisory.merge(
+            [
+                self.create_vulnerability(
+                    "GHSA-aaaa",
+                    aliases=("CVE-2020-1234", "PYSEC-2020-1"),
+                    published="2022-05-01T00:00:00Z",
+                    nvd_published_at="2020-02-03T00:00:00Z",
+                    summary="Merged summary",
+                    fixed_versions=("5.2.1",),
+                ),
+                self.create_vulnerability(
+                    "PYSEC-2020-1",
+                    aliases=("CVE-2020-1234", "GHSA-aaaa"),
+                    published="2020-02-03T00:00:00Z",
+                    summary=None,
+                    fixed_versions=("5.1.2",),
+                ),
+                self.create_vulnerability(
+                    "GHSA-gitonly",
+                    aliases=("CVE-2020-1234",),
+                    published="2022-05-01T00:00:00Z",
+                    range_type="GIT",
+                    fixed_versions=("abc123",),
+                ),
+            ]
+        )
+
+        assert advisories == [
+            {
+                "cve": "CVE-2020-1234",
+                "osv_id": "GHSA-aaaa",
+                "summary": "Merged summary",
+                "published": dt.date(2020, 2, 3),
+                "fixed_versions": ["5.1.2", "5.2.1"],
+                "url": "https://osv.dev/vulnerability/GHSA-aaaa",
+            }
+        ]
+
+    def test_merge__skip_withdrawn_and_use_fallback_date(self):
+        advisories = update_data.OsvAdvisory.merge(
+            [
+                self.create_vulnerability(
+                    "GHSA-bbbb",
+                    aliases=("CVE-2019-0001",),
+                    published="2022-05-01T00:00:00Z",
+                ),
+                self.create_vulnerability(
+                    "PYSEC-2019-1",
+                    aliases=("CVE-2019-0001", "GHSA-bbbb"),
+                    published="2019-12-18T00:00:00Z",
+                    summary=None,
+                ),
+                self.create_vulnerability(
+                    "GHSA-withdrawn",
+                    aliases=("CVE-2019-9999",),
+                    withdrawn="2020-01-01T00:00:00Z",
+                ),
+            ]
+        )
+
+        assert len(advisories) == 1
+        assert advisories[0]["published"] == dt.date(2019, 12, 18)
+
+    def test_summarize__count_monthly_and_window_totals(self):
+        advisories = [
+            {
+                "cve": "CVE-2025-0001",
+                "osv_id": "GHSA-1",
+                "summary": "One",
+                "published": dt.date(2025, 10, 1),
+                "fixed_versions": ["5.2.1"],
+                "url": "https://osv.dev/vulnerability/GHSA-1",
+            },
+            {
+                "cve": "CVE-2026-0002",
+                "osv_id": "GHSA-2",
+                "summary": "Two",
+                "published": dt.date(2026, 1, 15),
+                "fixed_versions": [],
+                "url": "https://osv.dev/vulnerability/GHSA-2",
+            },
+            {
+                "cve": "CVE-2026-0003",
+                "osv_id": "GHSA-3",
+                "summary": "Three",
+                "published": dt.date(2026, 2, 20),
+                "fixed_versions": ["6.0.1"],
+                "url": "https://osv.dev/vulnerability/GHSA-3",
+            },
+            {
+                "cve": "CVE-2026-0004",
+                "osv_id": "GHSA-4",
+                "summary": "Four",
+                "published": dt.date(2026, 3, 1),
+                "fixed_versions": ["6.1"],
+                "url": "https://osv.dev/vulnerability/GHSA-4",
+            },
+        ]
+
+        data = update_data.OsvAdvisory.summarize(advisories, dt.date(2026, 3, 10))
+
+        assert data["summary"] == {
+            "total": 4,
+            "fixed_total": 3,
+            "published_90d": 3,
+            "published_previous_90d": 1,
+            "latest_advisory_age_days": 9,
+            "latest": {
+                "cve": "CVE-2026-0004",
+                "summary": "Four",
+                "published_on": "2026-03-01",
+                "fixed_versions": ["6.1"],
+                "url": "https://osv.dev/vulnerability/GHSA-4",
+            },
+        }
+        assert data["monthly"] == {
+            "dates": ["2025-10", "2025-11", "2025-12", "2026-01", "2026-02", "2026-03"],
+            "published": [1, 0, 0, 1, 1, 1],
+        }
+        assert [advisory["published_on"] for advisory in data["advisories"]] == [
+            "2025-10-01",
+            "2026-01-15",
+            "2026-02-20",
+            "2026-03-01",
+        ]

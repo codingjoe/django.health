@@ -157,7 +157,7 @@ TRAC_OPEN_EXTRA_COLUMNS = [
     "version",
     "summary",
 ]
-TRAC_CLOSED_COLUMNS = TRAC_COMMON_COLUMNS
+TRAC_CLOSED_COLUMNS = TRAC_COMMON_COLUMNS + ["keywords"]
 TRAC_OPEN_COLUMNS = TRAC_COMMON_COLUMNS + TRAC_OPEN_EXTRA_COLUMNS
 
 TAG_QUERY = """
@@ -337,6 +337,7 @@ query($login: String!, $cursor: String!) {
 TRAC_TYPE_NAMES = {
     "bug": "Bug",
     "defect": "Bug",
+    "défaut": "Bug",
     "bug / defect": "Bug",
     "new feature": "New feature",
     "enhancement": "New feature",
@@ -358,6 +359,10 @@ class CodeHistoryError(RuntimeError):
 
 
 class FundingDataError(RuntimeError):
+    pass
+
+
+class OsvAdvisoryError(RuntimeError):
     pass
 
 
@@ -668,6 +673,62 @@ def classify_ai(body: str | None, labels: Iterable[str] = ()) -> str:
 def clean_trac_type(value: str | None) -> str:
     raw = (value or "").strip()
     return TRAC_TYPE_NAMES.get(raw.lower(), raw or "Uncategorized")
+
+
+class TracKeyword:
+    NOT_SECURITY = "not-security"
+    SPLIT_PATTERN = re.compile(r"[,\s]+")
+
+    @classmethod
+    def parse(cls, value: str | None) -> list[str]:
+        """Split a Trac keyword field on commas and whitespace."""
+        return [
+            keyword
+            for keyword in cls.SPLIT_PATTERN.split((value or "").strip())
+            if keyword
+        ]
+
+    @classmethod
+    def count(
+        cls, items: Iterable[dict[str, typing.Any]], limit: int | None = None
+    ) -> list[dict[str, typing.Any]]:
+        """Count keywords case-insensitively and show the most common spelling."""
+        counts: collections.Counter[str] = collections.Counter()
+        spellings: dict[str, collections.Counter[str]] = collections.defaultdict(
+            collections.Counter
+        )
+        for item in items:
+            for keyword in cls.parse(item.get("keywords")):
+                normalized_keyword = keyword.lower()
+                counts[normalized_keyword] += 1
+                spellings[normalized_keyword][keyword] += 1
+        rows = [
+            {
+                "keyword": min(
+                    spellings[normalized_keyword].items(),
+                    key=lambda pair: (
+                        -pair[1],
+                        pair[0] != pair[0].lower(),
+                        pair[0].lower(),
+                        pair[0],
+                    ),
+                )[0],
+                "count": count,
+            }
+            for normalized_keyword, count in counts.items()
+        ]
+        rows.sort(
+            key=lambda row: (-row["count"], row["keyword"].lower(), row["keyword"])
+        )
+        return rows[:limit] if limit is not None else rows
+
+    @classmethod
+    def is_used_by(cls, item: dict[str, typing.Any], keyword: str) -> bool:
+        normalized_keyword = keyword.strip().lower()
+        return any(
+            parsed_keyword.lower() == normalized_keyword
+            for parsed_keyword in cls.parse(item.get("keywords"))
+        )
 
 
 def clean_person(value: str | None) -> str | None:
@@ -2718,6 +2779,225 @@ def create_resolution_scatter(
     )
 
 
+class OsvAdvisory:
+    QUERY_URL = "https://api.osv.dev/v1/query"
+    PACKAGE_NAME = "django"
+    ECOSYSTEM = "PyPI"
+    URL_TEMPLATE = "https://osv.dev/vulnerability/{identifier}"
+    CVE_PATTERN = re.compile(r"^CVE-\d{4}-\d+$")
+
+    @classmethod
+    def fetch(cls) -> list[dict[str, typing.Any]]:
+        """Fetch Django vulnerability records from OSV."""
+        vulnerabilities: list[dict[str, typing.Any]] = []
+        page_token: str | None = None
+        while True:
+            payload: dict[str, typing.Any] = {
+                "package": {
+                    "name": cls.PACKAGE_NAME,
+                    "ecosystem": cls.ECOSYSTEM,
+                }
+            }
+            if page_token:
+                payload["page_token"] = page_token
+            raw, _ = send_http_request(
+                cls.QUERY_URL,
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                },
+                data=json.dumps(payload).encode("utf-8"),
+            )
+            data = json.loads(raw.decode("utf-8"))
+            if not isinstance(data, dict):
+                raise OsvAdvisoryError
+            vulnerability_page = data.get("vulns", [])
+            if not isinstance(vulnerability_page, list):
+                raise OsvAdvisoryError
+            vulnerabilities.extend(
+                item for item in vulnerability_page if isinstance(item, dict)
+            )
+            page_token = data.get("next_page_token")
+            if not isinstance(page_token, str) or not page_token:
+                break
+        return vulnerabilities
+
+    @classmethod
+    def merge(
+        cls, vulnerabilities: Iterable[dict[str, typing.Any]]
+    ) -> list[dict[str, typing.Any]]:
+        """Merge duplicate OSV records by CVE and normalize their fields."""
+        advisory_groups: dict[str, list[dict[str, typing.Any]]] = {}
+        for vulnerability in vulnerabilities:
+            if vulnerability.get("withdrawn"):
+                continue
+            osv_identifier = vulnerability.get("id")
+            if not isinstance(osv_identifier, str) or not osv_identifier:
+                continue
+            aliases = vulnerability.get("aliases") or []
+            cve = next(
+                (
+                    alias
+                    for alias in aliases
+                    if isinstance(alias, str) and cls.CVE_PATTERN.match(alias)
+                ),
+                None,
+            )
+            advisory_groups.setdefault(cve or osv_identifier, []).append(vulnerability)
+
+        advisories = []
+        for cve, vulnerability_group in advisory_groups.items():
+            primary_vulnerability = next(
+                (
+                    vulnerability
+                    for vulnerability in vulnerability_group
+                    if str(vulnerability.get("id", "")).startswith("GHSA-")
+                ),
+                vulnerability_group[0],
+            )
+            summary = primary_vulnerability.get("summary")
+            if not isinstance(summary, str) or not summary.strip():
+                summary = next(
+                    (
+                        vulnerability["summary"]
+                        for vulnerability in vulnerability_group
+                        if isinstance(vulnerability.get("summary"), str)
+                        and vulnerability["summary"].strip()
+                    ),
+                    "",
+                )
+            advisories.append(
+                {
+                    "cve": cve,
+                    "osv_id": primary_vulnerability["id"],
+                    "summary": summary.strip(),
+                    "published": cls.get_published_date(vulnerability_group),
+                    "fixed_versions": cls.get_fixed_versions(vulnerability_group),
+                    "url": cls.URL_TEMPLATE.format(
+                        identifier=primary_vulnerability["id"]
+                    ),
+                }
+            )
+        advisories.sort(key=lambda item: (item["published"], item["cve"]))
+        return advisories
+
+    @classmethod
+    def get_fixed_versions(
+        cls, vulnerabilities: Iterable[dict[str, typing.Any]]
+    ) -> list[str]:
+        fixed_versions: set[str] = set()
+        for vulnerability in vulnerabilities:
+            for affected in vulnerability.get("affected") or []:
+                package = affected.get("package") or {}
+                if (
+                    package.get("ecosystem") != cls.ECOSYSTEM
+                    or package.get("name") != cls.PACKAGE_NAME
+                ):
+                    continue
+                for version_range in affected.get("ranges") or []:
+                    if version_range.get("type") != "ECOSYSTEM":
+                        continue
+                    for event in version_range.get("events") or []:
+                        fixed_version = event.get("fixed")
+                        if isinstance(fixed_version, str) and fixed_version:
+                            fixed_versions.add(fixed_version)
+        return sorted(
+            fixed_versions,
+            key=lambda value: (
+                tuple(int(part) for part in re.findall(r"\d+", value)),
+                value,
+            ),
+        )
+
+    @classmethod
+    def get_published_date(
+        cls, vulnerabilities: Iterable[dict[str, typing.Any]]
+    ) -> dt.date:
+        vulnerability_list = list(vulnerabilities)
+        candidates: list[typing.Any] = []
+        for vulnerability in vulnerability_list:
+            if str(vulnerability.get("id", "")).startswith("GHSA-"):
+                details = vulnerability.get("database_specific")
+                if isinstance(details, dict):
+                    candidates.append(details.get("nvd_published_at"))
+        candidates.extend(
+            vulnerability.get("published")
+            for vulnerability in vulnerability_list
+            if str(vulnerability.get("id", "")).startswith("PYSEC-")
+        )
+        candidates.extend(
+            vulnerability.get("published") for vulnerability in vulnerability_list
+        )
+        for candidate in candidates:
+            if isinstance(candidate, str):
+                published = parse_github_date(candidate)
+                if published:
+                    return published
+        raise OsvAdvisoryError
+
+    @classmethod
+    def summarize(
+        cls, advisories: Iterable[dict[str, typing.Any]], today: dt.date
+    ) -> dict[str, typing.Any]:
+        """Aggregate advisories for the dashboard JSON."""
+        advisory_list = sorted(
+            advisories, key=lambda item: (item["published"], item["cve"])
+        )
+        months = (
+            create_month_keys(advisory_list[0]["published"], today)
+            if advisory_list
+            else []
+        )
+        month_index = {month_key: index for index, month_key in enumerate(months)}
+        published_counts = [0] * len(months)
+        for advisory in advisory_list:
+            month_key = format_month_key(advisory["published"])
+            if month_key in month_index:
+                published_counts[month_index[month_key]] += 1
+        previous_start, previous_end = calculate_previous_window(today, 90)
+        latest = advisory_list[-1] if advisory_list else None
+        return {
+            "summary": {
+                "total": len(advisory_list),
+                "fixed_total": sum(
+                    1 for advisory in advisory_list if advisory["fixed_versions"]
+                ),
+                "published_90d": count_in_last_days(
+                    advisory_list, "published", today, 90
+                ),
+                "published_previous_90d": count_in_date_range(
+                    advisory_list, "published", previous_start, previous_end
+                ),
+                "latest_advisory_age_days": (today - latest["published"]).days
+                if latest
+                else None,
+                "latest": (
+                    {
+                        "cve": latest["cve"],
+                        "summary": latest["summary"],
+                        "published_on": format_date(latest["published"]),
+                        "fixed_versions": latest["fixed_versions"],
+                        "url": latest["url"],
+                    }
+                    if latest
+                    else None
+                ),
+            },
+            "monthly": {"dates": months, "published": published_counts},
+            "advisories": [
+                {
+                    "cve": advisory["cve"],
+                    "osv_id": advisory["osv_id"],
+                    "summary": advisory["summary"],
+                    "published_on": format_date(advisory["published"]),
+                    "fixed_versions": advisory["fixed_versions"],
+                    "url": advisory["url"],
+                }
+                for advisory in advisory_list
+            ],
+        }
+
+
 def create_trac_query_url(status: str, columns: list[str]) -> str:
     parameters: list[tuple[str, str]] = [
         ("status", status),
@@ -2775,6 +3055,78 @@ def create_trac_events(
         if owner and item.get("modified"):
             events.append((item["modified"], owner))
     return events
+
+
+def create_trac_not_security_data(
+    open_items: list[dict[str, typing.Any]],
+    closed_items: list[dict[str, typing.Any]],
+    months: list[str],
+    today: dt.date,
+) -> dict[str, typing.Any]:
+    tagged_open = [
+        item
+        for item in open_items
+        if TracKeyword.is_used_by(item, TracKeyword.NOT_SECURITY)
+    ]
+    tagged_closed = [
+        item
+        for item in closed_items
+        if TracKeyword.is_used_by(item, TracKeyword.NOT_SECURITY)
+    ]
+    month_index = {key: index for index, key in enumerate(months)}
+    size = len(months)
+    opened = [0] * size
+    closed = [0] * size
+    fixed = [0] * size
+    closed_other = [0] * size
+    for item in tagged_open:
+        key = format_month_key(item["created"])
+        if key in month_index:
+            opened[month_index[key]] += 1
+    for item in tagged_closed:
+        created_key = format_month_key(item["created"])
+        if created_key in month_index:
+            opened[month_index[created_key]] += 1
+        closed_key = format_month_key(item["modified"])
+        if closed_key in month_index:
+            index = month_index[closed_key]
+            closed[index] += 1
+            if item["resolution"] == "fixed":
+                fixed[index] += 1
+            else:
+                closed_other[index] += 1
+    open_total: list[int] = []
+    running = 0
+    for index in range(size):
+        running += opened[index] - closed[index]
+        open_total.append(running)
+    fixed_items = [item for item in tagged_closed if item["resolution"] == "fixed"]
+    previous_start, previous_end = calculate_previous_window(today, 90)
+    tagged_all = tagged_open + tagged_closed
+    return {
+        "summary": {
+            "total": len(tagged_all),
+            "open": len(tagged_open),
+            "opened_90d": count_in_last_days(tagged_all, "created", today, 90),
+            "closed_90d": count_in_last_days(tagged_closed, "modified", today, 90),
+            "closed_previous_90d": count_in_date_range(
+                tagged_closed, "modified", previous_start, previous_end
+            ),
+            "fixed_total": len(fixed_items),
+            "fixed_90d": count_in_last_days(fixed_items, "modified", today, 90),
+            "fixed_previous_90d": count_in_date_range(
+                fixed_items, "modified", previous_start, previous_end
+            ),
+        },
+        "monthly": {
+            "dates": months,
+            "opened": opened,
+            "closed": closed,
+            "fixed": fixed,
+            "closed_other": closed_other,
+            "open_total": open_total,
+        },
+    }
 
 
 def create_trac_data(  # noqa: C901
@@ -2917,16 +3269,7 @@ def create_trac_data(  # noqa: C901
             item["component"] for item in open_items
         ).most_common(12)
     ]
-    keyword_counts = collections.Counter(
-        keyword.strip()
-        for item in open_items
-        for keyword in item["keywords"].split(",")
-        if keyword.strip()
-    )
-    open_keywords = [
-        {"keyword": name, "count": count}
-        for name, count in keyword_counts.most_common(12)
-    ]
+    open_keywords = TracKeyword.count(open_items, limit=12)
 
     queue_counts = {
         "unreviewed": 0,
@@ -3121,6 +3464,9 @@ def create_trac_data(  # noqa: C901
         "summary": summary,
         "monthly": monthly,
         "daily": daily,
+        "not_security": create_trac_not_security_data(
+            open_items, closed_items, months, today
+        ),
         "resolution_monthly": [
             {"resolution": name, "data": resolution_monthly[name]}
             for name in resolution_order
@@ -4051,6 +4397,10 @@ def main() -> int:
         closed_rows = fetch_trac_rows("closed", TRAC_CLOSED_COLUMNS)
         log(f"  Trac: {len(open_rows)} open, {len(closed_rows)} closed tickets")
 
+        log("Fetching Django security advisories...")
+        cve_advisories = OsvAdvisory.merge(OsvAdvisory.fetch())
+        log(f"  Security: {len(cve_advisories)} CVE advisories")
+
         all_items = [*items for items in items_by_repository.values()]
         django_items = items_by_repository["django/django"]
         other_items = [
@@ -4079,6 +4429,12 @@ def main() -> int:
             ),
         }
         trac_data = create_trac_data(open_rows, closed_rows, today)
+        trac_not_security = trac_data.pop("not_security")
+        security_payload = {
+            "generated_at": generated_at,
+            "cves": OsvAdvisory.summarize(cve_advisories, today),
+            "trac_not_security": trac_not_security,
+        }
         scatter_points = create_resolution_scatter(
             closed_rows, pull_request_metrics, scatter_cutoff, today
         )
@@ -4118,6 +4474,8 @@ def main() -> int:
                 "trac_open": len(open_rows),
                 "trac_closed": len(closed_rows),
                 "trac_tickets": len(open_rows) + len(closed_rows),
+                "trac_not_security_tickets": trac_not_security["summary"]["total"],
+                "cve_advisories": len(cve_advisories),
                 "releases": len(releases),
                 "new_feature_board_items": board["total"],
                 "dep_documents": sum(stage["count"] for stage in deps_stages),
@@ -4139,6 +4497,7 @@ def main() -> int:
         write_json(output_dir / "contributors.json", contributors_payload)
         write_json(output_dir / "github.json", github_payload)
         write_json(output_dir / "trac.json", trac_data)
+        write_json(output_dir / "security.json", security_payload)
         write_json(output_dir / "events.json", events_payload)
         write_json(
             output_dir / "proposals.json",

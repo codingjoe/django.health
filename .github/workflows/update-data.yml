@@ -34,6 +34,7 @@ jobs:
       - name: Update dashboard data
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GOOGLE_APPLICATION_CREDENTIALS_JSON: ${{ secrets.GOOGLE_APPLICATION_CREDENTIALS_JSON }}
           DJANGO_HEALTH_CACHE_DIR: .cache/django-health
         run: uv run scripts/update_data.py
       - name: Save dashboard cache

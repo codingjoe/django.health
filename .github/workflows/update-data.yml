@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Set up uv
         uses: astral-sh/setup-uv@v6
       - name: Restore dashboard cache
@@ -44,6 +46,8 @@ jobs:
         with:
           name: dashboard-data
           path: site/data
+      - name: Stamp asset versions
+        run: uv run scripts/stamp_asset_versions.py
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact

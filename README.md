@@ -18,6 +18,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - DEP stages and open proposals.
 - Issue and pull request flow across all public django repositories.
 - DSF fundraising progress, Form 990 history, 2024 budget breakdown, board-minute balances, GitHub Sponsors progress, and public sponsor counts for top critical community projects.
+- Project contributors from git authors and co-authors, with bots excluded, linked to GitHub profiles.
 
 ## Data sources
 
@@ -35,6 +36,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - `.github/FUNDING.yml` files in critical project repositories for sponsor account discovery.
 - PyPI JSON API for repository URLs of critical project packages.
 - GitHub commit history for critical project repositories for 90-day active contributor counts.
+- Git history of the django.health repository for project authors and co-authors.
 - Django Probe public stats API at https://djangoprobe.org/api/stats/ for critical project ranking.
 
 The update script writes chart data to JSON files in `site/data/`, which Git ignores. The deployment workflow generates these files before upload. The markup, styles, and scripts in `site/` stay static.
@@ -49,7 +51,7 @@ The cache stores only expensive sources: Django git history, GitHub issues and p
 
 ## Hourly workflow
 
-`.github/workflows/update-data.yml` runs at minute 0 of every hour. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on manual runs.
+`.github/workflows/update-data.yml` runs at minute 0 of every hour. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on manual runs. Before deployment, the workflow replaces the asset version placeholder in `site/index.html` with the short commit hash for cache busting.
 
 The workflow restores and saves the dashboard cache with GitHub Actions cache and sets `DJANGO_HEALTH_CACHE_DIR` to `.cache/django-health`. The Actions cache is CI-only. Local worktrees share the user cache instead.
 

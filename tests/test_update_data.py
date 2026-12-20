@@ -117,7 +117,7 @@ class TestFetchPullRequestMetrics:
         assert update_data.fetch_pull_request_metrics(client, self.CUTOFF_DATE) == {}
 
 
-class TestCreateResolutionScatter:
+class TestCreateTicketAgeScatter:
     CUTOFF_DATE = dt.date(2024, 12, 20)
     TODAY_DATE = dt.date(2026, 12, 20)
 
@@ -176,10 +176,10 @@ class TestCreateResolutionScatter:
 
         return create_metric
 
-    def test_create_resolution_scatter__match_fixed_ticket_reference(
+    def test_create_ticket_age_scatter__match_fixed_ticket_reference(
         self, create_closed_ticket_row, create_pull_request_metric
     ):
-        points = update_data.create_resolution_scatter(
+        points = update_data.create_ticket_age_scatter(
             [
                 create_closed_ticket_row(
                     35514,
@@ -213,16 +213,16 @@ class TestCreateResolutionScatter:
                 "pull_request": 21244,
                 "author": "felixxm",
                 "merged_on": "2026-05-08",
-                "resolution_days": 10.0,
+                "ticket_age_days": 10.0,
                 "lines_of_code": 197,
                 "changed_files": 2,
             }
         ]
 
-    def test_create_resolution_scatter__exclude_non_fixing_and_non_main_pull_requests(
+    def test_create_ticket_age_scatter__exclude_non_fixing_and_non_main_pull_requests(
         self, create_closed_ticket_row, create_pull_request_metric
     ):
-        points = update_data.create_resolution_scatter(
+        points = update_data.create_ticket_age_scatter(
             [
                 create_closed_ticket_row(100),
                 create_closed_ticket_row(101),
@@ -274,10 +274,10 @@ class TestCreateResolutionScatter:
 
         assert points == []
 
-    def test_create_resolution_scatter__deduplicate_ticket_to_latest_main_pull_request(
+    def test_create_ticket_age_scatter__deduplicate_ticket_to_latest_main_pull_request(
         self, create_closed_ticket_row, create_pull_request_metric
     ):
-        points = update_data.create_resolution_scatter(
+        points = update_data.create_ticket_age_scatter(
             [
                 create_closed_ticket_row(
                     36620,
@@ -319,16 +319,16 @@ class TestCreateResolutionScatter:
                 "pull_request": 20302,
                 "author": "maintainer",
                 "merged_on": "2025-12-04",
-                "resolution_days": 20.0,
+                "ticket_age_days": 20.0,
                 "lines_of_code": 149,
                 "changed_files": 3,
             }
         ]
 
-    def test_create_resolution_scatter__match_multiple_fixed_ticket_references(
+    def test_create_ticket_age_scatter__match_multiple_fixed_ticket_references(
         self, create_closed_ticket_row, create_pull_request_metric
     ):
-        points = update_data.create_resolution_scatter(
+        points = update_data.create_ticket_age_scatter(
             [
                 create_closed_ticket_row(36843),
                 create_closed_ticket_row(36793),
@@ -355,10 +355,10 @@ class TestCreateResolutionScatter:
         assert {point["ticket_id"] for point in points} == {36843, 36793, 37519}
         assert len(points) == 3
 
-    def test_create_resolution_scatter__exclude_zero_line_changes(
+    def test_create_ticket_age_scatter__exclude_zero_line_changes(
         self, create_closed_ticket_row, create_pull_request_metric
     ):
-        points = update_data.create_resolution_scatter(
+        points = update_data.create_ticket_age_scatter(
             [create_closed_ticket_row(36789)],
             {
                 20387: create_pull_request_metric(
@@ -375,6 +375,72 @@ class TestCreateResolutionScatter:
         )
 
         assert points == []
+
+    def test_create_ticket_age_scatter__clamp_same_hour_ticket_age(
+        self, create_closed_ticket_row, create_pull_request_metric
+    ):
+        points = update_data.create_ticket_age_scatter(
+            [
+                create_closed_ticket_row(
+                    37000,
+                    created="Jan 01, 2026, 12:00:00 PM",
+                    modified="Jan 01, 2026, 12:00:00 PM",
+                ),
+            ],
+            {
+                21000: create_pull_request_metric(
+                    21000,
+                    "Fixed #37000 -- Fixed same-hour ticket.",
+                    merged=dt.date(2026, 1, 2),
+                ),
+            },
+            self.CUTOFF_DATE,
+            self.TODAY_DATE,
+        )
+
+        assert points[0]["ticket_age_days"] == round(1 / 24, 4)
+
+    def test_create_ticket_age_scatter__include_post_closure_edits(
+        self, create_closed_ticket_row, create_pull_request_metric
+    ):
+        """
+        Document post-closure edits that increase ticket age for tickets #36052 and #35444.
+
+        Ticket #36052 closed on 2025-01-03 after creation on 2025-01-01. Trac
+        Modified is 2025-05-06. Ticket #35444 closed on 2025-03-03 after
+        creation on 2024-05-11. Trac Modified is 2026-02-10. The proxy counts
+        these edits as ticket age.
+        """
+        points = update_data.create_ticket_age_scatter(
+            [
+                create_closed_ticket_row(
+                    36052,
+                    created="Jan 01, 2025, 12:00:00 PM",
+                    modified="May 06, 2025, 12:00:00 PM",
+                ),
+                create_closed_ticket_row(
+                    35444,
+                    created="May 11, 2024, 12:00:00 PM",
+                    modified="Feb 10, 2026, 12:00:00 PM",
+                ),
+            ],
+            {
+                21001: create_pull_request_metric(
+                    21001,
+                    "Fixed #36052 -- Fixed first ticket.",
+                    merged=dt.date(2025, 1, 5),
+                ),
+                21002: create_pull_request_metric(
+                    21002,
+                    "Fixed #35444 -- Fixed second ticket.",
+                    merged=dt.date(2025, 3, 5),
+                ),
+            },
+            self.CUTOFF_DATE,
+            self.TODAY_DATE,
+        )
+
+        assert [point["ticket_age_days"] for point in points] == [125.0, 640.0]
 
 
 class TestDjangoFellowship:

@@ -147,11 +147,12 @@ const DATA_NOTES = {
     "Cells show the count of contributors from that row who also contributed in each later release or main. Colors show the share that also contributed.",
     "The chart excludes bots by commit author name and email. It identifies contributors by commit author email.",
   ],
-  "chart-resolution-scatter": [
+  "chart-ticket-age-scatter": [
     "Matches fixed Trac tickets to merged django/django pull requests. The match uses an explicit Fixed #N or Fixes #N reference in the pull request title.",
     "Each ticket appears once. When multiple main-branch pull requests reference the same ticket, the chart uses the latest merged pull request.",
     "The chart uses the merge date for the 2-year window. It excludes backports, reverts, refs, and follow-up pull requests. It excludes bots.",
-    "Resolution time uses Trac created and last modified dates. The CSV export has no exact closure event.",
+    "Ticket age is the time from Trac creation to last modification. The CSV export has no exact closure event. As a result, edits after closure make ticket age longer than the time to closure. Ticket #36052 and ticket #35444 are examples.",
+    "The chart uses a minimum ticket age of 1 hour. The log scale cannot show a ticket age of zero.",
     "Lines of code count additions and deletions in the pull request. The chart excludes pull requests with zero line changes. Both axes use a log scale.",
   ],
   "chart-funding-history": [
@@ -262,7 +263,7 @@ const DATA_SOURCES = {
   "chart-components": [{ label: "Trac", url: TRAC_OPEN_QUERY_URL }],
   "chart-code-half-life": [{ label: "Git history", url: GITHUB_DJANGO_URL }],
   "chart-contributor-tenure": [{ label: "Git history", url: GITHUB_DJANGO_URL }],
-  "chart-resolution-scatter": [
+  "chart-ticket-age-scatter": [
     { label: "Trac", url: TRAC_CLOSED_QUERY_URL },
     { label: "GitHub", url: GITHUB_DJANGO_PULLS_URL },
   ],
@@ -3281,9 +3282,9 @@ function createContributorTenureOption(colors, data) {
   ])
 }
 
-function createScatterOption(colors, scatter) {
+function createTicketAgeScatterOption(colors, scatter) {
   const points = (scatter?.points || []).map((point) => [
-    point.resolution_days,
+    point.ticket_age_days,
     point.lines_of_code,
     point.changed_files,
     point,
@@ -3302,13 +3303,13 @@ function createScatterOption(colors, scatter) {
       ...createTooltipBase(colors, "item"),
       formatter: (tooltipItems) => {
         const point = tooltipItems.data[3]
-        return `<b>Ticket #${point.ticket_id}</b><br>PR #${point.pull_request}<br>${escapeHtml(point.author)}<br>Resolution time: ${formatDays(point.resolution_days)}<br>Lines of code: ${formatCount(point.lines_of_code)}<br>Files changed: ${formatCount(point.changed_files)}`
+        return `<b>Ticket #${point.ticket_id}</b><br>PR #${point.pull_request}<br>${escapeHtml(point.author)}<br>Ticket age: ${formatDays(point.ticket_age_days)}<br>Lines of code: ${formatCount(point.lines_of_code)}<br>Files changed: ${formatCount(point.changed_files)}`
       },
     },
     xAxis: {
       type: "log",
       logBase: 10,
-      name: "Resolution time (log days)",
+      name: "Ticket age since creation (log days)",
       nameLocation: "middle",
       nameGap: 30,
       nameTextStyle: { color: colors.muted, fontSize: 11 },
@@ -4663,7 +4664,9 @@ function renderCharts() {
       ],
     }),
   )
-  setChart("chart-resolution-scatter", (colors) => createScatterOption(colors, state.data.scatter))
+  setChart("chart-ticket-age-scatter", (colors) =>
+    createTicketAgeScatterOption(colors, state.data.scatter),
+  )
   setChart("chart-code-half-life", (colors) =>
     createCodeHalfLifeOption(colors, state.data.code_half_life),
   )

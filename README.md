@@ -7,7 +7,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - Trac ticket intake and closures. The charts separate fixed tickets from other closures and closures with no resolution.
 - Trac triage queues and patch state.
 - Django CVE advisories published each month from OSV.dev and Trac tickets tagged not-security, with opened, closed, and fixed ticket counts.
-- Resolution time and lines of code for fixed Trac tickets that match merged main-branch django/django pull requests. Each ticket appears once. The match needs an explicit Fixed or Fixes reference in the pull request title.
+- Ticket age and lines of code for fixed Trac tickets that match merged main-branch django/django pull requests. Each ticket appears once. The match needs an explicit Fixed or Fixes reference in the pull request title.
 - Code half-life matrix by feature release and main for Python lines added under django/ in django/django.
 - Contributor tenure matrix by feature release and main for commit authors in django/django.
 - django/django pull request flow with merged and closed-without-merge outcomes.

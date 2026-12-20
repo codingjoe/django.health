@@ -3765,13 +3765,16 @@ def fetch_dsf_board_minutes() -> dict[str, typing.Any]:
 
 
 def count_github_sponsors(
-    nodes: list[dict[str, typing.Any]],
+    nodes: list[dict[str, typing.Any] | None],
 ) -> tuple[int, int, int]:
     individual_sponsors = 0
     organization_sponsors = 0
     anonymous_sponsors = 0
     for node in nodes:
-        match node["privacyLevel"]:
+        if node is None:
+            anonymous_sponsors += 1
+            continue
+        match node.get("privacyLevel"):
             case "PRIVATE":
                 anonymous_sponsors += 1
             case "PUBLIC":

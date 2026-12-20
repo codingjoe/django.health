@@ -10,6 +10,16 @@ const state = {
 }
 const charts = new Map()
 const transitionUpdaters = new Map()
+const activeTimelineDrag = {
+  chartId: null,
+  pointerId: null,
+  pointerX: 0,
+  pointerY: 0,
+  previousStartPercent: null,
+  previousEndPercent: null,
+  activeHandle: null,
+}
+let timelineTooltipElement = null
 const GROUP_SEPARATOR = "\u00a0"
 const LOCAL_TIMELINE_CHARTS = new Set(["chart-funding-history"])
 const HTML_ESCAPES = {
@@ -611,6 +621,7 @@ function createChartImageUrl(chart) {
     type: "png",
     pixelRatio: 2,
     backgroundColor: colors.surface,
+    excludeComponents: ["dataZoom"],
   })
 }
 
@@ -1144,6 +1155,30 @@ function getTimelineMonthRange(chart) {
   return { startMonth, endMonth }
 }
 
+function isTimelineMonthRangeAligned(chart, monthRange) {
+  const option = chart.getOption()
+  const zoom = Array.isArray(option.dataZoom) ? option.dataZoom[0] : null
+  const xAxis = Array.isArray(option.xAxis) ? option.xAxis[0] : option.xAxis
+  if (!zoom || !xAxis) return true
+  if (xAxis.type === "time") {
+    const extent = chart.getModel().getComponent("xAxis", 0)?.axis?.scale?.getExtent()
+    const rangeStart = getTimelineTimestamp(monthRange.startMonth, false)
+    const rangeEnd = getTimelineTimestamp(monthRange.endMonth, true)
+    const startValue = extent ? Math.max(rangeStart, extent[0]) : rangeStart
+    const endValue = extent ? Math.min(rangeEnd, extent[1]) : rangeEnd
+    return Number(zoom.startValue) === startValue && Number(zoom.endValue) === endValue
+  }
+  const months = xAxis.data || []
+  const startIndex = months.indexOf(monthRange.startMonth)
+  const endIndex = months.indexOf(monthRange.endMonth)
+  if (startIndex === -1 || endIndex === -1) return true
+  const denominator = Math.max(months.length - 1, 1)
+  return (
+    Math.abs(zoom.start - (startIndex / denominator) * 100) < 0.01 &&
+    Math.abs(zoom.end - (endIndex / denominator) * 100) < 0.01
+  )
+}
+
 function applyTimelineMonthRange(chart, monthRange) {
   if (!chart || !monthRange) return
   const option = chart.getOption()
@@ -1178,28 +1213,143 @@ function applyStoredTimelineMonthRange(chart) {
 }
 
 function synchronizeTimeline(sourceChartId) {
-  if (state.isSynchronizingTimeline) return
+  if (state.isSynchronizingTimeline) return null
   const chart = charts.get(sourceChartId)
-  if (!chart) return
+  if (!chart) return null
   const monthRange = getTimelineMonthRange(chart)
-  if (!monthRange) return
-  if (
-    state.timelineMonthRange &&
-    state.timelineMonthRange.startMonth === monthRange.startMonth &&
-    state.timelineMonthRange.endMonth === monthRange.endMonth
-  ) {
-    return
-  }
+  if (!monthRange) return null
+  const rangeChanged =
+    !state.timelineMonthRange ||
+    state.timelineMonthRange.startMonth !== monthRange.startMonth ||
+    state.timelineMonthRange.endMonth !== monthRange.endMonth
   state.timelineMonthRange = monthRange
   state.isSynchronizingTimeline = true
   try {
-    charts.forEach((otherChart, chartId) => {
-      if (chartId === sourceChartId) return
-      applyTimelineMonthRange(otherChart, monthRange)
-    })
+    if (!isTimelineMonthRangeAligned(chart, monthRange)) {
+      applyTimelineMonthRange(chart, monthRange)
+    }
+    if (rangeChanged) {
+      charts.forEach((otherChart, chartId) => {
+        if (chartId === sourceChartId) return
+        applyTimelineMonthRange(otherChart, monthRange)
+      })
+    }
   } finally {
     state.isSynchronizingTimeline = false
   }
+  return monthRange
+}
+
+function formatTimelineMonthLabel(value) {
+  if (!/^\d{4}-\d{2}$/.test(value)) return value
+  const [year, month] = value.split("-").map(Number)
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("en-GB", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  })
+}
+
+function getTimelineTooltip() {
+  if (!timelineTooltipElement) {
+    timelineTooltipElement = document.getElementById("chart-timeline-tooltip")
+  }
+  return timelineTooltipElement
+}
+
+function positionTimelineTooltip() {
+  const tooltip = getTimelineTooltip()
+  const chartId = activeTimelineDrag.chartId
+  if (!tooltip || tooltip.hidden || !chartId) return
+  const chartElement = document.getElementById(chartId)
+  if (!chartElement) return
+  const chartRect = chartElement.getBoundingClientRect()
+  const tooltipRect = tooltip.getBoundingClientRect()
+  const margin = 6
+  const halfWidth = tooltipRect.width / 2
+  const minX = chartRect.left + halfWidth + margin
+  const maxX = chartRect.right - halfWidth - margin
+  const tooltipX = Math.min(Math.max(activeTimelineDrag.pointerX, minX), maxX)
+  const minY = chartRect.top + tooltipRect.height + margin
+  const maxY = chartRect.bottom - margin
+  const tooltipY = Math.min(Math.max(activeTimelineDrag.pointerY - 18, minY), maxY)
+  tooltip.style.left = `${tooltipX}px`
+  tooltip.style.top = `${tooltipY}px`
+}
+
+function updateTimelineTooltip(chartId, monthRange) {
+  if (activeTimelineDrag.chartId !== chartId || !monthRange) return
+  const chart = charts.get(chartId)
+  const option = chart?.getOption()
+  const zoom = Array.isArray(option?.dataZoom) ? option.dataZoom[0] : null
+  if (zoom && Number.isFinite(zoom.start) && Number.isFinite(zoom.end)) {
+    const startChanged =
+      activeTimelineDrag.previousStartPercent != null &&
+      Math.abs(zoom.start - activeTimelineDrag.previousStartPercent) > 0.001
+    const endChanged =
+      activeTimelineDrag.previousEndPercent != null &&
+      Math.abs(zoom.end - activeTimelineDrag.previousEndPercent) > 0.001
+    if (startChanged !== endChanged) {
+      activeTimelineDrag.activeHandle = startChanged ? "start" : "end"
+    } else if (startChanged) {
+      const chartRect = document.getElementById(chartId)?.getBoundingClientRect()
+      if (chartRect) {
+        const pointerPercent =
+          ((activeTimelineDrag.pointerX - chartRect.left) / chartRect.width) * 100
+        activeTimelineDrag.activeHandle =
+          Math.abs(pointerPercent - zoom.start) <= Math.abs(pointerPercent - zoom.end)
+            ? "start"
+            : "end"
+      }
+    }
+    activeTimelineDrag.previousStartPercent = zoom.start
+    activeTimelineDrag.previousEndPercent = zoom.end
+  }
+  if (!activeTimelineDrag.activeHandle) return
+  const tooltip = getTimelineTooltip()
+  if (!tooltip) return
+  const value =
+    activeTimelineDrag.activeHandle === "start" ? monthRange.startMonth : monthRange.endMonth
+  tooltip.textContent = formatTimelineMonthLabel(value)
+  tooltip.hidden = false
+  positionTimelineTooltip()
+}
+
+function hideTimelineTooltip() {
+  const tooltip = getTimelineTooltip()
+  if (tooltip) tooltip.hidden = true
+}
+
+function startTimelineDrag(event) {
+  if (event.pointerType === "mouse" && event.button !== 0) return
+  const chartElement = event.target.closest?.(".chart")
+  if (!chartElement?.id) return
+  activeTimelineDrag.chartId = chartElement.id
+  activeTimelineDrag.pointerId = event.pointerId
+  activeTimelineDrag.pointerX = event.clientX
+  activeTimelineDrag.pointerY = event.clientY
+  activeTimelineDrag.activeHandle = null
+  const option = charts.get(chartElement.id)?.getOption()
+  const zoom = Array.isArray(option?.dataZoom) ? option.dataZoom[0] : null
+  activeTimelineDrag.previousStartPercent = zoom && Number.isFinite(zoom.start) ? zoom.start : null
+  activeTimelineDrag.previousEndPercent = zoom && Number.isFinite(zoom.end) ? zoom.end : null
+}
+
+function moveTimelineDrag(event) {
+  if (activeTimelineDrag.pointerId !== event.pointerId) return
+  activeTimelineDrag.pointerX = event.clientX
+  activeTimelineDrag.pointerY = event.clientY
+  positionTimelineTooltip()
+}
+
+function stopTimelineDrag(event) {
+  if (activeTimelineDrag.pointerId !== event.pointerId) return
+  activeTimelineDrag.chartId = null
+  activeTimelineDrag.pointerId = null
+  activeTimelineDrag.previousStartPercent = null
+  activeTimelineDrag.previousEndPercent = null
+  activeTimelineDrag.activeHandle = null
+  hideTimelineTooltip()
 }
 
 function createContributorsOption(colors, data, releases) {
@@ -4026,14 +4176,26 @@ function setChart(id, builder, transitionBuilder) {
       const draw = transitionUpdaters.get(id)
       if (draw) draw()
       if (!localTimeline) {
-        synchronizeTimeline(id)
+        const monthRange = synchronizeTimeline(id)
+        updateTimelineTooltip(id, monthRange || getTimelineMonthRange(chart))
         return
+      }
+      if (state.isSynchronizingTimeline) return
+      const monthRange = getTimelineMonthRange(chart)
+      if (monthRange && !isTimelineMonthRangeAligned(chart, monthRange)) {
+        state.isSynchronizingTimeline = true
+        try {
+          applyTimelineMonthRange(chart, monthRange)
+        } finally {
+          state.isSynchronizingTimeline = false
+        }
       }
       const option = chart.getOption()
       const zoom = Array.isArray(option.dataZoom) ? option.dataZoom[0] : null
       if (zoom && Number.isFinite(zoom.start) && Number.isFinite(zoom.end)) {
         state.localTimelineRanges.set(id, { start: zoom.start, end: zoom.end })
       }
+      updateTimelineTooltip(id, monthRange)
     })
   }
   const colors = getChartColors()
@@ -4297,6 +4459,10 @@ function renderCharts() {
 }
 
 function bindControls() {
+  globalThis.addEventListener("pointerdown", startTimelineDrag, true)
+  globalThis.addEventListener("pointermove", moveTimelineDrag, true)
+  globalThis.addEventListener("pointerup", stopTimelineDrag, true)
+  globalThis.addEventListener("pointercancel", stopTimelineDrag, true)
   globalThis.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
     if (state.data) renderCharts()
   })

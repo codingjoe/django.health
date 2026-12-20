@@ -1065,6 +1065,24 @@ main h3[id],
   }
 }
 
+.chart-timeline-tooltip {
+  position: fixed;
+  z-index: 120;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--tooltip-bg);
+  color: var(--text);
+  box-shadow: var(--shadow-soft);
+  font-size: 0.72rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  white-space: nowrap;
+}
+
 .share-toast {
   position: fixed;
   inset-inline-start: 50%;

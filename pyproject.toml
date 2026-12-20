@@ -8,7 +8,17 @@ classifiers = [
   "Programming Language :: Python :: 3.15",
 ]
 
+[dependency-groups]
+dev = [
+  { include-group = "test" },
+]
+test = [
+  "pytest",
+]
+
 [tool.ruff]
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = [ "S101" ]
 [tool.ruff.lint]
 extend-select = [
   "BLE",
@@ -49,3 +59,8 @@ flake8-import-conventions.banned-from = [
 
 [tool.pyproject-fmt]
 table_format = "long"
+
+[tool.pytest]
+[tool.pytest.ini_options]
+testpaths = [ "tests" ]
+pythonpath = [ "scripts" ]

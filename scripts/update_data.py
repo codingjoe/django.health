@@ -196,6 +196,7 @@ query($cursor: String) {
       nodes {
         number
         title
+        baseRefName
         additions
         deletions
         changedFiles
@@ -1225,6 +1226,7 @@ def fetch_pull_request_metrics(
             metrics[node["number"]] = {
                 "pull_request_number": node["number"],
                 "title": node["title"],
+                "base_branch": node.get("baseRefName") or MAIN_BRANCH_LABEL,
                 "additions": node["additions"],
                 "deletions": node["deletions"],
                 "changed_files": node["changedFiles"],
@@ -2398,6 +2400,39 @@ def fetch_code_history(
     return create_code_history_data(repository, generated_at, cached_state)
 
 
+class ResolutionScatter:
+    FIXED_TICKET_REFERENCE = re.compile(
+        r"\b(?:Fixed|Fixes)\s+(#\d+(?:\s*(?:,|\band\b)\s*#\d+)*)",
+        re.IGNORECASE,
+    )
+    REVERT_TITLE = re.compile(r"^\s*Revert", re.IGNORECASE)
+    BACKPORT_TITLE = re.compile(
+        r"^\s*\[(?:stable/)?\d+\.\d+[^\]]*\]",
+        re.IGNORECASE,
+    )
+
+    @classmethod
+    def extract_fixed_ticket_ids(cls, title: str) -> list[int]:
+        match = cls.FIXED_TICKET_REFERENCE.search(title)
+        if match is None:
+            return []
+        return list(
+            dict.fromkeys(int(value) for value in re.findall(r"#(\d+)", match.group(1)))
+        )
+
+    @classmethod
+    def is_candidate(cls, metric: dict[str, typing.Any], cutoff: dt.date) -> bool:
+        if metric["merged"] < cutoff:
+            return False
+        if (metric.get("base_branch") or MAIN_BRANCH_LABEL) != MAIN_BRANCH_LABEL:
+            return False
+        title = metric["title"]
+        if cls.REVERT_TITLE.match(title) or cls.BACKPORT_TITLE.match(title):
+            return False
+        author = metric["author"]
+        return bool(author) and not is_bot(author)
+
+
 def create_resolution_scatter(
     closed_rows: list[dict[str, str]],
     pull_request_metrics: dict[int, dict[str, typing.Any]],
@@ -2410,38 +2445,39 @@ def create_resolution_scatter(
         if ticket["resolution"] == "fixed":
             tickets[ticket["id"]] = ticket
 
-    points: list[dict[str, typing.Any]] = []
-    for metric in pull_request_metrics.values():
-        if metric["merged"] < cutoff:
+    # One point per ticket. The latest merged main-branch fixing pull request wins.
+    points_by_ticket: dict[int, dict[str, typing.Any]] = {}
+    for metric in sorted(
+        pull_request_metrics.values(),
+        key=lambda item: (item["merged"], item["pull_request_number"]),
+    ):
+        if not ResolutionScatter.is_candidate(metric, cutoff):
             continue
-        matches = re.findall(r"#(\d+)", metric["title"])
-        ticket = next(
-            (tickets[int(value)] for value in matches if int(value) in tickets), None
-        )
-        if not ticket:
+        lines_of_code = metric["additions"] + metric["deletions"]
+        if lines_of_code <= 0:
             continue
         author = metric["author"]
-        if not author or is_bot(author):
-            continue
-        resolution_days = (
-            ticket["modified_dt"] - ticket["created_dt"]
-        ).total_seconds() / 86400
-        resolution_days = max(resolution_days, 1 / 24)
-        lines_of_code = max(1, metric["additions"] + metric["deletions"])
-        changed_files = max(1, metric["changed_files"])
-        points.append(
-            {
-                "ticket_id": ticket["id"],
+        for ticket_id in ResolutionScatter.extract_fixed_ticket_ids(metric["title"]):
+            ticket = tickets.get(ticket_id)
+            if not ticket:
+                continue
+            resolution_days = (
+                ticket["modified_dt"] - ticket["created_dt"]
+            ).total_seconds() / 86400
+            resolution_days = max(resolution_days, 1 / 24)
+            points_by_ticket[ticket_id] = {
+                "ticket_id": ticket_id,
                 "pull_request": metric["pull_request_number"],
                 "author": author,
                 "merged_on": format_date(metric["merged"]),
                 "resolution_days": round(resolution_days, 4),
                 "lines_of_code": lines_of_code,
-                "changed_files": changed_files,
+                "changed_files": metric["changed_files"],
             }
-        )
-    points.sort(key=lambda item: (item["merged_on"], item["pull_request"]))
-    return points
+    return sorted(
+        points_by_ticket.values(),
+        key=lambda item: (item["merged_on"], item["pull_request"]),
+    )
 
 
 def create_trac_query_url(status: str, columns: list[str]) -> str:

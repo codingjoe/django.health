@@ -31,8 +31,9 @@ Set `GITHUB_TOKEN` before refreshing data. `just refresh` also accepts `GH_TOKEN
 - Preview the site locally: `just serve`. It serves `site/` at http://localhost:8000.
 - Refresh dashboard data: `just refresh`. It needs a GitHub token and reuses the shared local cache.
 - Fetch the latest workflow data: `just fetch`.
+- Run tests: `uv run --group test pytest`.
 
-There is no test suite.
+Tests live in `tests/` and use pytest fixtures. GitHub Actions runs pytest on Ubuntu and macOS.
 
 ## Data caching
 

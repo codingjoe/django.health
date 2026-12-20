@@ -6,7 +6,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 
 - Trac ticket intake and closures. The charts separate fixed tickets from other closures and missing resolutions.
 - Trac triage queues and patch state.
-- Resolution time and lines of code for fixed Trac tickets that match merged django/django pull requests.
+- Resolution time and lines of code for fixed Trac tickets that match merged main-branch django/django pull requests. Each ticket appears once and follows an explicit Fixed or Fixes reference in the pull request title.
 - Code half-life matrix by feature release and main for Python lines added under django/ in django/django.
 - Contributor tenure matrix by feature release and main for commit authors in django/django.
 - django/django pull request flow with merged and closed-without-merge outcomes.
@@ -48,6 +48,8 @@ Run `just` to list available commands. Open http://localhost:8000 for the local 
 `just fetch` downloads the latest workflow artifact into `site/data/` for a fast preview without a GitHub token. `just refresh` runs the update script locally and incrementally rebuilds the dashboard. It reuses the shared user cache in `~/.cache/django-health` across worktrees. Set `DJANGO_HEALTH_CACHE_DIR` to use another cache directory.
 
 The cache stores only expensive sources: Django git history, GitHub issues and pull requests, and Django pull request reviews. Mutable caches reconcile fully once a week. Missing, corrupt, or incompatible cache data triggers a full fetch for that source. Delete the cache directory to force a clean rebuild. Cache loss only causes a slower rebuild.
+
+Run tests with `uv run --group test pytest`.
 
 ## Hourly workflow
 

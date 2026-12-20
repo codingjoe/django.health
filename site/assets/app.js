@@ -62,7 +62,9 @@ const DATA_NOTES = {
     "Counts submitted reviews on django/django pull requests each month.",
     "The chart covers the last 5 years.",
     "The chart excludes bot reviews and reviews by the pull request author.",
-    "Reviewer groups use public Django organization membership.",
+    "When a review date is during a fixed fellowship term, the chart counts the review as a Django Fellow review.",
+    "The chart uses fixed fellowship terms for current and former Django Fellows.",
+    "For other reviewers, the chart uses public membership in the Django organization.",
     ...MONTHLY_TIMELINE_NOTES,
   ],
   "chart-trac-flow": [
@@ -224,6 +226,7 @@ const TRAC_QUERY_URL = "https://code.djangoproject.com/query"
 const TRAC_OPEN_QUERY_URL = `${TRAC_QUERY_URL}?status=!closed`
 const TRAC_CLOSED_QUERY_URL = `${TRAC_QUERY_URL}?status=closed`
 const DSF_2024_REPORT_URL = "https://www.djangoproject.com/foundation/reports/2024/"
+const DSF_FELLOWS_URL = "https://www.djangoproject.com/fundraising/#who-are-the-django-fellows"
 const PROPUBLICA_DSF_URL = "https://projects.propublica.org/nonprofits/organizations/262708549"
 const DSF_MINUTES_URL = "https://github.com/django/dsf-minutes"
 const PYPI_BIGQUERY_URL = "https://docs.pypi.org/api/bigquery/"
@@ -241,7 +244,10 @@ const DATA_SOURCES = {
   ],
   "chart-ai": [{ label: "GitHub", url: GITHUB_DJANGO_PULLS_URL }],
   "chart-reviewers-submitters": [{ label: "GitHub", url: GITHUB_DJANGO_PULLS_URL }],
-  "chart-reviews": [{ label: "GitHub", url: GITHUB_DJANGO_PULLS_URL }],
+  "chart-reviews": [
+    { label: "GitHub", url: GITHUB_DJANGO_PULLS_URL },
+    { label: "Django Fellows", url: DSF_FELLOWS_URL },
+  ],
   "chart-trac-flow": [{ label: "Trac", url: TRAC_QUERY_URL }],
   "chart-django-flow": [{ label: "GitHub", url: GITHUB_DJANGO_PULLS_URL }],
   "chart-org-flow": [{ label: "GitHub", url: GITHUB_ORGANIZATION_URL }],
@@ -1689,6 +1695,7 @@ function createReviewsOption(colors, reviews, releases) {
   const monthly = reviews?.monthly || { dates: [] }
   const dates = monthly.dates || []
   const definitions = [
+    { name: "Django Fellows", key: "fellows", color: colors.amber },
     { name: "Django organization members", key: "org_members", color: colors.green },
     { name: "Other reviewers", key: "non_members", color: colors.blue },
   ]
@@ -4679,6 +4686,7 @@ function renderCharts() {
         barMaxWidth: 14,
         opacity: 0.16,
         series: [
+          { data: monthly.fellows || [], color: colors.amber },
           { data: monthly.org_members || [], color: colors.green },
           { data: monthly.non_members || [], color: colors.blue },
         ],

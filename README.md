@@ -12,7 +12,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - Contributor tenure matrix by feature release and main for commit authors in django/django.
 - django/django pull request flow with merged and closed-without-merge outcomes.
 - Active contributors in selectable time ranges.
-- Monthly pull request reviews on django/django, split by Django organization membership.
+- Monthly pull request reviews on django/django by Django Fellows, Django organization members, and other reviewers.
 - Monthly active reviewers and code submitters on django/django.
 - Self-reported AI-assisted pull requests from the Django pull request disclosure flag.
 - New Features board stages, labels, backlog change, and the age of open ideas.
@@ -31,6 +31,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - Public Django New Features project board at https://github.com/orgs/django/projects/24.
 - DEP stage directories in django/deps.
 - Django Software Foundation fundraising page at https://www.djangoproject.com/fundraising/.
+- The update script stores fixed fellowship terms for current and former Django Fellows from https://www.djangoproject.com/fundraising/#who-are-the-django-fellows.
 - DSF 2024 Annual Impact Report at https://www.djangoproject.com/foundation/reports/2024/.
 - ProPublica Nonprofit Explorer API for DSF Form 990 filings, EIN 26-2708549.
 - DSF board minutes archive at https://github.com/django/dsf-minutes for balances and prior-year fundraising results.

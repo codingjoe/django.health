@@ -377,6 +377,84 @@ class TestCreateResolutionScatter:
         assert points == []
 
 
+class TestDjangoFellowship:
+    @pytest.mark.parametrize(
+        ("login", "reviewed_at", "expected"),
+        [
+            ("felixxm", dt.date(2019, 3, 31), False),
+            ("felixxm", dt.date(2019, 4, 1), True),
+            ("felixxm", dt.date(2024, 3, 31), True),
+            ("felixxm", dt.date(2024, 4, 1), False),
+            ("nessita", dt.date(2023, 3, 31), False),
+            ("nessita", dt.date(2023, 4, 1), True),
+            ("jacobtylerwalls", dt.date(2025, 8, 24), False),
+            ("jacobtylerwalls", dt.date(2025, 8, 25), True),
+        ],
+    )
+    def test_is_paid_fellow__match_term_dates(self, login, reviewed_at, expected):
+        assert (
+            update_data.DjangoFellowship.is_paid_fellow(login, reviewed_at) is expected
+        )
+
+
+class TestCreateReviewsData:
+    def test_create_reviews_data__count_fellow_reviews_during_term(self):
+        data = update_data.create_reviews_data(
+            {
+                1: [
+                    {"date": dt.date(2024, 3, 31), "reviewer": "FelixXM"},
+                    {"date": dt.date(2024, 4, 1), "reviewer": "felixxm"},
+                    {"date": dt.date(2024, 4, 2), "reviewer": "nessita"},
+                    {"date": dt.date(2024, 4, 3), "reviewer": "sarahboyce"},
+                ]
+            },
+            {"felixxm", "nessita"},
+            dt.date(2024, 3, 1),
+            dt.date(2024, 4, 30),
+        )
+
+        assert data["summary"]["by_group"] == {
+            "fellows": 3,
+            "org_members": 1,
+            "non_members": 0,
+        }
+        assert data["monthly"] == {
+            "dates": ["2024-03", "2024-04"],
+            "fellows": [1, 2],
+            "org_members": [0, 1],
+            "non_members": [0, 0],
+            "reviewers": [1, 3],
+        }
+
+    def test_create_reviews_data__respect_fellow_term_boundaries(self):
+        data = update_data.create_reviews_data(
+            {
+                1: [
+                    {"date": dt.date(2023, 3, 31), "reviewer": "nessita"},
+                    {"date": dt.date(2023, 4, 1), "reviewer": "nessita"},
+                    {"date": dt.date(2023, 3, 31), "reviewer": "carltongibson"},
+                    {"date": dt.date(2023, 4, 1), "reviewer": "carltongibson"},
+                ]
+            },
+            {"carltongibson", "nessita"},
+            dt.date(2023, 3, 1),
+            dt.date(2023, 4, 30),
+        )
+
+        assert data["summary"]["by_group"] == {
+            "fellows": 2,
+            "org_members": 2,
+            "non_members": 0,
+        }
+        assert data["monthly"] == {
+            "dates": ["2023-03", "2023-04"],
+            "fellows": [1, 1],
+            "org_members": [1, 1],
+            "non_members": [0, 0],
+            "reviewers": [2, 2],
+        }
+
+
 class TestParseTracKeywords:
     def test_parse_trac_keywords__split_on_commas_and_whitespace(self):
         assert update_data.parse_trac_keywords(" admin, security\tfoo  bar, , ") == [

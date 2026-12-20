@@ -3661,12 +3661,12 @@ function renderSummary(data) {
     const previousContributorCount =
       latestReleaseIndex > 0 ? contributorCounts[latestReleaseIndex - 1] || 0 : 0
     document.getElementById("contributor-tenure-description").textContent =
-      `Each row is a Django feature release or main. The chart tracks people who authored commits in django/django during that release. Each cell shows how many of them also contributed in a later release or main, and the diagonal is 100%. Colors show the share that also contributed, and the tooltip shows cell details. Mean tenure counts feature releases from the first release to the last release of a contributor, including both releases. The mean tenure excludes main-only contributors from the denominator.`
+      `Each row is a Django feature release or main. Each cell shows how many contributors from that row also contributed in a later release or main. The diagonal is 100%. Colors show the share that also contributed, and the tooltip shows cell details.`
     document.getElementById("contributor-tenure-stats").innerHTML = `
       <div class="mini-stat">
         <span class="mini-label">Mean tenure</span>
         <span class="mini-value">${summary.mean_tenure_releases == null ? "n/a" : `${formatLocalizedValue(summary.mean_tenure_releases, { maximumFractionDigits: 1 })} releases`}</span>
-        <span class="mini-sub">Feature releases only</span>
+        <span class="mini-sub">Excludes main-only contributors</span>
       </div>
       <div class="mini-stat">
         <span class="mini-label">Contributors in ${escapeHtml(latestVersion)}</span>

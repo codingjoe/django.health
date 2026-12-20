@@ -3518,7 +3518,7 @@ function renderSummary(data) {
     const fundraising = dsf.fundraising || {}
     const balanceHistory = dsf.balance_history || []
     const latestBalance = dsf.latest_balance
-    const sponsors = funding.github_sponsor_page || {}
+    const sponsors = funding.github_sponsor_account || {}
     const critical = funding.critical_projects || {}
     const criticalSummary = critical.summary || {}
     const previousBalance = balanceHistory.length > 1 ? balanceHistory.at(-2) : null

@@ -65,16 +65,16 @@ GITHUB_RAW_BASE_URL = "https://raw.githubusercontent.com"
 GITHUB_SPONSORS_BASE_URL = "https://github.com/sponsors/"
 PYPI_PROJECT_URL_TEMPLATE = "https://pypi.org/pypi/{name}/json"
 GITHUB_REPOSITORY_PATTERN = re.compile(r"^https?://github\.com/([^/\s]+)/([^/\s#?]+)")
-GITHUB_SPONSORS_PROFILE_PATTERN = re.compile(
-    r"^https?://github\.com/sponsors/([^/\s?#]+)/?(?:[?#].*)?$"
-)
 GITHUB_NON_REPOSITORY_OWNERS = frozenset(
     {"marketplace", "orgs", "settings", "sponsors", "topics"}
 )
 CRITICAL_PROJECT_ACTIVE_CONTRIBUTOR_DAYS = 90
-CRITICAL_PROJECTS_FILENAME = "django-pypi-packages.csv"
-CRITICAL_PROJECT_MINIMUM_DOWNLOADS = 2_500_000
-CRITICAL_PROJECT_EXCLUDED_NAMES = frozenset({"django", "markdownify"})
+DJANGO_PROBE_STATS_URL = "https://djangoprobe.org/api/stats/keys/"
+DJANGO_PROBE_EXCLUDED_DEPENDENCY = "django-probe"
+DJANGO_PROBE_DJANGO_DEPENDENCIES = frozenset(
+    {"celery", "channels", "dj-database-url", "whitenoise", "wagtail"}
+)
+CRITICAL_PROJECT_COUNT = 30
 CRITICAL_PROJECT_OVERRIDES = {
     "celery": {"label": "Celery"},
     "django-allauth": {"repository": "pennersr/django-allauth"},
@@ -3324,21 +3324,14 @@ def parse_funding_config_github_handles(text: str) -> list[str]:
 
 
 def fetch_funding_config_github_handles(repository: str) -> list[str]:
-    owner = repository.split("/", 1)[0]
-    funding_repositories = [repository]
-    account_repository = f"{owner}/.github"
-    if account_repository != repository:
-        funding_repositories.append(account_repository)
-    for funding_repository in funding_repositories:
-        url = f"{GITHUB_RAW_BASE_URL}/{funding_repository}/HEAD/.github/FUNDING.yml"
-        try:
-            raw, _ = send_http_request(url)
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                continue
-            raise
-        return parse_funding_config_github_handles(raw.decode("utf-8", "replace"))
-    return []
+    url = f"{GITHUB_RAW_BASE_URL}/{repository}/HEAD/.github/FUNDING.yml"
+    try:
+        raw, _ = send_http_request(url)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return []
+        raise
+    return parse_funding_config_github_handles(raw.decode("utf-8", "replace"))
 
 
 def fetch_active_contributors(
@@ -3374,7 +3367,7 @@ def fetch_active_contributors(
     return len(contributors)
 
 
-def fetch_pypi_project_metadata(name: str) -> dict[str, typing.Any]:
+def fetch_pypi_repository(name: str) -> str | None:
     raw, _ = send_http_request(
         PYPI_PROJECT_URL_TEMPLATE.format(name=urllib.parse.quote(name)),
         headers={"Accept": "application/json"},
@@ -3383,56 +3376,63 @@ def fetch_pypi_project_metadata(name: str) -> dict[str, typing.Any]:
     info = payload.get("info") or {}
     urls = list((info.get("project_urls") or {}).values())
     urls.append(info.get("home_page"))
-    repository = None
-    sponsor_handles: list[str] = []
     for url in urls:
         if not isinstance(url, str):
             continue
-        stripped = url.strip()
-        sponsor_match = GITHUB_SPONSORS_PROFILE_PATTERN.match(stripped)
-        if sponsor_match:
-            handle = sponsor_match.group(1)
-            if handle not in sponsor_handles:
-                sponsor_handles.append(handle)
-            continue
-        if repository:
-            continue
-        match = GITHUB_REPOSITORY_PATTERN.match(stripped)
+        match = GITHUB_REPOSITORY_PATTERN.match(url.strip())
         if not match or match.group(1).lower() in GITHUB_NON_REPOSITORY_OWNERS:
             continue
-        repository = f"{match.group(1)}/{match.group(2).removesuffix('.git')}"
-    return {"repository": repository, "github_sponsor_handles": sponsor_handles}
+        return f"{match.group(1)}/{match.group(2).removesuffix('.git')}"
+    return None
 
 
-def get_critical_packages(path: Path) -> dict[str, typing.Any]:
-    with path.open(newline="", encoding="utf-8") as handle:
-        rows = list(csv.DictReader(handle))
+def is_django_ecosystem_dependency(name: str) -> bool:
+    normalized = name.lower()
+    return (
+        "django" in normalized
+        or normalized.startswith("drf-")
+        or normalized in DJANGO_PROBE_DJANGO_DEPENDENCIES
+    )
+
+
+def fetch_critical_django_probe_dependencies() -> dict[str, typing.Any]:
+    raw, _ = send_http_request(
+        DJANGO_PROBE_STATS_URL,
+        headers={"Accept": "application/json"},
+    )
+    payload = json.loads(raw.decode("utf-8"))
+    project_count = payload.get("projects")
+    if not isinstance(project_count, int) or project_count <= 0:
+        raise FundingDataError
+    minimum_projects = payload.get("minimum_projects")
+    if not isinstance(minimum_projects, int):
+        minimum_projects = 0
     items = []
-    for row in rows:
-        name = (row.get("project") or "").strip()
-        try:
-            downloads = int((row.get("downloads") or "").strip())
-        except ValueError:
+    for key in payload.get("keys", []):
+        if not isinstance(key, dict) or key.get("source") != "dependency":
             continue
+        name = key.get("name")
+        count = key.get("projects")
         if (
-            not name
-            or downloads <= CRITICAL_PROJECT_MINIMUM_DOWNLOADS
-            or name.lower() in CRITICAL_PROJECT_EXCLUDED_NAMES
+            not isinstance(name, str)
+            or name == DJANGO_PROBE_EXCLUDED_DEPENDENCY
+            or not is_django_ecosystem_dependency(name)
+            or not isinstance(count, int)
+            or count < minimum_projects
         ):
             continue
         items.append(
             {
                 "name": name,
-                "month": (row.get("month") or "").strip(),
-                "downloads": downloads,
+                "project_count": count,
+                "relevance_percent": round(count / project_count * 100, 1),
             }
         )
-    if not items:
-        raise FundingDataError
-    items.sort(key=lambda item: (-item["downloads"], item["name"]))
+    items.sort(key=lambda item: (-item["project_count"], item["name"]))
     return {
-        "month": items[0]["month"],
-        "items": items,
+        "project_count": project_count,
+        "minimum_projects": minimum_projects,
+        "items": items[:CRITICAL_PROJECT_COUNT],
     }
 
 
@@ -3457,53 +3457,27 @@ def create_github_sponsor_summary(
     }
 
 
-def is_django_organization_repository(repository: str | None) -> bool:
-    if not repository:
-        return False
-    owner, _, _ = repository.partition("/")
-    return owner.lower() == DJANGO_ORGANIZATION
-
-
-def fetch_critical_project_sponsor_handles(
-    overrides: dict[str, typing.Any],
-    pypi_metadata: dict[str, typing.Any],
-    repository: str | None,
-) -> list[str]:
-    sponsor_handles: list[str] = []
-    override_handle = overrides.get("github_sponsor_handle")
-    if override_handle:
-        sponsor_handles.append(override_handle)
-    if repository:
-        for handle in fetch_funding_config_github_handles(repository):
-            if handle not in sponsor_handles:
-                sponsor_handles.append(handle)
-    for handle in pypi_metadata["github_sponsor_handles"]:
-        if handle not in sponsor_handles:
-            sponsor_handles.append(handle)
-    return sponsor_handles
-
-
 def fetch_critical_projects(
     client: GitHubClient,
     now: dt.datetime,
-    critical_packages_path: Path,
 ) -> dict[str, typing.Any]:
-    packages = get_critical_packages(critical_packages_path)
+    probe = fetch_critical_django_probe_dependencies()
     since = format_timestamp(
         now - dt.timedelta(days=CRITICAL_PROJECT_ACTIVE_CONTRIBUTOR_DAYS)
     )
     sponsor_pages: dict[str, dict[str, typing.Any] | None] = {}
     rows = []
-    for package in packages["items"]:
-        name = package["name"]
-        overrides = CRITICAL_PROJECT_OVERRIDES.get(name, {})
-        pypi_metadata = fetch_pypi_project_metadata(name)
-        repository = overrides.get("repository") or pypi_metadata["repository"]
-        if is_django_organization_repository(repository):
-            continue
-        handles = fetch_critical_project_sponsor_handles(
-            overrides, pypi_metadata, repository
-        )
+    for item in probe["items"]:
+        config = CRITICAL_PROJECT_OVERRIDES.get(item["name"], {})
+        repository = config.get("repository") or fetch_pypi_repository(item["name"])
+        handles: list[str] = []
+        configured_handle = config.get("github_sponsor_handle")
+        if configured_handle:
+            handles.append(configured_handle)
+        if repository:
+            for handle in fetch_funding_config_github_handles(repository):
+                if handle not in handles:
+                    handles.append(handle)
         accounts = []
         for handle in handles:
             if handle not in sponsor_pages:
@@ -3513,10 +3487,11 @@ def fetch_critical_projects(
                 accounts.append(page)
         rows.append(
             {
-                "name": name,
-                "label": overrides.get("label", name),
+                "name": item["name"],
+                "label": config.get("label", item["name"]),
                 "repository": repository,
-                "monthly_downloads": package["downloads"],
+                "probe_project_count": item["project_count"],
+                "relevance_percent": item["relevance_percent"],
                 "active_contributors": (
                     fetch_active_contributors(client, repository, since)
                     if repository
@@ -3556,9 +3531,8 @@ def fetch_critical_projects(
         ),
     }
     return {
-        "source_file": critical_packages_path.name,
-        "downloads_month": packages["month"],
-        "minimum_monthly_downloads": CRITICAL_PROJECT_MINIMUM_DOWNLOADS,
+        "source_url": "https://djangoprobe.org/stats/dependencies/",
+        "minimum_projects": probe["minimum_projects"],
         "timeframe_days": CRITICAL_PROJECT_ACTIVE_CONTRIBUTOR_DAYS,
         "summary": summary,
         "projects": rows,
@@ -3649,9 +3623,7 @@ def main() -> int:
         dsf_balance_history = dsf_minutes["balances"]
         dsf_fundraising_history = dsf_minutes["fundraising_history"]
         dsf_sponsor_page = fetch_github_sponsors_page("django")
-        critical_projects = fetch_critical_projects(
-            client, now, repository_root / CRITICAL_PROJECTS_FILENAME
-        )
+        critical_projects = fetch_critical_projects(client, now)
         log(
             "  Funding: "
             f"{len(dsf_filings)} DSF filings, "

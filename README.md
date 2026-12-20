@@ -4,9 +4,9 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 
 ## What it shows
 
-- Trac ticket intake and closures. The charts separate fixed tickets from other closures and missing resolutions.
+- Trac ticket intake and closures. The charts separate fixed tickets from other closures and closures with no resolution.
 - Trac triage queues and patch state.
-- Resolution time and lines of code for fixed Trac tickets that match merged main-branch django/django pull requests. Each ticket appears once and follows an explicit Fixed or Fixes reference in the pull request title.
+- Resolution time and lines of code for fixed Trac tickets that match merged main-branch django/django pull requests. Each ticket appears once. The match needs an explicit Fixed or Fixes reference in the pull request title.
 - Code half-life matrix by feature release and main for Python lines added under django/ in django/django.
 - Contributor tenure matrix by feature release and main for commit authors in django/django.
 - django/django pull request flow with merged and closed-without-merge outcomes.
@@ -23,8 +23,8 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 ## Data sources
 
 - GitHub REST API for repositories, issues, and pull requests.
-- GitHub GraphQL API for django/django version tags, release dates, pull request reviews, and sponsor counts, breakdowns, and goals for django and critical project maintainers. Non-GitHub funding platforms are excluded from sponsor counts.
-- The dashboard uses django/django git history and final feature release tags for code shipments and line survival in Python files under django/. Release snapshots use the final release tag tree. It uses the same history for contributor activity across all files. Main shows changes on main after the latest final feature release. The code half-life chart excludes formatting-only revisions in `.git-blame-ignore-revs` from line survival.
+- GitHub GraphQL API for django/django version tags, release dates, pull request reviews, and sponsor data for django and critical project maintainers. Non-GitHub funding platforms do not count toward sponsor totals.
+- The dashboard uses django/django git history and final feature release tags. It tracks code shipments and line survival in Python files under django/. Release snapshots use the final release tag tree. It uses the same history for contributor activity across all files. Main shows changes on main after the latest final feature release. The code half-life chart excludes formatting-only revisions in `.git-blame-ignore-revs` from line survival.
 - Django Trac CSV export at https://code.djangoproject.com/query.
 - Public Django New Features project board at https://github.com/orgs/django/projects/24.
 - DEP stage directories in django/deps.
@@ -35,7 +35,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - `.github/FUNDING.yml` files in critical project repositories and account `.github` repositories for sponsor account discovery.
 - PyPI BigQuery public dataset (`bigquery-public-data.pypi.distribution_metadata`) for classifiers, repository URLs, and GitHub Sponsors links of critical project packages.
 - top-pypi-packages 30-day download totals at https://hugovk.github.io/top-pypi-packages/.
-- PyPI JSON API for metadata of critical packages missing from BigQuery.
+- PyPI JSON API for metadata of critical packages that are not in BigQuery.
 - GitHub commit history for critical project repositories for 90-day active contributor counts.
 - Git history of the django.health repository for project authors and co-authors.
 
@@ -47,13 +47,13 @@ Run `just` to list available commands. Open http://localhost:8000 for the local 
 
 `just fetch` downloads the latest workflow artifact into `site/data/` for a fast preview without a GitHub token. `just refresh` runs the update script locally and incrementally rebuilds the dashboard. It needs a Google Cloud service account with BigQuery access, supplied through `GOOGLE_APPLICATION_CREDENTIALS_JSON` or `GOOGLE_APPLICATION_CREDENTIALS`. It reuses the shared user cache in `~/.cache/django-health` across worktrees. Set `DJANGO_HEALTH_CACHE_DIR` to use another cache directory.
 
-The cache stores only expensive sources: Django git history, GitHub issues and pull requests, Django pull request reviews, and PyPI package metadata from BigQuery. Mutable caches reconcile fully once a week. Missing, corrupt, or incompatible cache data triggers a full fetch for that source. Delete the cache directory to force a clean rebuild. Cache loss only causes a slower rebuild.
+The cache stores only expensive sources: Django git history, GitHub issues and pull requests, Django pull request reviews, and PyPI package metadata from BigQuery. The cache fully reconciles mutable sources once a week. When cache data is missing, corrupt, or incompatible, the script fetches the full source. Delete the cache directory to force a clean rebuild. Cache loss only causes a slower rebuild.
 
 Run tests with `uv run --group test pytest`.
 
 ## Hourly workflow
 
-`.github/workflows/update-data.yml` runs at minute 0 of every hour. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on manual runs. Before deployment, the workflow replaces the asset version placeholder in `site/index.html` with the short commit hash for cache busting.
+`.github/workflows/update-data.yml` runs at minute 0 of every hour. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on manual runs. Before deployment, the workflow replaces the asset version placeholder in `site/index.html` with the short commit hash for cache busting. This forces browsers to load the new assets.
 
 The workflow restores and saves the dashboard cache with GitHub Actions cache and sets `DJANGO_HEALTH_CACHE_DIR` to `.cache/django-health`. The Actions cache is CI-only. Local worktrees share the user cache instead.
 

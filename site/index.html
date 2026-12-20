@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light" />
   <title>django.health | Django community health dashboard</title>
-  <meta name="description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency usage, and funding.">
+  <meta name="description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency use, and funding.">
   <link rel="canonical" href="https://django.health/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="django.health">
   <meta property="og:title" content="django.health | Django community health dashboard">
-  <meta property="og:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency usage, and funding.">
+  <meta property="og:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency use, and funding.">
   <meta property="og:url" content="https://django.health/">
   <meta property="og:image" content="https://django.health/og-image.png?v=2">
   <meta property="og:image:type" content="image/png">
@@ -19,7 +19,7 @@
   <meta property="og:image:alt" content="django.health card with a contribution heatmap, contributor trends, and the headline Django is healthy. The community is strong.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="django.health | Django community health dashboard">
-  <meta name="twitter:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency usage, and funding.">
+  <meta name="twitter:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency use, and funding.">
   <meta name="twitter:image" content="https://django.health/og-image.png?v=2">
   <meta name="twitter:image:alt" content="django.health card with a contribution heatmap, contributor trends, and the headline Django is healthy. The community is strong.">
   <meta name="theme-color" content="#0c4b33">
@@ -61,19 +61,19 @@
     <section class="hero">
       <div class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span> Hourly Django community update</div>
       <h1>Django is healthy.<br><span class="grad">The community is strong.</span></h1>
-      <p class="lede">People matter most to Django. A steady stream of contributors passes the baton. This keeps Django and the Django Software Foundation strong. This page shows where work moves, where work stops, and what ships.</p>
+      <p class="lede">People are the core of Django. A steady stream of contributors builds on earlier work. This keeps Django and the Django Software Foundation strong. This page shows where work moves, where work stops, and what reaches a release.</p>
     </section>
 
     <div class="kpi-head">
       <div>
         <span class="kicker">Executive overview</span>
-        <h2>Quarterly KPIs</h2>
+        <h2>Quarterly metrics</h2>
       </div>
-      <span class="kpi-range">Rolling 90 days</span>
+      <span class="kpi-range">Last 90 days</span>
     </div>
-    <section class="stat-grid" id="stat-grid" aria-label="Quarterly KPIs, rolling 90 days">
+    <section class="stat-grid" id="stat-grid" aria-label="Quarterly metrics, last 90 days">
       <a class="stat-card accent-amber" href="#active-contributors"><div class="stat-label">GitHub contributors</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></a>
-      <a class="stat-card accent-blue" href="#pull-request-reviews"><div class="stat-label">Reviewers / code submitters</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></a>
+      <a class="stat-card accent-blue" href="#pull-request-reviews"><div class="stat-label">Reviewers and code submitters</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></a>
       <a class="stat-card accent-green" href="#active-contributors"><div class="stat-label">Trac contributors</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></a>
       <a class="stat-card accent-purple" href="#ai-pull-requests"><div class="stat-label">AI-assisted pull requests</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></a>
       <a class="stat-card accent-coral" href="#closed-without-patch"><div class="stat-label">Closed without patch</div><div class="stat-value">...</div><div class="stat-sub">Loading</div></a>
@@ -85,7 +85,7 @@
         <div class="card-head">
           <div>
             <h3>Daily contribution events</h3>
-            <p id="calendar-description">Counts GitHub and Trac activity for the last 365 days.</p>
+            <p id="calendar-description">Counts GitHub and Trac activity each day for the last 365 days.</p>
           </div>
           <button type="button" class="tag tag-button blue" data-notes="chart-calendar" aria-label="Data notes for Daily contribution events">
             <span>GitHub + Trac</span>
@@ -111,7 +111,7 @@
         <div>
           <span class="kicker">Community</span>
           <h2>The people behind Django</h2>
-          <p>Is the community renewing itself and keeping review capacity up? How is AI changing the work?</p>
+          <p>Does the community renew itself and keep review capacity high? How does AI change the work?</p>
         </div>
       </div>
       <div class="chart-grid two">
@@ -128,7 +128,7 @@
         </article>
         <article class="card chart-card" id="ai-pull-requests">
           <div class="card-head">
-            <div><h3>AI-assisted pull requests</h3><p>Self-reported AI Assistance Disclosure checkbox in django/django pull requests since January 2026.</p></div>
+            <div><h3>AI-assisted pull requests</h3><p>Shows the self-reported AI Assistance Disclosure checkbox in django/django pull requests since January 2026.</p></div>
             <button type="button" class="tag tag-button blue" data-notes="chart-ai" aria-label="Data notes for AI-assisted pull requests">
               <span>GitHub</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -141,8 +141,8 @@
       <div class="chart-grid two">
         <article class="card chart-card" id="reviewers-submitters">
           <div class="card-head">
-            <div><h3>Active reviewers vs code submitters</h3><p>Unique people who reviewed or opened django/django pull requests each month. Reviewer history covers the last 5 years. The shaded gap is the difference between both lines. Bots and self-reviews are excluded.</p></div>
-            <button type="button" class="tag tag-button blue" data-notes="chart-reviewers-submitters" aria-label="Data notes for Active reviewers vs code submitters">
+            <div><h3>Active reviewers compared with code submitters</h3><p>Unique people who reviewed or opened django/django pull requests each month. Reviewer history covers the last 5 years. The shaded gap shows the difference between both lines. The chart excludes bots and self-reviews.</p></div>
+            <button type="button" class="tag tag-button blue" data-notes="chart-reviewers-submitters" aria-label="Data notes for Active reviewers compared with code submitters">
               <span>GitHub</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
             </button>
@@ -151,7 +151,7 @@
         </article>
         <article class="card chart-card" id="pull-request-reviews">
           <div class="card-head">
-            <div><h3>Pull request reviews given</h3><p>Submitted reviews on django/django pull requests each month over the last 5 years. Bot reviews and reviews by the pull request author are excluded. Reviewer groups use public Django organization membership.</p></div>
+            <div><h3>Pull request reviews given</h3><p>Shows submitted reviews on django/django pull requests each month for the last 5 years. The chart excludes bot reviews and reviews by the pull request author. Reviewer groups use public Django organization membership.</p></div>
             <button type="button" class="tag tag-button blue" data-notes="chart-reviews" aria-label="Data notes for Pull request reviews given">
               <span>GitHub</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -163,7 +163,7 @@
       <div class="chart-grid two">
         <article class="card chart-card wide" id="contributor-tenure">
           <div class="card-head">
-            <div><h3>Contributor tenure by release</h3><p id="contributor-tenure-description">Each row is a Django feature release or main. The chart tracks the people who authored commits in django/django during that release. It shows how many of them also contributed in each later release or main. The diagonal is 100%. Colors show the share that also contributed. The tooltip shows cell details.</p></div>
+            <div><h3>Contributor tenure by release</h3><p id="contributor-tenure-description">Each row is a Django feature release or main. The chart tracks people who authored commits in django/django for that release. It shows how many of them also contributed in each later release or main. The diagonal is 100%. Colors show the share that also contributed. The tooltip shows cell details.</p></div>
             <button type="button" class="tag tag-button green" data-notes="chart-contributor-tenure" aria-label="Data notes for Contributor tenure by release">
               <span>Git history</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -180,13 +180,13 @@
         <div>
           <span class="kicker">Flow</span>
           <h2>Work in, work out</h2>
-          <p>Is new work outpacing closures, and where is the backlog growing?</p>
+          <p>Does new work arrive faster than closures? Where does the backlog grow?</p>
         </div>
       </div>
       <div class="chart-grid two">
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>Trac ticket flow</h3><p>Opened and closed Trac tickets per month with the open backlog.</p></div>
+            <div><h3>Trac ticket flow</h3><p>Shows opened and closed Trac tickets each month. The line shows the open backlog.</p></div>
             <button type="button" class="tag tag-button green" data-notes="chart-trac-flow" aria-label="Data notes for Trac ticket flow">
               <span>Trac</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -196,7 +196,7 @@
         </article>
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>django/django pull requests</h3><p>Opened and closed pull requests per month with the open backlog.</p></div>
+            <div><h3>django/django pull requests</h3><p>Shows opened and closed pull requests each month. The line shows the open backlog.</p></div>
             <button type="button" class="tag tag-button blue" data-notes="chart-django-flow" aria-label="Data notes for django/django pull requests">
               <span>GitHub</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -208,7 +208,7 @@
       <div class="chart-grid two">
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>All django repositories</h3><p>Issues and pull requests across all public django repositories. Counts activity, not code quality.</p></div>
+            <div><h3>All django repositories</h3><p>Shows issues and pull requests across all public django repositories. It counts activity, not code quality.</p></div>
             <button type="button" class="tag tag-button blue" data-notes="chart-org-flow" aria-label="Data notes for All django repositories">
               <span>GitHub</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -218,7 +218,7 @@
         </article>
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>django/django pull request outcomes</h3><p>Pull requests split into merged and closed without merge each month.</p></div>
+            <div><h3>django/django pull request outcomes</h3><p>Shows merged pull requests and pull requests closed without merge each month.</p></div>
             <button type="button" class="tag tag-button blue" data-notes="chart-pr-outcomes" aria-label="Data notes for django/django pull request outcomes">
               <span>GitHub</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -234,13 +234,13 @@
         <div>
           <span class="kicker">Triage</span>
           <h2>Where work waits</h2>
-          <p>How does a ticket move through triage, and what closes without a patch? <a class="inline-link" href="https://docs.djangoproject.com/en/dev/internals/contributing/triaging-tickets/" target="_blank" rel="noopener">Read the triage workflow</a>.</p>
+          <p>How does a ticket move through triage? What closes without a patch? <a class="inline-link" href="https://docs.djangoproject.com/en/dev/internals/contributing/triaging-tickets/" target="_blank" rel="noopener">Read the triage workflow</a>.</p>
         </div>
       </div>
       <div class="chart-grid two">
         <article class="card chart-card wide">
           <div class="card-head">
-            <div><h3>Triage workflow queues</h3><p id="triage-queues-description">Open tickets grouped by triage queue.</p></div>
+            <div><h3>Triage workflow queues</h3><p id="triage-queues-description">Current open Trac tickets by triage queue.</p></div>
             <button type="button" class="tag tag-button green" data-notes="chart-triage-queues" aria-label="Data notes for Triage workflow queues">
               <span>Trac</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -252,7 +252,7 @@
       <div class="chart-grid two">
         <article class="card chart-card" id="closed-without-patch">
           <div class="card-head">
-            <div><h3>Patch state of closed tickets</h3><p>All closed Trac tickets split by the Has patch flag. Includes invalid, duplicate, and wontfix closures.</p></div>
+            <div><h3>Patch state of closed tickets</h3><p>Shows all closed Trac tickets split by the Has patch flag. It includes invalid, duplicate, and wontfix closures.</p></div>
             <button type="button" class="tag tag-button green" data-notes="chart-patch" aria-label="Data notes for Patch state of closed tickets">
               <span>Trac</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -263,7 +263,7 @@
         </article>
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>Closures by resolution</h3><p>Monthly Trac closures stacked by resolution.</p></div>
+            <div><h3>Closures by resolution</h3><p>Shows monthly Trac closures stacked by resolution.</p></div>
             <button type="button" class="tag tag-button green" data-notes="chart-resolution" aria-label="Data notes for Closures by resolution">
               <span>Trac</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -276,7 +276,7 @@
       <div class="chart-grid two">
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>Open Trac tickets by type</h3><p id="open-type-description">Current open tickets split by type.</p></div>
+            <div><h3>Open Trac tickets by type</h3><p id="open-type-description">Current open Trac tickets by type.</p></div>
             <button type="button" class="tag tag-button green" data-notes="chart-open-type" aria-label="Data notes for Open Trac tickets by type">
               <span>Trac</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -286,7 +286,7 @@
         </article>
         <article class="card chart-card">
           <div class="card-head">
-            <div><h3>Open ticket flags</h3><p id="open-flags-description">Nested rings for patch state and review state of current open tickets.</p></div>
+            <div><h3>Open ticket flags</h3><p id="open-flags-description">Current open Trac tickets by patch and review state in nested rings.</p></div>
             <button type="button" class="tag tag-button green" data-notes="chart-open-flags" aria-label="Data notes for Open ticket flags">
               <span>Trac</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -314,7 +314,7 @@
         <div>
           <span class="kicker">Process</span>
           <h2>From idea to feature</h2>
-          <p>Where do proposals pause, and what reaches a final decision? <a class="inline-link" href="https://github.com/django/new-features#djangos-new-feature-process" target="_blank" rel="noopener">Read the process</a>.</p>
+          <p>Where do proposals stop? What reaches a final decision? <a class="inline-link" href="https://github.com/django/new-features#djangos-new-feature-process" target="_blank" rel="noopener">Read the process</a>.</p>
         </div>
       </div>
       <div class="proposal-grid" id="proposal-grid"></div>
@@ -325,13 +325,13 @@
         <div>
           <span class="kicker">Code</span>
           <h2>Code that lasts</h2>
-          <p>Does new code survive later releases, and how much change does a fix take?</p>
+          <p>Does new code survive later releases? How much change does a fix take?</p>
         </div>
       </div>
       <div class="chart-grid two">
         <article class="card chart-card wide" id="code-survival">
           <div class="card-head">
-            <div><h3>Newly added lines that remain by release</h3><p id="code-half-life-description">Each row is a Django feature release or main. The chart tracks lines added to Python files under django/ in django/django during that release. It shows how many of those lines remain in each later release or main. The diagonal is 100%. Colors show the share that remains. The tooltip shows cell details.</p></div>
+            <div><h3>Newly added lines that remain by release</h3><p id="code-half-life-description">Each row is a Django feature release or main. The chart tracks lines added to Python files under django/ in django/django for that release. It shows how many of those lines remain in each later release or main. The diagonal is 100%. Colors show the share that remains. The tooltip shows cell details.</p></div>
             <button type="button" class="tag tag-button green" data-notes="chart-code-half-life" aria-label="Data notes for Newly added lines that remain by release">
               <span>Git history</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -344,7 +344,7 @@
       <div class="chart-grid two">
         <article class="card chart-card wide">
           <div class="card-head">
-            <div><h3>Resolution time and lines of code</h3><p id="scatter-description">Fixed Trac tickets matched to merged main-branch django/django pull requests. Each ticket appears once.</p></div>
+            <div><h3>Resolution time and lines of code</h3><p id="scatter-description">Fixed Trac tickets matched to merged main-branch django/django pull requests from the last 2 years. Each ticket appears once. Both axes use a log scale.</p></div>
             <button type="button" class="tag tag-button blue" data-notes="chart-resolution-scatter" aria-label="Data notes for Resolution time and lines of code">
               <span>Trac + GitHub</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -360,7 +360,7 @@
         <div>
           <span class="kicker">Funding</span>
           <h2>Follow the money</h2>
-          <p>How much money is there, where does it come from and where does it go? These tiles and charts track the Django Software Foundation and public funding for the top critical community projects.</p>
+          <p>Where does the money come from, and where does it go? These tiles and charts track the Django Software Foundation and public funding for the top critical community projects.</p>
         </div>
       </div>
       <aside class="funding-disclaimer" role="note" aria-labelledby="funding-disclaimer-title">
@@ -370,14 +370,14 @@
         <div>
           <span class="kicker">Funding disclaimer</span>
           <h3 id="funding-disclaimer-title">Work in progress</h3>
-          <p>This section is still being developed. Figures come from public filings, annual reports, board minutes and sponsor pages. They can be incomplete, unaudited or out of date. Check the original sources before relying on them. We are working on making them more reliable on <a class="funding-disclaimer-link" href="https://github.com/codingjoe/django.health" target="_blank" rel="noopener">GitHub</a>.</p>
+          <p>This section is still in development. Figures come from public filings, annual reports, board minutes, and GitHub Sponsors data. The figures can be incomplete, unaudited, or out of date. Use the original sources before you rely on these figures. The project tracks fixes on <a class="funding-disclaimer-link" href="https://github.com/codingjoe/django.health" target="_blank" rel="noopener">GitHub</a>.</p>
         </div>
       </aside>
       <div class="funding-grid" id="funding-tiles"></div>
       <div class="chart-grid two">
         <article class="card chart-card wide" id="funding-history">
           <div class="card-head">
-            <div><h3>DSF revenue, expenses and assets</h3><p>Annual Form 990 total revenue, total functional expenses and year-end total assets from 2016 to 2024.</p></div>
+            <div><h3>DSF revenue, expenses and assets</h3><p>Shows annual Form 990 total revenue, total functional expenses, and year-end total assets from 2016 to 2024.</p></div>
             <button type="button" class="tag tag-button blue" data-notes="chart-funding-history" aria-label="Data notes for DSF revenue, expenses and assets">
               <span>IRS Form 990</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -389,7 +389,7 @@
       <div class="chart-grid two">
         <article class="card chart-card" id="funding-breakdown">
           <div class="card-head">
-            <div><h3>2024 money in and out</h3><p>Donations and revenue sources and budget allocation from the DSF 2024 Annual Impact Report. The inner ring splits donations from revenue.</p></div>
+            <div><h3>2024 money in and out</h3><p>Shows donations, revenue sources, and budget allocation from the DSF 2024 Annual Impact Report. The inner ring splits donations from revenue.</p></div>
             <button type="button" class="tag tag-button green" data-notes="chart-funding-breakdown" aria-label="Data notes for 2024 money in and out">
               <span>DSF 2024 report</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -408,7 +408,7 @@
         </article>
         <article class="card chart-card" id="funding-balance">
           <div class="card-head">
-            <div><h3>DSF reported balance</h3><p>Treasurer-reported month-end balance from monthly board minutes since 2019.</p></div>
+            <div><h3>DSF reported balance</h3><p>Shows the treasurer-reported month-end balance from monthly board minutes since 2019.</p></div>
             <button type="button" class="tag tag-button purple" data-notes="chart-funding-balance" aria-label="Data notes for DSF reported balance">
               <span>DSF minutes</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
@@ -420,7 +420,7 @@
       <div class="chart-grid two">
         <article class="card chart-card wide" id="critical-projects">
           <div class="card-head">
-            <div><h3>Critical project funding</h3><p>Django-classified PyPI packages with more than 2.5 million monthly downloads. Bubble size shows active contributors over 90 days.</p></div>
+            <div><h3>Critical project funding</h3><p>Shows Django-classified PyPI packages with more than 2.5 million monthly downloads. Bubble size shows the count of active contributors over 90 days.</p></div>
             <button type="button" class="tag tag-button green" data-notes="critical-project-funding" aria-label="Data notes for Critical project funding">
               <span>PyPI + GitHub</span>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>

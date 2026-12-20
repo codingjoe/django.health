@@ -1,4 +1,6 @@
 import datetime as dt
+import os
+import subprocess
 
 import pytest
 import update_data
@@ -262,3 +264,189 @@ class TestCreateResolutionScatter:
         )
 
         assert points == []
+
+
+class CodeHistoryRepository:
+    def __init__(self, path):
+        self.path = path
+        self.git_executable = update_data.require_git_executable()
+        self.environment = os.environ.copy()
+        self.environment.update(
+            {
+                "GIT_AUTHOR_NAME": "Test Author",
+                "GIT_AUTHOR_EMAIL": "test@example.com",
+                "GIT_COMMITTER_NAME": "Test Author",
+                "GIT_COMMITTER_EMAIL": "test@example.com",
+                "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_CONFIG_SYSTEM": os.devnull,
+            }
+        )
+        self.path.mkdir()
+        self.run("init", "--initial-branch=main")
+        self.run("config", "user.name", "Test Author")
+        self.run("config", "user.email", "test@example.com")
+        self.run("config", "commit.gpgsign", "false")
+
+    def run(self, *args):
+        return subprocess.run(  # noqa: S603
+            [self.git_executable, "-C", str(self.path), *args],
+            check=True,
+            capture_output=True,
+            text=True,
+            env=self.environment,
+        ).stdout.strip()
+
+    def commit(
+        self, content, message, *, committed_at, author, file_path="django/app.py"
+    ):
+        target = self.path / file_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        self.run("add", file_path)
+        environment = self.environment.copy()
+        environment.update(
+            {
+                "GIT_AUTHOR_DATE": committed_at,
+                "GIT_COMMITTER_DATE": committed_at,
+                "GIT_AUTHOR_NAME": author,
+                "GIT_AUTHOR_EMAIL": f"{author.lower().replace(' ', '.')}@example.com",
+                "GIT_COMMITTER_NAME": author,
+                "GIT_COMMITTER_EMAIL": f"{author.lower().replace(' ', '.')}@example.com",
+            }
+        )
+        subprocess.run(  # noqa: S603
+            [self.git_executable, "-C", str(self.path), "commit", "-m", message],
+            check=True,
+            capture_output=True,
+            text=True,
+            env=environment,
+        )
+        return self.run("rev-parse", "HEAD")
+
+
+class TestCreateCodeHistoryData:
+    @staticmethod
+    def create_release_repository(tmp_path):
+        repository = CodeHistoryRepository(tmp_path / "repository")
+        release_1_0 = repository.commit(
+            "first = 1\nsecond = 2\n",
+            "Django 1.0",
+            committed_at="2024-01-01T00:00:00Z",
+            author="First Author",
+        )
+        repository.run("tag", "1.0")
+        repository.commit(
+            "first = 1\nsecond = 2\nfeature = 3\n",
+            "Add 1.1 feature",
+            committed_at="2024-02-01T00:00:00Z",
+            author="Feature Author",
+        )
+        repository.run("branch", "stable/1.1.x")
+        repository.run("checkout", "stable/1.1.x")
+        release_1_1 = repository.commit(
+            "first = 1\nsecond = 2\nfeature = 3\nfix = 4\n",
+            "Fix 1.1 issue",
+            committed_at="2024-04-01T00:00:00Z",
+            author="Fix Author",
+        )
+        repository.run("tag", "1.1")
+        repository.run("tag", "1.1.1")
+        repository.run("tag", "1.1rc1")
+        repository.run("checkout", "main")
+        repository.commit(
+            "first = 1\nsecond = 2\nfeature = 3\nfix = 4\npre = 5\n",
+            "Start next release",
+            committed_at="2024-03-01T00:00:00Z",
+            author="Pre Author",
+        )
+        repository.commit(
+            "first = 1\nsecond = 2\nfeature = 3\nfix = 4\npre = 5\npost = 6\n",
+            "Post release work",
+            committed_at="2024-05-01T00:00:00Z",
+            author="Post Author",
+        )
+        return repository, release_1_0, release_1_1
+
+    def test_create_code_history_data__use_final_release_tags_for_snapshots(
+        self, tmp_path
+    ):
+        repository, release_1_0, release_1_1 = self.create_release_repository(tmp_path)
+
+        versions, snapshot_commit_shas, release_base_commit_shas = (
+            update_data.collect_feature_releases(repository.path)
+        )
+        assert versions == ["1.0", "1.1"]
+        assert snapshot_commit_shas == [release_1_0, release_1_1]
+        assert release_base_commit_shas != snapshot_commit_shas
+
+        code_half_life, contributor_tenure, _ = update_data.create_code_history_data(
+            repository.path, "2026-01-01T00:00:00Z"
+        )
+        assert code_half_life["shipped_kloc"] == [0.002, 0.002, 0.001]
+        assert code_half_life["survival_kloc"] == [
+            [0.002, 0.002, 0.002],
+            [None, 0.002, 0.002],
+            [None, None, 0.001],
+        ]
+        assert contributor_tenure["release_contributor_counts"] == [1, 2, 1]
+
+    def test_create_code_history_data__resume_main_updates(self, tmp_path):
+        repository, _, _ = self.create_release_repository(tmp_path)
+        _, _, cached_state = update_data.create_code_history_data(
+            repository.path, "2026-01-01T00:00:00Z"
+        )
+        repository.commit(
+            "first = 1\nsecond = 2\nfeature = 3\nfix = 4\npre = 5\npost = 6\nlater = 7\n",
+            "Later post release work",
+            committed_at="2024-06-01T00:00:00Z",
+            author="Later Author",
+        )
+
+        code_half_life, contributor_tenure, _ = update_data.create_code_history_data(
+            repository.path, "2026-01-02T00:00:00Z", cached_state
+        )
+        full_half_life, full_tenure, _ = update_data.create_code_history_data(
+            repository.path, "2026-01-02T00:00:00Z"
+        )
+        assert code_half_life == full_half_life
+        assert contributor_tenure == full_tenure
+        assert code_half_life["shipped_kloc"] == [0.002, 0.002, 0.002]
+        assert contributor_tenure["release_contributor_counts"] == [1, 2, 2]
+
+    def test_create_code_history_data__exclude_ignored_formatting_commit(
+        self, tmp_path
+    ):
+        repository = CodeHistoryRepository(tmp_path / "repository")
+        repository.commit(
+            "first = 1\nsecond = 2\n",
+            "Django 1.0",
+            committed_at="2024-01-01T00:00:00Z",
+            author="First Author",
+        )
+        repository.run("tag", "1.0")
+        repository.commit(
+            "first = 1\nsecond = 2\nfeature = 3\n",
+            "Add 1.1 feature",
+            committed_at="2024-02-01T00:00:00Z",
+            author="Feature Author",
+        )
+        formatting_commit = repository.commit(
+            "first = 1\nsecond = 2\nsecond_details = 20\nfeature = 3\n",
+            "Format code",
+            committed_at="2024-02-15T00:00:00Z",
+            author="Format Author",
+        )
+        repository.commit(
+            formatting_commit + "\n",
+            "Ignore formatting revision",
+            committed_at="2024-02-16T00:00:00Z",
+            author="Ignore Author",
+            file_path=".git-blame-ignore-revs",
+        )
+        repository.run("tag", "1.1")
+
+        code_half_life, _, _ = update_data.create_code_history_data(
+            repository.path, "2026-01-01T00:00:00Z"
+        )
+        assert code_half_life["shipped_kloc"][:2] == [0.002, 0.001]
+        assert code_half_life["survival_kloc"][0][:2] == [0.002, 0.002]

@@ -1434,6 +1434,42 @@ class TestFetchGitHubSponsorAccount:
             "monthly_goal": 300.0,
         }
 
+    def test_fetch_github_sponsor_account__count_missing_sponsor_node_as_anonymous(
+        self, create_fake_github_client
+    ):
+        client = create_fake_github_client(
+            {
+                None: {
+                    "user": {
+                        "sponsorsListing": None,
+                        "active": {
+                            "totalCount": 3,
+                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                            "nodes": [
+                                {
+                                    "privacyLevel": "PUBLIC",
+                                    "sponsorEntity": {"__typename": "User"},
+                                },
+                                {
+                                    "privacyLevel": "PRIVATE",
+                                    "sponsorEntity": None,
+                                },
+                                None,
+                            ],
+                        },
+                        "all": {"totalCount": 3},
+                    },
+                    "organization": None,
+                }
+            }
+        )
+
+        result = update_data.fetch_github_sponsor_account(client, "maintainer")
+
+        assert result["individual_sponsors"] == 1
+        assert result["anonymous_sponsors"] == 2
+        assert result["current_sponsors"] == 3
+
     def test_fetch_github_sponsor_account__omit_sponsor_count_goal(
         self, create_fake_github_client
     ):

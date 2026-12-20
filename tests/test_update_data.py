@@ -24,9 +24,9 @@ class TestFetchPullRequestMetrics:
         def create_node(
             number: int,
             *,
-            created: str,
-            merged: str | None,
-            updated: str,
+            created_at: str,
+            merged_at: str | None,
+            updated_at: str,
         ) -> dict[str, object]:
             return {
                 "number": number,
@@ -35,9 +35,9 @@ class TestFetchPullRequestMetrics:
                 "additions": 10,
                 "deletions": 2,
                 "changedFiles": 2,
-                "mergedAt": merged,
-                "createdAt": created,
-                "updatedAt": updated,
+                "mergedAt": merged_at,
+                "createdAt": created_at,
+                "updatedAt": updated_at,
                 "author": {"login": "maintainer"},
             }
 
@@ -53,7 +53,7 @@ class TestFetchPullRequestMetrics:
             },
         }
 
-    def test_fetch_pull_request_metrics__include_created_before_cutoff(
+    def test_fetch_pull_request_metrics__include_pull_request_created_before_cutoff(
         self, create_pull_request_node
     ):
         client = FakeGraphQLClient(
@@ -62,9 +62,9 @@ class TestFetchPullRequestMetrics:
                     [
                         create_pull_request_node(
                             100,
-                            created="2024-06-01T00:00:00Z",
-                            merged="2025-01-15T00:00:00Z",
-                            updated="2025-01-15T00:00:00Z",
+                            created_at="2024-06-01T00:00:00Z",
+                            merged_at="2025-01-15T00:00:00Z",
+                            updated_at="2025-01-15T00:00:00Z",
                         )
                     ],
                     has_next_page=True,
@@ -73,9 +73,9 @@ class TestFetchPullRequestMetrics:
                     [
                         create_pull_request_node(
                             101,
-                            created="2024-01-01T00:00:00Z",
-                            merged="2025-02-01T00:00:00Z",
-                            updated="2025-02-01T00:00:00Z",
+                            created_at="2024-01-01T00:00:00Z",
+                            merged_at="2025-02-01T00:00:00Z",
+                            updated_at="2025-02-01T00:00:00Z",
                         )
                     ]
                 ),
@@ -88,7 +88,7 @@ class TestFetchPullRequestMetrics:
         assert "UPDATED_AT" in client.queries[0][0]
         assert "updatedAt" in client.queries[0][0]
 
-    def test_fetch_pull_request_metrics__exclude_merged_before_cutoff(
+    def test_fetch_pull_request_metrics__exclude_pull_request_merged_before_cutoff(
         self, create_pull_request_node
     ):
         client = FakeGraphQLClient(
@@ -97,15 +97,15 @@ class TestFetchPullRequestMetrics:
                     [
                         create_pull_request_node(
                             200,
-                            created="2024-01-01T00:00:00Z",
-                            merged="2024-12-19T00:00:00Z",
-                            updated="2024-12-19T00:00:00Z",
+                            created_at="2024-01-01T00:00:00Z",
+                            merged_at="2024-12-19T00:00:00Z",
+                            updated_at="2024-12-19T00:00:00Z",
                         ),
                         create_pull_request_node(
                             201,
-                            created="2024-01-01T00:00:00Z",
-                            merged=None,
-                            updated="2024-12-19T00:00:00Z",
+                            created_at="2024-01-01T00:00:00Z",
+                            merged_at=None,
+                            updated_at="2024-12-19T00:00:00Z",
                         ),
                     ]
                 )

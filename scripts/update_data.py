@@ -1218,11 +1218,13 @@ def fetch_pull_request_metrics(
         data = client.graphql(PULL_REQUEST_METRICS_QUERY, {"cursor": cursor})
         connection = data["repository"]["pullRequests"]
         pages += 1
-        oldest: dt.date | None = None
+        oldest_updated: dt.date | None = None
         for node in connection["nodes"]:
             updated = parse_github_date(node["updatedAt"])
-            if updated is not None and (oldest is None or updated < oldest):
-                oldest = updated
+            if updated is not None and (
+                oldest_updated is None or updated < oldest_updated
+            ):
+                oldest_updated = updated
             if not node["mergedAt"]:
                 continue
             merged = parse_github_date(node["mergedAt"])
@@ -1241,7 +1243,9 @@ def fetch_pull_request_metrics(
             }
         if pages % 50 == 0:
             log(f"    django/django PR metrics: {pages} pages")
-        if not connection["pageInfo"]["hasNextPage"] or (oldest and oldest < cutoff):
+        if not connection["pageInfo"]["hasNextPage"] or (
+            oldest_updated and oldest_updated < cutoff
+        ):
             break
         cursor = connection["pageInfo"]["endCursor"]
     return metrics

@@ -30,19 +30,19 @@ const HTML_ESCAPES = {
   "'": "&#39;",
 }
 const TRAC_CLOSURE_NOTE =
-  "Trac tickets come from the public Django Trac CSV query. The export has no exact closure event, so closure dates use the last modification timestamp."
+  "Trac tickets come from the public Django Trac CSV query. The export has no exact closure event. Closure dates use the last modification timestamp."
 const MONTHLY_TIMELINE_NOTES = [
   "Feature release markers come from version tags on django/django.",
-  "The current month is marked in progress because counts and sums are partial until the month ends.",
+  "Counts and sums are partial for the current month. The chart marks the current month in progress.",
 ]
 const DATA_NOTES = {
   "chart-calendar": [
-    "Counts GitHub issues and pull requests opened or closed, plus Trac tickets opened or closed, for each day in the last 365 days.",
+    "Counts GitHub issues and pull requests opened or closed each day. Also counts Trac tickets opened or closed each day. Covers the last 365 days.",
     TRAC_CLOSURE_NOTE,
   ],
   "chart-contributors": [
     "Counts unique people who opened or closed an item each month.",
-    "Bots are excluded.",
+    "The chart excludes bots.",
     TRAC_CLOSURE_NOTE,
     ...MONTHLY_TIMELINE_NOTES,
   ],
@@ -55,23 +55,23 @@ const DATA_NOTES = {
   "chart-reviewers-submitters": [
     "Counts unique people who reviewed or opened django/django pull requests each month.",
     "Reviewer history covers the last 5 years.",
-    "Bots and self-reviews are excluded.",
+    "The chart excludes bots and self-reviews.",
     ...MONTHLY_TIMELINE_NOTES,
   ],
   "chart-reviews": [
     "Counts submitted reviews on django/django pull requests each month.",
-    "Covers the last 5 years.",
-    "Bot reviews and reviews by the pull request author are excluded.",
+    "The chart covers the last 5 years.",
+    "The chart excludes bot reviews and reviews by the pull request author.",
     "Reviewer groups use public Django organization membership.",
     ...MONTHLY_TIMELINE_NOTES,
   ],
   "chart-trac-flow": [
-    "Counts opened and closed Trac tickets per month with the open backlog.",
+    "Counts opened and closed Trac tickets each month. The line shows the open backlog.",
     TRAC_CLOSURE_NOTE,
     ...MONTHLY_TIMELINE_NOTES,
   ],
   "chart-django-flow": [
-    "Counts opened and closed django/django pull requests per month with the open backlog.",
+    "Counts opened and closed django/django pull requests each month. The line shows the open backlog.",
     ...MONTHLY_TIMELINE_NOTES,
   ],
   "chart-org-flow": [
@@ -81,12 +81,12 @@ const DATA_NOTES = {
   ],
   "chart-pr-outcomes": [
     "Splits django/django pull requests into merged and closed without merge each month.",
-    "Issues closed as completed count as resolved. Other closure reasons group as closed other.",
+    "Issues closed as completed count as resolved. Other closure reasons form the closed other group.",
     ...MONTHLY_TIMELINE_NOTES,
   ],
   "chart-triage-queues": [
     "Shows a current snapshot of open Trac tickets grouped by queue.",
-    "Queues follow Django's documented triage workflow.",
+    "Queues follow the documented Django triage workflow.",
     "Accepted tickets with a patch and no flags are in the pull request review queue.",
     "Accepted tickets with patch flags wait on the author.",
   ],
@@ -98,7 +98,7 @@ const DATA_NOTES = {
   ],
   "chart-resolution": [
     "Stacks monthly Trac closures by resolution.",
-    "Fixed tickets and other closures are counted separately. Tickets closed without a resolution are counted separately.",
+    "Counts fixed tickets and other closures separately. It also counts tickets closed without a resolution separately.",
     TRAC_CLOSURE_NOTE,
     ...MONTHLY_TIMELINE_NOTES,
   ],
@@ -112,27 +112,27 @@ const DATA_NOTES = {
   "chart-code-half-life": [
     "The chart uses django/django git history. It tracks Python files under django/ by final feature release tag and main.",
     "Feature release tags such as 5.2, 6.0, and 6.1 define release snapshots. The chart skips patch tags such as 5.2.1 and prerelease tags.",
-    "Each release snapshot uses the final release tag tree. Release rows count lines added since the previous feature release that remain in that release. Patch release backports after the feature release are excluded.",
+    "Each release snapshot uses the final release tag tree. Release rows count lines added since the previous feature release that remain in that release. The chart excludes patch release backports after the feature release.",
     "The main row counts lines added on main after the latest final feature release that remain on main. The main column counts release lines that remain on main.",
     "Cells show the count of lines that remain in each later release or main. Colors show the share that remains.",
-    "The 1.0 row includes all Python lines present at the 1.0 release.",
+    "The 1.0 row includes all Python lines at the 1.0 release.",
     "The chart excludes formatting-only revisions in .git-blame-ignore-revs.",
   ],
   "chart-contributor-tenure": [
     "The chart uses django/django git history. It tracks commit authors for all files by final feature release tag and main.",
     "Feature release tags such as 5.2, 6.0, and 6.1 define release labels. The chart skips patch tags such as 5.2.1 and prerelease tags.",
-    "Each release row counts unique commit authors whose commits are new since the previous feature release. The main row counts contributors who authored commits on main after the latest final feature release. Both rows include merge commit authors and side-branch commit authors.",
-    "The 1.0 row includes all contributors present at the 1.0 release. The chart counts commits from a merged pull request in the feature release that merged it.",
-    "Mean tenure is the mean count of feature releases from the first release to the last release of a contributor. The count includes the first release and the last release. Mean tenure includes only contributors who authored commits in at least one feature release. The mean tenure excludes main-only contributors from the denominator.",
+    "Each release row counts unique commit authors with new commits since the previous feature release. The main row counts contributors with commits on main after the latest final feature release. Both rows include authors of merge commits and side-branch commits.",
+    "The 1.0 row includes all contributors at the 1.0 release. The chart counts commits from a merged pull request in the feature release that merged it.",
+    "Mean tenure counts feature releases from the first release to the last release of a contributor. The count includes the first release and the last release. Mean tenure includes only contributors with commits in at least one feature release. It excludes main-only contributors from the denominator.",
     "Cells show the count of contributors from that row who also contributed in each later release or main. Colors show the share that also contributed.",
     "The chart excludes bots by commit author name and email. It identifies contributors by commit author email.",
   ],
   "chart-resolution-scatter": [
-    "Matches fixed Trac tickets to merged django/django pull requests by an explicit Fixed #N or Fixes #N reference in the pull request title.",
-    "Each ticket appears once. When multiple main-branch pull requests reference the same ticket, the latest merged pull request is used.",
-    "The chart uses the merge date for the 2-year window. The chart excludes backports, reverts, refs, and follow-up pull requests. The chart excludes bots.",
+    "Matches fixed Trac tickets to merged django/django pull requests. The match uses an explicit Fixed #N or Fixes #N reference in the pull request title.",
+    "Each ticket appears once. When multiple main-branch pull requests reference the same ticket, the chart uses the latest merged pull request.",
+    "The chart uses the merge date for the 2-year window. It excludes backports, reverts, refs, and follow-up pull requests. It excludes bots.",
     "Resolution time uses Trac created and last modified dates. The CSV export has no exact closure event.",
-    "Lines of code count additions and deletions in the pull request. Pull requests with zero line changes are excluded. Both axes use a log scale.",
+    "Lines of code count additions and deletions in the pull request. The chart excludes pull requests with zero line changes. Both axes use a log scale.",
   ],
   "chart-funding-history": [
     "Uses annual Form 990 filings from ProPublica Nonprofit Explorer for the Django Software Foundation, EIN 26-2708549.",
@@ -143,32 +143,32 @@ const DATA_NOTES = {
   "chart-funding-breakdown": [
     "Uses figures from the DSF 2024 Annual Impact Report.",
     "Donations and revenue add up to the reported 2024 budget. The inner ring splits donations from revenue. The outer ring splits corporate and individual donations.",
-    "Form 990 investment income splits revenue. The remaining amount is shown as other income.",
-    "Spending splits wages, grants, fees and hosting, and the reported surplus.",
+    "Form 990 investment income splits revenue. The chart shows the remaining amount as other income.",
+    "The chart splits spending into wages, grants, fees and hosting, and the reported surplus.",
     "Totals can differ slightly from Form 990 filings because of reporting and rounding.",
   ],
   "chart-funding-balance": [
     "Uses treasurer-reported USD balances in DSF board meeting minutes from django/dsf-minutes.",
     "Each meeting reports the balance at the end of the previous month. Points use that month-end date, not the meeting date.",
-    "Some months are missing and values are unaudited.",
-    "Balances are rounded to whole dollars in some minutes.",
+    "The chart has no data for some months. Values are unaudited.",
+    "The minutes round balances to whole dollars in some months.",
   ],
   "critical-project-funding": [
     "Projects are Django-classified PyPI packages with more than 2.5 million monthly downloads.",
-    "The django package itself, markdownify and repositories under the django GitHub organization are excluded.",
+    "The chart excludes the django package, markdownify, and repositories under the django GitHub organization.",
     "Package classifiers come from the public PyPI BigQuery distribution metadata table. Download counts are the latest 30-day totals from top-pypi-packages.",
     "The x axis shows monthly PyPI downloads.",
-    "Funding counts current public GitHub sponsors across sponsor accounts from package metadata, repository .github/FUNDING.yml files and account .github repository defaults. It is a sponsor count, not a dollar amount.",
-    "Sponsor accounts listed for a project are aggregated. Some accounts cover several projects, such as TypedDjango, Encode and adamchainz.",
-    "Bubble size shows unique commit authors on the default branch in the last 90 days. Bots are excluded.",
-    "Bubble color grades from coral for individual sponsors to green for organization sponsors. Private sponsors are not classified.",
-    "Projects without a funding config or sponsor page count as zero. Absence of public sponsors does not mean a project has no funding.",
-    "Both axes use a non-linear scale. The download axis starts at 2.5 million. Sponsor counts use a log scale offset by one so zero sponsors remain visible.",
+    "The chart counts current public GitHub sponsors for sponsor accounts. It finds accounts in package metadata, repository .github/FUNDING.yml files, and account .github repository defaults. Only GitHub Sponsors URLs count. The chart excludes other funding platforms, such as OpenCollective. The chart shows a sponsor count, not a dollar amount.",
+    "The chart aggregates sponsor accounts for each project. Some accounts cover several projects, such as TypedDjango, Encode, and adamchainz.",
+    "Bubble size shows the count of unique commit authors on the default branch in the last 90 days. The chart excludes bots.",
+    "Bubble color goes from coral for individual sponsors to green for organization sponsors. The chart does not classify private sponsors.",
+    "Projects with no funding config or sponsor account count as zero. A project without public sponsors can still have funding.",
+    "Both axes use a non-linear scale. The download axis starts at 2.5 million. Sponsor counts use a log scale with an offset of one. This keeps zero sponsors visible.",
   ],
   "chart-pipeline-waterfall": [
-    "Combines New Features board stages and DEP stages from django/deps into a current snapshot.",
-    "Aligns DEP draft with refinement, DEP accepted with in progress, and DEP final with done.",
-    "Needs maintainer is shown separately.",
+    "The chart combines New Features board stages and DEP stages from django/deps into a current snapshot.",
+    "The chart aligns DEP draft with refinement, DEP accepted with in progress, and DEP final with done.",
+    "The chart shows Needs maintainer separately.",
     "Board counts come from the public Django New Features project board.",
     "DEP stage counts come from directories in django/deps.",
   ],
@@ -179,7 +179,7 @@ const DATA_NOTES = {
     ...MONTHLY_TIMELINE_NOTES,
   ],
   "chart-nf-open": [
-    "Counts opened and closed Trac new feature tickets per month with the open backlog.",
+    "Counts opened and closed Trac new feature tickets each month. The line shows the open backlog.",
     "Accepted new feature tickets must first pass the New Features board or a DEP.",
     TRAC_CLOSURE_NOTE,
     ...MONTHLY_TIMELINE_NOTES,
@@ -563,7 +563,7 @@ async function copyShareUrl(hash, message) {
     field.remove()
   }
   if (!copied) {
-    showToast("Could not copy link")
+    showToast("Link copy failed")
     return
   }
   if (globalThis.location.protocol.startsWith("http")) {
@@ -695,10 +695,10 @@ async function shareChart(id) {
       await navigator.share(shareData)
       return
     }
-    showToast("Could not share chart")
+    showToast("Chart share failed")
   } catch (error) {
     if (error?.name === "AbortError") return
-    showToast("Could not share chart")
+    showToast("Chart share failed")
   }
 }
 
@@ -751,7 +751,7 @@ function ensureChartActions(id) {
       ])
       showToast("Chart image copied")
     } catch {
-      showToast("Could not copy image")
+      showToast("Image copy failed")
     }
   })
   const saveButton = createChartActionButton(
@@ -2682,12 +2682,12 @@ function createCriticalFundingOption(colors, critical) {
             ? `<br>GitHub sponsors: <b>${formatCount(total)}</b><br><span style="color:${colors.muted}">${formatCount(sponsors.individual_sponsors || 0)} individual<br>${formatCount(sponsors.organization_sponsors || 0)} organization${sponsors.anonymous_sponsors ? `<br>${formatCount(sponsors.anonymous_sponsors)} private` : ""}</span>`
             : "<br>GitHub sponsors: <b>0</b>"
         const accountLine = accounts
-          ? `<br><span style="color:${colors.muted}">Accounts: ${escapeHtml(accounts)}</span>`
+          ? `<br><span style="color:${colors.muted}">Sponsor accounts: ${escapeHtml(accounts)}</span>`
           : ""
         return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(project.label)}</div>
           Monthly downloads: <b>${formatSiCount(project.monthly_downloads || 0)}</b>
           ${sponsorLine}
-          <br>Active contributors (90d): <b>${formatCount(project.active_contributors || 0)}</b>
+          <br>Active contributors (last 90 days): <b>${formatCount(project.active_contributors || 0)}</b>
           ${accountLine}`
       },
     },
@@ -3493,7 +3493,7 @@ function renderSummary(data) {
     const latestShippedKloc =
       versions.length > 0 ? (codeHalfLife.shipped_kloc || [])[versions.length - 1] || 0 : 0
     document.getElementById("code-half-life-description").textContent =
-      `Each row is a Django feature release or main. The chart tracks lines added to Python files under django/ in django/django during that release. It shows how many of those lines remain in each later release or main. The diagonal is 100%. Colors show the share that remains. The tooltip shows cell details.`
+      `Each row is a Django feature release or main. The chart tracks lines added to Python files under django/ in django/django for that release. It shows how many of those lines remain in each later release or main. The diagonal is 100%. Colors show the share that remains. The tooltip shows cell details.`
     document.getElementById("code-half-life-stats").innerHTML = `
       <div class="mini-stat">
         <span class="mini-label">Pooled half-life</span>
@@ -3518,7 +3518,7 @@ function renderSummary(data) {
     const fundraising = dsf.fundraising || {}
     const balanceHistory = dsf.balance_history || []
     const latestBalance = dsf.latest_balance
-    const sponsors = funding.github_sponsor_page || {}
+    const sponsors = funding.github_sponsor_account || {}
     const critical = funding.critical_projects || {}
     const criticalSummary = critical.summary || {}
     const previousBalance = balanceHistory.length > 1 ? balanceHistory.at(-2) : null
@@ -3532,7 +3532,7 @@ function renderSummary(data) {
       balanceChange == null || balanceChange === 0 ? "" : balanceChange > 0 ? "+" : "-"
     const balanceDeltaTitle =
       previousBalance && latestBalance && balanceChange != null
-        ? `${balanceChangeSign}${formatCurrency(Math.abs(balanceChange))} (${balanceChangeSign}${formatPercent(Math.abs(balanceChangeShare || 0))}) vs previous month, from ${formatIsoDate(previousBalance.date)} to ${formatIsoDate(latestBalance.date)}`
+        ? `${balanceChangeSign}${formatCurrency(Math.abs(balanceChange))} (${balanceChangeSign}${formatPercent(Math.abs(balanceChangeShare || 0))}) compared with the previous month, from ${formatIsoDate(previousBalance.date)} to ${formatIsoDate(latestBalance.date)}`
         : ""
     const balanceDeltaHtml =
       balanceChange == null
@@ -3540,7 +3540,7 @@ function renderSummary(data) {
         : `<sub class="stat-delta delta-${balanceChange >= 0 ? "good" : "bad"}" title="${escapeHtml(balanceDeltaTitle)}">${balanceChangeSign}${escapeHtml(formatCurrency(Math.abs(balanceChange)))}</sub>`
     const balanceChangeSub =
       previousBalance && latestBalance && balanceChange != null
-        ? `${balanceChangeSign}${escapeHtml(formatPercent(Math.abs(balanceChangeShare || 0)))} vs previous month`
+        ? `${balanceChangeSign}${escapeHtml(formatPercent(Math.abs(balanceChangeShare || 0)))} compared with the previous month`
         : ""
     const remainingAmount = Number(fundraising.remaining_amount)
     const daysRemaining = Number(fundraising.days_remaining)
@@ -3549,7 +3549,7 @@ function renderSummary(data) {
       ? ` with ${formatCount(daysRemaining)} ${daysRemaining === 1 ? "day" : "days"} left`
       : ""
     const remainingLabel = !Number.isFinite(remainingAmount)
-      ? "Remaining amount unavailable"
+      ? "Remaining amount not available"
       : goalReached
         ? "Goal reached"
         : `${formatCurrency(remainingAmount)} to go${daysRemainingLabel}`
@@ -3568,7 +3568,7 @@ function renderSummary(data) {
       fundraisingChange == null || fundraisingChange === 0 ? "" : fundraisingChange > 0 ? "+" : "-"
     const fundraisingDeltaTitle =
       previousFundraising && fundraisingChange != null
-        ? `${fundraisingChangeSign}${formatCurrency(Math.abs(fundraisingChange))} (${fundraisingChangeSign}${formatPercent(Math.abs(fundraisingChangeShare || 0))}) vs ${formatCurrency(previousRaised)} raised in ${previousFundraising.year}`
+        ? `${fundraisingChangeSign}${formatCurrency(Math.abs(fundraisingChange))} (${fundraisingChangeSign}${formatPercent(Math.abs(fundraisingChangeShare || 0))}) compared with ${formatCurrency(previousRaised)} raised in ${previousFundraising.year}`
         : ""
     const fundraisingDeltaHtml =
       fundraisingChange == null
@@ -3606,7 +3606,7 @@ function renderSummary(data) {
         sub:
           sponsors.monthly_goal == null
             ? "No goal data"
-            : `of ${escapeHtml(formatCurrency(sponsors.monthly_goal))}/month goal<br>${escapeHtml(sponsorCount)} current sponsors`,
+            : `of a ${escapeHtml(formatCurrency(sponsors.monthly_goal))} per month goal<br>${escapeHtml(sponsorCount)} current sponsors`,
       },
       {
         accent: "coral",
@@ -3643,7 +3643,7 @@ function renderSummary(data) {
         <span class="mini-sub">${formatCount(summary.github_sponsor_account_count)} public sponsor accounts</span>
       </div>
       <div class="mini-stat">
-        <span class="mini-label">Individual / org sponsors</span>
+        <span class="mini-label">Individual and organization sponsors</span>
         <span class="mini-value">${formatCount(summary.github_individual_sponsor_count)} / ${formatCount(summary.github_organization_sponsor_count)}</span>
         <span class="mini-sub">${formatCount(summary.github_anonymous_sponsor_count)} private sponsors</span>
       </div>
@@ -3667,7 +3667,7 @@ function renderSummary(data) {
     const previousContributorCount =
       latestReleaseIndex > 0 ? contributorCounts[latestReleaseIndex - 1] || 0 : 0
     document.getElementById("contributor-tenure-description").textContent =
-      `Each row is a Django feature release or main. Each cell shows how many contributors from that row also contributed in a later release or main. The diagonal is 100%. Colors show the share that also contributed, and the tooltip shows cell details.`
+      `Each row is a Django feature release or main. Each cell shows how many contributors from that row also contributed in a later release or main. The diagonal is 100%. Colors show the share that also contributed. The tooltip shows cell details.`
     document.getElementById("contributor-tenure-stats").innerHTML = `
       <div class="mini-stat">
         <span class="mini-label">Mean tenure</span>
@@ -3695,7 +3695,7 @@ function renderSummary(data) {
     calendarPoints[0],
   )
   document.getElementById("calendar-description").textContent =
-    "Counts GitHub issues and pull requests opened or closed, plus Trac tickets opened or closed, over the last 365 days."
+    "Counts GitHub issues and pull requests opened or closed each day. Also counts Trac tickets opened or closed each day. Covers the last 365 days."
   document.getElementById("calendar-stats").innerHTML = `
       <div class="mini-stat"><span class="mini-label">Contribution events</span><span class="mini-value">${formatCount(calendarTotal)}</span><span class="mini-sub">GitHub + Trac</span></div>
       <div class="mini-stat"><span class="mini-label">Active days</span><span class="mini-value">${formatCount(activeDays)}</span><span class="mini-sub">of 365 days</span></div>
@@ -3761,7 +3761,7 @@ function renderSummary(data) {
     },
     {
       accent: "blue",
-      label: "Reviewers / code submitters",
+      label: "Reviewers and code submitters",
       href: "#reviewers-submitters",
       valueClass: "stat-value-pair",
       valueHtml: `${formatCount(reviewerCount)}${createPreviousDelta(reviewerCount, previousReviewerCount)} / ${formatCount(submitterCount)}${createPreviousDelta(submitterCount, previousSubmitterCount)}`,
@@ -3870,14 +3870,14 @@ function renderSummary(data) {
         <span class="mini-sub">${formatPercent(fixedShare)} of closed</span>
       </div>
       <div class="mini-stat">
-        <span class="mini-label">Closed not fixed</span>
+        <span class="mini-label">Closed without fix</span>
         <span class="mini-value">${formatCount(tracSummary.closed_not_fixed)}</span>
         <span class="mini-sub">${formatPercent(notFixedShare)} of closed</span>
       </div>
       <div class="mini-stat">
         <span class="mini-label">No resolution</span>
         <span class="mini-value">${formatCount(tracSummary.closed_no_resolution)}</span>
-        <span class="mini-sub">closed without resolution</span>
+        <span class="mini-sub">closed with no resolution</span>
       </div>
     `
 
@@ -4036,7 +4036,7 @@ function renderProposals(data) {
           <div class="mini-stat"><span class="mini-label">Oldest open idea</span><span class="mini-value">${formatCount(newFeatures.summary.oldest_open_days)} days</span><span class="mini-sub">started ${escapeHtml(newFeatures.summary.oldest_open)}</span></div>
         </div>
         <div class="chart" id="chart-pipeline-waterfall"></div>
-        <div class="process-note">This mapping aligns DEP draft with refinement, DEP accepted with in progress, and DEP final with done. Needs maintainer is currently ${formatCount(statusCount("Needs maintainer (Django only)"))}.</div>
+        <div class="process-note">The chart maps DEP draft to refinement, DEP accepted to in progress, and DEP final to done. Needs maintainer currently has ${formatCount(statusCount("Needs maintainer (Django only)"))} items.</div>
       </article>
       <article class="card chart-card">
         <div class="card-head">

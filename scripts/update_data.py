@@ -111,12 +111,6 @@ DSF_MINUTES_BALANCE_PATTERN = re.compile(r"### Balance\s+USD \$([\d,]+(?:\.\d+)?
 DSF_MINUTES_FUNDRAISING_RESULT_PATTERN = re.compile(
     r"(\d{4}) Results:.*?raised \$([\d,]+(?:\.\d+)?)k"
 )
-GITHUB_SPONSORS_CURRENT_PATTERN = re.compile(r"Current sponsors (\d+)")
-GITHUB_SPONSORS_PAST_PATTERN = re.compile(r"Past sponsors (\d+)")
-GITHUB_SPONSORS_GOAL_PATTERN = re.compile(r"(\d+)% towards \$([\d,]+) per month goal")
-GITHUB_SPONSORS_NEXT_PAGE_PATTERN = re.compile(
-    r'data-pagination-src\s*=\s*["\']?([^"\'\s>]+)'
-)
 FUNDING_CONFIG_GITHUB_LINE_PATTERN = re.compile(r"^github:\s*(.*)$")
 BOARD_JSON_PATTERN = re.compile(
     r'<script type="application/json" id="memex-paginated-items-data">(.*?)</script>',
@@ -273,6 +267,69 @@ query($number: Int!, $cursor: String) {
         }
       }
     }
+  }
+}
+"""
+
+SPONSOR_ACCOUNT_QUERY = """
+fragment SponsorAccount on Sponsorable {
+  sponsorsListing {
+    activeGoal {
+      kind
+      percentComplete
+      targetValue
+    }
+  }
+  active: sponsorshipsAsMaintainer(first: 100, activeOnly: true, includePrivate: true) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    nodes {
+      privacyLevel
+      sponsorEntity {
+        __typename
+      }
+    }
+  }
+  all: sponsorshipsAsMaintainer(first: 0, activeOnly: false, includePrivate: true) {
+    totalCount
+  }
+}
+
+query($login: String!) {
+  user(login: $login) {
+    ...SponsorAccount
+  }
+  organization(login: $login) {
+    ...SponsorAccount
+  }
+}
+"""
+
+SPONSOR_ACCOUNT_MORE_QUERY = """
+fragment SponsorAccountPage on Sponsorable {
+  active: sponsorshipsAsMaintainer(first: 100, after: $cursor, activeOnly: true, includePrivate: true) {
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    nodes {
+      privacyLevel
+      sponsorEntity {
+        __typename
+      }
+    }
+  }
+}
+
+query($login: String!, $cursor: String!) {
+  user(login: $login) {
+    ...SponsorAccountPage
+  }
+  organization(login: $login) {
+    ...SponsorAccountPage
   }
 }
 """
@@ -3386,90 +3443,100 @@ def fetch_dsf_board_minutes() -> dict[str, typing.Any]:
     }
 
 
-def extract_github_sponsors_region(raw_html: str) -> str:
-    marker = 'id="sponsors"'
-    start = raw_html.find(marker)
-    if start == -1:
-        return raw_html
-    end = raw_html.find("</remote-pagination>", start)
-    if end == -1:
-        return raw_html[start:]
-    return raw_html[start : end + len("</remote-pagination>")]
+def count_github_sponsors(
+    nodes: list[dict[str, typing.Any]],
+) -> tuple[int, int, int]:
+    individual_sponsors = 0
+    organization_sponsors = 0
+    anonymous_sponsors = 0
+    for node in nodes:
+        match node["privacyLevel"]:
+            case "PRIVATE":
+                anonymous_sponsors += 1
+            case "PUBLIC":
+                match (node.get("sponsorEntity") or {}).get("__typename"):
+                    case "User":
+                        individual_sponsors += 1
+                    case "Organization":
+                        organization_sponsors += 1
+                    case _:
+                        raise FundingDataError
+            case _:
+                raise FundingDataError
+    return individual_sponsors, organization_sponsors, anonymous_sponsors
 
 
-def parse_github_sponsors_region(
-    region: str,
-) -> tuple[int, int, int, str | None]:
-    individual = region.count('data-hovercard-type="user"')
-    organization = region.count('data-hovercard-type="organization"')
-    anonymous = region.count('id="anonymous-sponsor-tooltip-avatar-')
-    next_page = None
-    for match in GITHUB_SPONSORS_NEXT_PAGE_PATTERN.finditer(region):
-        candidate = html.unescape(match.group(1))
-        if candidate.startswith("/sponsors/") and "filter=active" in candidate:
-            next_page = candidate
+def fetch_github_sponsor_breakdown(
+    client: GitHubClient,
+    handle: str,
+    connection: dict[str, typing.Any],
+) -> tuple[int, int, int]:
+    individual_sponsors = 0
+    organization_sponsors = 0
+    anonymous_sponsors = 0
+    seen_cursors: set[str] = set()
+    while True:
+        (
+            page_individual_sponsors,
+            page_organization_sponsors,
+            page_anonymous_sponsors,
+        ) = count_github_sponsors(connection["nodes"])
+        individual_sponsors += page_individual_sponsors
+        organization_sponsors += page_organization_sponsors
+        anonymous_sponsors += page_anonymous_sponsors
+        page_info = connection["pageInfo"]
+        if not page_info["hasNextPage"]:
             break
-    return individual, organization, anonymous, next_page
-
-
-def fetch_github_sponsor_breakdown(handle: str, raw_html: str) -> tuple[int, int, int]:
-    region = extract_github_sponsors_region(raw_html)
-    individual = 0
-    organization = 0
-    anonymous = 0
-    seen_pages: set[str] = set()
-    while region:
-        page_individual, page_organization, page_anonymous, next_page = (
-            parse_github_sponsors_region(region)
+        cursor = page_info["endCursor"]
+        if not cursor or cursor in seen_cursors:
+            raise FundingDataError
+        seen_cursors.add(cursor)
+        data = client.graphql(
+            SPONSOR_ACCOUNT_MORE_QUERY, {"login": handle, "cursor": cursor}
         )
-        individual += page_individual
-        organization += page_organization
-        anonymous += page_anonymous
-        if not next_page or next_page in seen_pages:
-            break
-        seen_pages.add(next_page)
-        raw_page, _ = send_http_request(f"{GITHUB_BASE_URL}{next_page}")
-        region = extract_github_sponsors_region(raw_page.decode("utf-8", "replace"))
-    return individual, organization, anonymous
+        account = data.get("user") or data.get("organization")
+        if not account:
+            raise FundingDataError
+        connection = account["active"]
+    return individual_sponsors, organization_sponsors, anonymous_sponsors
 
 
-def fetch_github_sponsors_page(handle: str) -> dict[str, typing.Any] | None:
-    url = f"{GITHUB_SPONSORS_BASE_URL}{handle}"
-    try:
-        raw, _ = send_http_request(url)
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            return None
-        raise
-    raw_html = raw.decode("utf-8", "replace")
-    text = html_to_text(raw_html)
-    current_match = GITHUB_SPONSORS_CURRENT_PATTERN.search(text)
-    if current_match:
-        current_sponsors = int(current_match.group(1))
-        individual, organization, anonymous = fetch_github_sponsor_breakdown(
-            handle, raw_html
-        )
-    elif "Become a sponsor to" in text:
-        current_sponsors = 0
-        individual = 0
-        organization = 0
-        anonymous = 0
-    else:
+def fetch_github_sponsor_account(
+    client: GitHubClient, handle: str
+) -> dict[str, typing.Any] | None:
+    data = client.graphql(SPONSOR_ACCOUNT_QUERY, {"login": handle})
+    account = data.get("user") or data.get("organization")
+    if not account:
+        return None
+    active = account["active"]
+    current_sponsors = active["totalCount"]
+    individual_sponsors, organization_sponsors, anonymous_sponsors = (
+        fetch_github_sponsor_breakdown(client, handle, active)
+    )
+    if current_sponsors != (
+        individual_sponsors + organization_sponsors + anonymous_sponsors
+    ):
         raise FundingDataError
-    past_match = GITHUB_SPONSORS_PAST_PATTERN.search(text)
-    goal_match = GITHUB_SPONSORS_GOAL_PATTERN.search(text)
+    past_sponsors = account["all"]["totalCount"] - current_sponsors
+    if past_sponsors < 0:
+        raise FundingDataError
+    listing = account.get("sponsorsListing") or {}
+    goal = listing.get("activeGoal") or {}
+    goal_percent = None
+    monthly_goal = None
+    if goal.get("kind") == "MONTHLY_SPONSORSHIP_AMOUNT":
+        goal_percent = int(goal["percentComplete"])
+        monthly_goal = float(goal["targetValue"])
     return {
         "handle": handle,
-        "url": url,
+        "url": f"{GITHUB_SPONSORS_BASE_URL}{handle}",
         "current_sponsors": current_sponsors,
-        "past_sponsors": int(past_match.group(1)) if past_match else None,
-        "individual_sponsors": individual,
-        "organization_sponsors": organization,
-        "anonymous_sponsors": anonymous,
-        "goal_percent": int(goal_match.group(1)) if goal_match else None,
-        "monthly_goal": (
-            parse_currency_amount(goal_match.group(2)) if goal_match else None
-        ),
+        "past_sponsors": past_sponsors,
+        "individual_sponsors": individual_sponsors,
+        "organization_sponsors": organization_sponsors,
+        "anonymous_sponsors": anonymous_sponsors,
+        "goal_percent": goal_percent,
+        "monthly_goal": monthly_goal,
     }
 
 
@@ -3811,7 +3878,7 @@ def fetch_critical_projects(
     since = format_timestamp(
         now - dt.timedelta(days=CRITICAL_PROJECT_ACTIVE_CONTRIBUTOR_DAYS)
     )
-    sponsor_pages: dict[str, dict[str, typing.Any] | None] = {}
+    sponsor_accounts: dict[str, dict[str, typing.Any] | None] = {}
     rows = []
     for package in packages["items"]:
         name = package["name"]
@@ -3829,11 +3896,11 @@ def fetch_critical_projects(
         )
         accounts = []
         for handle in handles:
-            if handle not in sponsor_pages:
-                sponsor_pages[handle] = fetch_github_sponsors_page(handle)
-            page = sponsor_pages[handle]
-            if page:
-                accounts.append(page)
+            if handle not in sponsor_accounts:
+                sponsor_accounts[handle] = fetch_github_sponsor_account(client, handle)
+            account = sponsor_accounts[handle]
+            if account:
+                accounts.append(account)
         rows.append(
             {
                 "name": name,
@@ -3849,10 +3916,10 @@ def fetch_critical_projects(
             }
         )
 
-    active_pages = {
-        handle: page
-        for handle, page in sponsor_pages.items()
-        if page and page["current_sponsors"] > 0
+    active_accounts = {
+        handle: account
+        for handle, account in sponsor_accounts.items()
+        if account and account["current_sponsors"] > 0
     }
     rows_with_sponsors = [
         row
@@ -3864,18 +3931,18 @@ def fetch_critical_projects(
         "critical_project_count": len(rows),
         "projects_with_public_sponsors": len(rows_with_sponsors),
         "projects_with_no_public_sponsors": len(rows) - len(rows_with_sponsors),
-        "github_sponsor_account_count": len(active_pages),
+        "github_sponsor_account_count": len(active_accounts),
         "github_sponsor_count": sum(
-            page["current_sponsors"] for page in active_pages.values()
+            account["current_sponsors"] for account in active_accounts.values()
         ),
         "github_individual_sponsor_count": sum(
-            page["individual_sponsors"] for page in active_pages.values()
+            account["individual_sponsors"] for account in active_accounts.values()
         ),
         "github_organization_sponsor_count": sum(
-            page["organization_sponsors"] for page in active_pages.values()
+            account["organization_sponsors"] for account in active_accounts.values()
         ),
         "github_anonymous_sponsor_count": sum(
-            page["anonymous_sponsors"] for page in active_pages.values()
+            account["anonymous_sponsors"] for account in active_accounts.values()
         ),
     }
     return {
@@ -3970,7 +4037,7 @@ def main() -> int:
         dsf_minutes = fetch_dsf_board_minutes()
         dsf_balance_history = dsf_minutes["balances"]
         dsf_fundraising_history = dsf_minutes["fundraising_history"]
-        dsf_sponsor_page = fetch_github_sponsors_page("django")
+        dsf_sponsor_account = fetch_github_sponsor_account(client, "django")
         critical_projects = fetch_critical_projects(client, now, cache_directory)
         log(
             "  Funding: "
@@ -4095,7 +4162,7 @@ def main() -> int:
                     "balance_history": dsf_balance_history,
                     "latest_balance": dsf_balance_history[-1],
                 },
-                "github_sponsor_page": dsf_sponsor_page,
+                "github_sponsor_account": dsf_sponsor_account,
                 "critical_projects": critical_projects,
             },
         )

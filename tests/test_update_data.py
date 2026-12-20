@@ -927,7 +927,7 @@ class TestCriticalPypiMetadata:
                 "github_sponsor_handles": [],
             },
         }
-        sponsor_page = {
+        sponsor_account = {
             "handle": "codingjoe",
             "url": "https://github.com/sponsors/codingjoe",
             "current_sponsors": 4,
@@ -951,8 +951,8 @@ class TestCriticalPypiMetadata:
         )
         monkeypatch.setattr(
             update_data,
-            "fetch_github_sponsors_page",
-            lambda handle: sponsor_page,
+            "fetch_github_sponsor_account",
+            lambda client, handle: sponsor_account,
         )
         monkeypatch.setattr(
             update_data,
@@ -974,3 +974,190 @@ class TestCriticalPypiMetadata:
         assert project["github_sponsor_summary"]["current_sponsors"] == 4
         assert critical["summary"]["critical_project_count"] == 1
         assert critical["summary"]["projects_with_public_sponsors"] == 1
+
+
+class TestFetchGitHubSponsorAccount:
+    @pytest.fixture
+    def create_fake_github_client(self):
+        def create_client(responses):
+            class FakeGitHubClient:
+                def graphql(self, query, variables):
+                    return responses[variables.get("cursor")]
+
+            return FakeGitHubClient()
+
+        return create_client
+
+    def test_fetch_github_sponsor_account__classify_sponsors_and_goal(
+        self, create_fake_github_client
+    ):
+        client = create_fake_github_client(
+            {
+                None: {
+                    "user": None,
+                    "organization": {
+                        "sponsorsListing": {
+                            "activeGoal": {
+                                "kind": "MONTHLY_SPONSORSHIP_AMOUNT",
+                                "percentComplete": 33,
+                                "targetValue": 300,
+                            }
+                        },
+                        "active": {
+                            "totalCount": 3,
+                            "pageInfo": {
+                                "hasNextPage": False,
+                                "endCursor": None,
+                            },
+                            "nodes": [
+                                {
+                                    "privacyLevel": "PUBLIC",
+                                    "sponsorEntity": {"__typename": "User"},
+                                },
+                                {
+                                    "privacyLevel": "PUBLIC",
+                                    "sponsorEntity": {"__typename": "Organization"},
+                                },
+                                {
+                                    "privacyLevel": "PRIVATE",
+                                    "sponsorEntity": None,
+                                },
+                            ],
+                        },
+                        "all": {"totalCount": 7},
+                    },
+                }
+            }
+        )
+
+        result = update_data.fetch_github_sponsor_account(client, "maintainer")
+
+        assert result == {
+            "handle": "maintainer",
+            "url": "https://github.com/sponsors/maintainer",
+            "current_sponsors": 3,
+            "past_sponsors": 4,
+            "individual_sponsors": 1,
+            "organization_sponsors": 1,
+            "anonymous_sponsors": 1,
+            "goal_percent": 33,
+            "monthly_goal": 300.0,
+        }
+
+    def test_fetch_github_sponsor_account__omit_sponsor_count_goal(
+        self, create_fake_github_client
+    ):
+        client = create_fake_github_client(
+            {
+                None: {
+                    "user": {
+                        "sponsorsListing": {
+                            "activeGoal": {
+                                "kind": "TOTAL_SPONSORS_COUNT",
+                                "percentComplete": 30,
+                                "targetValue": 10,
+                            }
+                        },
+                        "active": {
+                            "totalCount": 0,
+                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                            "nodes": [],
+                        },
+                        "all": {"totalCount": 4},
+                    },
+                    "organization": None,
+                }
+            }
+        )
+
+        result = update_data.fetch_github_sponsor_account(client, "maintainer")
+
+        assert result["goal_percent"] is None
+        assert result["monthly_goal"] is None
+
+    def test_fetch_github_sponsor_account__merge_paginated_sponsors(
+        self, create_fake_github_client
+    ):
+        client = create_fake_github_client(
+            {
+                None: {
+                    "user": {
+                        "sponsorsListing": None,
+                        "active": {
+                            "totalCount": 2,
+                            "pageInfo": {
+                                "hasNextPage": True,
+                                "endCursor": "page-2",
+                            },
+                            "nodes": [
+                                {
+                                    "privacyLevel": "PUBLIC",
+                                    "sponsorEntity": {"__typename": "User"},
+                                }
+                            ],
+                        },
+                        "all": {"totalCount": 4},
+                    },
+                    "organization": None,
+                },
+                "page-2": {
+                    "user": {
+                        "active": {
+                            "pageInfo": {
+                                "hasNextPage": False,
+                                "endCursor": None,
+                            },
+                            "nodes": [
+                                {
+                                    "privacyLevel": "PUBLIC",
+                                    "sponsorEntity": {"__typename": "Organization"},
+                                }
+                            ],
+                        }
+                    },
+                    "organization": None,
+                },
+            }
+        )
+
+        result = update_data.fetch_github_sponsor_account(client, "maintainer")
+
+        assert result["current_sponsors"] == 2
+        assert result["past_sponsors"] == 2
+        assert result["individual_sponsors"] == 1
+        assert result["organization_sponsors"] == 1
+
+    def test_fetch_github_sponsor_account__return_none_for_unknown_handle(
+        self, create_fake_github_client
+    ):
+        client = create_fake_github_client({None: {"user": None, "organization": None}})
+
+        assert update_data.fetch_github_sponsor_account(client, "maintainer") is None
+
+    def test_fetch_github_sponsor_account__raise_funding_data_error_for_count_mismatch(
+        self, create_fake_github_client
+    ):
+        client = create_fake_github_client(
+            {
+                None: {
+                    "user": {
+                        "sponsorsListing": None,
+                        "active": {
+                            "totalCount": 2,
+                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                            "nodes": [
+                                {
+                                    "privacyLevel": "PUBLIC",
+                                    "sponsorEntity": {"__typename": "User"},
+                                }
+                            ],
+                        },
+                        "all": {"totalCount": 2},
+                    },
+                    "organization": None,
+                }
+            }
+        )
+
+        with pytest.raises(update_data.FundingDataError):
+            update_data.fetch_github_sponsor_account(client, "maintainer")

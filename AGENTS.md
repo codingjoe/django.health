@@ -33,7 +33,7 @@ Set `GITHUB_TOKEN` before refreshing data. `just refresh` also accepts `GH_TOKEN
 - Fetch the latest workflow data: `just fetch`.
 - Run tests: `uv run --group test pytest`.
 
-Tests live in `tests/` and use pytest fixtures. GitHub Actions runs pytest on Ubuntu and macOS.
+Tests live in `tests/` and use pytest fixtures. GitHub Actions runs pytest with coverage on Ubuntu and macOS and uploads coverage to Codecov.
 
 ## Data caching
 

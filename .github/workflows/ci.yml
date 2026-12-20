@@ -8,6 +8,9 @@ permissions:
   contents: read
 jobs:
   pytest:
+    permissions:
+      id-token: write
+      contents: read
     strategy:
       matrix:
         os:
@@ -22,3 +25,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: uv run --group test pytest
+      - uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true

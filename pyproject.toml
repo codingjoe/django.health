@@ -14,6 +14,7 @@ dev = [
 ]
 test = [
   "pytest",
+  "pytest-cov",
 ]
 
 [tool.ruff]
@@ -64,3 +65,12 @@ table_format = "long"
 [tool.pytest.ini_options]
 testpaths = [ "tests" ]
 pythonpath = [ "scripts" ]
+addopts = "--cov=scripts --cov-report=term-missing --cov-report=xml --tb=short -rxs"
+
+[tool.coverage]
+[tool.coverage.run]
+source = [ "scripts" ]
+branch = true
+[tool.coverage.report]
+skip_covered = true
+show_missing = true

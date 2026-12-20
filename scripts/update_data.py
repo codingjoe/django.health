@@ -192,7 +192,7 @@ query($owner: String!, $repo: String!, $cursor: String) {
 PULL_REQUEST_METRICS_QUERY = """
 query($cursor: String) {
   repository(owner: "django", name: "django") {
-    pullRequests(first: 100, after: $cursor, orderBy: {field: CREATED_AT, direction: DESC}) {
+    pullRequests(first: 100, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}) {
       pageInfo {
         hasNextPage
         endCursor
@@ -206,6 +206,7 @@ query($cursor: String) {
         changedFiles
         mergedAt
         createdAt
+        updatedAt
         author {
           login
         }
@@ -609,14 +610,15 @@ def calculate_previous_window(today: dt.date, days: int) -> tuple[dt.date, dt.da
 def is_bot(login: str | None) -> bool:
     if not login:
         return True
-    lower = login.lower()
-    if lower.endswith("[bot]"):
+    normalized_login = login.strip().lower().replace(" ", "-")
+    if normalized_login.endswith("[bot]"):
         return True
-    return lower in {
+    return normalized_login in {
         "actions",
         "copilot",
         "copilot-pull-request-reviewer",
         "dependabot",
+        "django-bot",
         "github-actions",
         "noreply",
         "renovate",
@@ -641,10 +643,12 @@ CO_AUTHOR_TRAILER_PATTERN = re.compile(
 
 
 def is_bot_identity(name: str, email: str) -> bool:
+    normalized_name = name.strip().lower()
     local_part = clean_contributor_email(email).partition("@")[0]
     return (
         is_bot(local_part)
-        or bool(BOT_IDENTITY_PATTERN.search(name.strip().lower()))
+        or (bool(normalized_name) and is_bot(normalized_name))
+        or bool(BOT_IDENTITY_PATTERN.search(normalized_name))
         or bool(BOT_IDENTITY_PATTERN.search(local_part))
     )
 
@@ -1283,12 +1287,17 @@ def fetch_pull_request_metrics(
         data = client.graphql(PULL_REQUEST_METRICS_QUERY, {"cursor": cursor})
         connection = data["repository"]["pullRequests"]
         pages += 1
-        oldest: dt.date | None = None
+        oldest_updated: dt.date | None = None
         for node in connection["nodes"]:
-            created = parse_github_date(node["createdAt"])
-            if oldest is None or created < oldest:
-                oldest = created
+            updated = parse_github_date(node["updatedAt"])
+            if updated is not None and (
+                oldest_updated is None or updated < oldest_updated
+            ):
+                oldest_updated = updated
             if not node["mergedAt"]:
+                continue
+            merged = parse_github_date(node["mergedAt"])
+            if merged is None or merged < cutoff:
                 continue
             metrics[node["number"]] = {
                 "pull_request_number": node["number"],
@@ -1297,13 +1306,15 @@ def fetch_pull_request_metrics(
                 "additions": node["additions"],
                 "deletions": node["deletions"],
                 "changed_files": node["changedFiles"],
-                "merged": parse_github_date(node["mergedAt"]),
+                "merged": merged,
                 "created": parse_github_date(node["createdAt"]),
                 "author": node["author"]["login"] if node["author"] else None,
             }
         if pages % 50 == 0:
             log(f"    django/django PR metrics: {pages} pages")
-        if not connection["pageInfo"]["hasNextPage"] or (oldest and oldest < cutoff):
+        if not connection["pageInfo"]["hasNextPage"] or (
+            oldest_updated and oldest_updated < cutoff
+        ):
             break
         cursor = connection["pageInfo"]["endCursor"]
     return metrics
@@ -2207,10 +2218,28 @@ def calculate_mean_tenure_releases(
     return round(total_tenure_releases / len(first_release_by_contributor), 1)
 
 
-def add_contributor_email(contributors: set[str], raw_email: str) -> None:
+def add_contributor_email(
+    contributors: set[str], raw_email: str, name: str = ""
+) -> None:
     email = clean_contributor_email(raw_email)
-    if email and not is_bot(email.partition("@")[0]):
+    if email and not is_bot_identity(name, email):
         contributors.add(email)
+
+
+def collect_commit_contributors(repository: Path, *revision_range: str) -> set[str]:
+    output = run_git(
+        repository,
+        "log",
+        "--format=%aN%x1f%aE",
+        *revision_range,
+    )
+    contributors: set[str] = set()
+    for line in output.splitlines():
+        name, separator, raw_email = line.partition("\x1f")
+        if not separator:
+            continue
+        add_contributor_email(contributors, raw_email, name)
+    return contributors
 
 
 def collect_release_contributors(
@@ -2226,11 +2255,9 @@ def collect_release_contributors(
             if previous_tag_sha is None
             else [f"{previous_tag_sha}..{tag_sha}"]
         )
-        output = run_git(repository, "log", "--format=%aE", *revision_range)
-        contributors: set[str] = set()
-        for raw_email in output.splitlines():
-            add_contributor_email(contributors, raw_email)
-        contributors_by_release[version] = contributors
+        contributors_by_release[version] = collect_commit_contributors(
+            repository, *revision_range
+        )
         previous_tag_sha = tag_sha
     return contributors_by_release
 
@@ -2239,49 +2266,7 @@ def collect_main_contributors(
     repository: Path, start_after_sha: str | None
 ) -> set[str]:
     commit_range = [] if start_after_sha is None else [f"{start_after_sha}..HEAD"]
-    result = subprocess.run(  # noqa: S603
-        create_git_command(
-            repository,
-            "log",
-            "--first-parent",
-            "--reverse",
-            "--format=\x1eCOMMIT\x1f%H\x1f%aE\x1f%P",
-            *commit_range,
-        ),
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    contributors: set[str] = set()
-    for line in result.stdout.split("\n"):
-        if not line.startswith("\x1eCOMMIT\x1f"):
-            continue
-        _, _commit_sha, author_email, raw_parents = line.split("\x1f", 3)
-        parent_shas = raw_parents.split()
-        contributor_emails: set[str] = set()
-        if len(parent_shas) > 1:
-            for parent_sha in parent_shas[1:]:
-                side_result = subprocess.run(  # noqa: S603
-                    create_git_command(
-                        repository,
-                        "log",
-                        "--format=%aE",
-                        f"{parent_shas[0]}..{parent_sha}",
-                    ),
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                )
-                contributor_emails.update(side_result.stdout.splitlines())
-        if not contributor_emails:
-            contributor_emails.add(author_email)
-        for raw_email in contributor_emails:
-            add_contributor_email(contributors, raw_email)
-    return contributors
+    return collect_commit_contributors(repository, *commit_range)
 
 
 def read_ignore_revisions(repository: Path) -> tuple[str, Path, set[str]]:

@@ -121,16 +121,16 @@ const DATA_NOTES = {
   "chart-contributor-tenure": [
     "The chart uses django/django git history. It tracks commit authors for all files by final feature release tag and main.",
     "Feature release tags such as 5.2, 6.0, and 6.1 define release labels. The chart skips patch tags such as 5.2.1 and prerelease tags.",
-    "Each release row counts unique contributors with commits added since the previous feature release. The main row counts contributors on main after the latest final feature release.",
+    "Each release row counts unique commit authors with new commits since the previous feature release. The main row counts contributors with commits on main after the latest final feature release. Both rows include authors of merge commits and side-branch commits.",
     "The 1.0 row includes all contributors at the 1.0 release. The chart counts commits from a merged pull request in the feature release that merged it.",
-    "The mean tenure counts releases from the first commit to the last commit of a contributor. It includes the first release and the last release. Mean tenure uses feature releases only.",
+    "Mean tenure counts feature releases from the first release to the last release of a contributor. The count includes the first release and the last release. Mean tenure includes only contributors with commits in at least one feature release. It excludes main-only contributors from the denominator.",
     "Cells show the count of contributors from that row who also contributed in each later release or main. Colors show the share that also contributed.",
-    "The chart excludes bots. It identifies contributors by commit author email.",
+    "The chart excludes bots by commit author name and email. It identifies contributors by commit author email.",
   ],
   "chart-resolution-scatter": [
     "Matches fixed Trac tickets to merged django/django pull requests. The match uses an explicit Fixed #N or Fixes #N reference in the pull request title.",
     "Each ticket appears once. When multiple main-branch pull requests reference the same ticket, the chart uses the latest merged pull request.",
-    "The chart covers the last 2 years and excludes bots. It excludes backport, revert, refs, and follow-up pull requests.",
+    "The chart uses the merge date for the 2-year window. It excludes backports, reverts, refs, and follow-up pull requests. It excludes bots.",
     "Resolution time uses Trac created and last modified dates. The CSV export has no exact closure event.",
     "Lines of code count additions and deletions in the pull request. The chart excludes pull requests with zero line changes. Both axes use a log scale.",
   ],
@@ -3484,7 +3484,7 @@ function renderSummary(data) {
   document.getElementById("triage-queues-description").textContent =
     "Current open Trac tickets by triage queue."
   document.getElementById("scatter-description").textContent =
-    "Fixed Trac tickets matched to merged main-branch django/django pull requests from the last 2 years. Each ticket appears once. Both axes use a log scale."
+    "The chart matches fixed Trac tickets to main-branch django/django pull requests merged in the last 2 years. Each ticket appears once. Both axes use a log scale."
   const codeHalfLife = data.code_half_life
   if (codeHalfLife && document.getElementById("code-half-life-stats")) {
     const versions = codeHalfLife.versions || []
@@ -3667,12 +3667,12 @@ function renderSummary(data) {
     const previousContributorCount =
       latestReleaseIndex > 0 ? contributorCounts[latestReleaseIndex - 1] || 0 : 0
     document.getElementById("contributor-tenure-description").textContent =
-      `Each row is a Django feature release or main. The chart tracks people who authored commits in django/django for that release. It shows how many of them also contributed in each later release or main. The diagonal is 100%. Colors show the share that also contributed. The tooltip shows cell details.`
+      `Each row is a Django feature release or main. Each cell shows how many contributors from that row also contributed in a later release or main. The diagonal is 100%. Colors show the share that also contributed. The tooltip shows cell details.`
     document.getElementById("contributor-tenure-stats").innerHTML = `
       <div class="mini-stat">
         <span class="mini-label">Mean tenure</span>
         <span class="mini-value">${summary.mean_tenure_releases == null ? "n/a" : `${formatLocalizedValue(summary.mean_tenure_releases, { maximumFractionDigits: 1 })} releases`}</span>
-        <span class="mini-sub">First to last release</span>
+        <span class="mini-sub">Excludes main-only contributors</span>
       </div>
       <div class="mini-stat">
         <span class="mini-label">Contributors in ${escapeHtml(latestVersion)}</span>

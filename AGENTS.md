@@ -53,6 +53,7 @@ Follow these principles when adding or changing data sources:
 ## UI conventions
 
 - Do not use middle dots (`·`) as separators in UI copy, tiles, tooltips, or footer text. Stack related values on separate lines or lay them out as separate elements with spacing.
+- Write chart descriptions for the visible chart. Put data collection, filtering, and calculation details in the data source notes.
 
 ## Linting
 

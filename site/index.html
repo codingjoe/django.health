@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light" />
   <title>django.health | Django community health dashboard</title>
-  <meta name="description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency use, and funding.">
+  <meta name="description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, security advisories, new feature proposals, project dependency use, and funding.">
   <link rel="canonical" href="https://django.health/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="django.health">
   <meta property="og:title" content="django.health | Django community health dashboard">
-  <meta property="og:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency use, and funding.">
+  <meta property="og:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, security advisories, new feature proposals, project dependency use, and funding.">
   <meta property="og:url" content="https://django.health/">
   <meta property="og:image" content="https://django.health/og-image.png?v=2">
   <meta property="og:image:type" content="image/png">
@@ -19,7 +19,7 @@
   <meta property="og:image:alt" content="django.health card with a contribution heatmap, contributor trends, and the headline Django is healthy. The community is strong.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="django.health | Django community health dashboard">
-  <meta name="twitter:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, new feature proposals, project dependency use, and funding.">
+  <meta name="twitter:description" content="An hourly view of Django community health. It shows ticket flow, triage queues, contributors, contributor tenure, code half-life, AI-assisted pull requests, releases, security advisories, new feature proposals, project dependency use, and funding.">
   <meta name="twitter:image" content="https://django.health/og-image.png?v=2">
   <meta name="twitter:image:alt" content="django.health card with a contribution heatmap, contributor trends, and the headline Django is healthy. The community is strong.">
   <meta name="theme-color" content="#0c4b33">
@@ -225,6 +225,38 @@
             </button>
           </div>
           <div class="chart" id="chart-pr-outcomes"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="security">
+      <div class="section-head">
+        <div>
+          <span class="kicker">Security</span>
+          <h2>Security work beyond the public backlog</h2>
+          <p>Public data does not include private security work. This section shows Django CVE advisories and Trac tickets tagged not-security. These sources are incomplete, so the page does not add their counts to public totals.</p>
+        </div>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card" id="cve-advisories">
+          <div class="card-head">
+            <div><h3>Django CVE advisories</h3><p>The chart shows the number of Django CVE advisories published each month. The tooltip lists the CVE identifiers. <span class="cve-streak" id="cve-streak"></span></p></div>
+            <button type="button" class="tag tag-button coral" data-notes="chart-cves" aria-label="Data notes for Django CVE advisories">
+              <span>OSV.dev</span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
+            </button>
+          </div>
+          <div class="chart" id="chart-cves"></div>
+        </article>
+        <article class="card chart-card" id="not-security">
+          <div class="card-head">
+            <div><h3>Trac tickets tagged not-security</h3><p>The chart shows the monthly change in the open Trac backlog for tickets tagged not-security as a waterfall. Blue bars show an increase in the backlog. Green bars show a decrease in the backlog. The last bar shows the current open backlog.</p></div>
+            <button type="button" class="tag tag-button green" data-notes="chart-not-security" aria-label="Data notes for Trac tickets tagged not-security">
+              <span>Trac</span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
+            </button>
+          </div>
+          <div class="chart" id="chart-not-security"></div>
         </article>
       </div>
     </section>

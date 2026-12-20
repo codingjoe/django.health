@@ -84,6 +84,24 @@ const DATA_NOTES = {
     "Issues closed as completed count as resolved. Other closure reasons form the closed other group.",
     ...MONTHLY_TIMELINE_NOTES,
   ],
+  "chart-cves": [
+    "The chart uses the OSV.dev vulnerability database for the PyPI django package.",
+    "The chart counts each unique CVE identifier by its publication date. If OSV has multiple records for a CVE, the chart counts that CVE once.",
+    "If NVD has a publication date, the chart uses that date. If NVD has no date, the chart uses the PyPI advisory database date.",
+    "OSV lists an advisory after a fixed version is available. As a result, the chart shows confirmed and patched issues together.",
+    "CVE publication dates can come after disclosure. The chart does not include private or embargoed security work.",
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
+  "chart-not-security": [
+    "The chart counts Trac tickets with the not-security keyword in the current Trac export.",
+    "Each bar shows the net change in open tickets for one month. The chart adds opened tickets and subtracts fixed and other closures.",
+    "The last bar shows the current open backlog.",
+    "The tooltip shows opened tickets, fixed closures, other closures, the net change, and the open backlog.",
+    "The export has no keyword history. The chart uses the current keyword for all months.",
+    "Trac not-security tags are incomplete. The chart does not show all security hardening work.",
+    TRAC_CLOSURE_NOTE,
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
   "chart-triage-queues": [
     "Shows a current snapshot of open Trac tickets grouped by queue.",
     "Queues follow the documented Django triage workflow.",
@@ -211,6 +229,7 @@ const DSF_MINUTES_URL = "https://github.com/django/dsf-minutes"
 const PYPI_BIGQUERY_URL = "https://docs.pypi.org/api/bigquery/"
 const TOP_PYPI_PACKAGES_URL = "https://hugovk.github.io/top-pypi-packages/"
 const GITHUB_SPONSORS_URL = "https://github.com/sponsors"
+const OSV_URL = "https://osv.dev/"
 const DATA_SOURCES = {
   "chart-calendar": [
     { label: "GitHub", url: GITHUB_ORGANIZATION_URL },
@@ -227,6 +246,8 @@ const DATA_SOURCES = {
   "chart-django-flow": [{ label: "GitHub", url: GITHUB_DJANGO_PULLS_URL }],
   "chart-org-flow": [{ label: "GitHub", url: GITHUB_ORGANIZATION_URL }],
   "chart-pr-outcomes": [{ label: "GitHub", url: GITHUB_DJANGO_PULLS_URL }],
+  "chart-cves": [{ label: "OSV.dev", url: OSV_URL }],
+  "chart-not-security": [{ label: "Trac", url: TRAC_QUERY_URL }],
   "chart-triage-queues": [{ label: "Trac", url: TRAC_OPEN_QUERY_URL }],
   "chart-patch": [{ label: "Trac", url: TRAC_CLOSED_QUERY_URL }],
   "chart-resolution": [{ label: "Trac", url: TRAC_CLOSED_QUERY_URL }],
@@ -483,6 +504,7 @@ async function fetchDashboardData() {
     "code_half_life",
     "funding",
     "contributor_tenure",
+    "security",
   ]
   const entries = await Promise.all(
     names.map(async (name) => {
@@ -863,7 +885,7 @@ function createFlowOption(colors, monthly, options) {
       type: "bar",
       data: monthly.opened || [],
       barMaxWidth: 12,
-      itemStyle: { color: colors.green, borderRadius: [3, 3, 0, 0] },
+      itemStyle: { color: colors.green },
       emphasis: { focus: "series" },
     },
     {
@@ -871,7 +893,7 @@ function createFlowOption(colors, monthly, options) {
       type: "bar",
       data: monthly.closed || [],
       barMaxWidth: 12,
-      itemStyle: { color: colors.coral, borderRadius: [3, 3, 0, 0] },
+      itemStyle: { color: colors.coral },
       emphasis: { focus: "series" },
     },
     {
@@ -932,6 +954,240 @@ function createFlowOption(colors, monthly, options) {
   }
 }
 
+function createCveOption(colors, cves, releases) {
+  const monthly = cves?.monthly || { dates: [] }
+  const dates = monthly.dates || []
+  if (!dates.length) return createEmptyChartOption(colors, "The chart has no CVE advisory data.")
+  const advisoriesByMonth = new Map()
+  for (const advisory of cves.advisories || []) {
+    const month = String(advisory.published_on || "").slice(0, 7)
+    if (!month) continue
+    if (!advisoriesByMonth.has(month)) advisoriesByMonth.set(month, [])
+    advisoriesByMonth.get(month).push(advisory)
+  }
+  return {
+    animationDuration: 500,
+    grid: { left: 10, right: 12, top: 36, bottom: 50, containLabel: true },
+    legend: createLegendBase(colors),
+    tooltip: {
+      ...createTooltipBase(colors, "axis"),
+      formatter(tooltipItems) {
+        if (!tooltipItems || !tooltipItems.length) return ""
+        const month = tooltipItems[0].axisValue
+        const advisories = advisoriesByMonth.get(month) || []
+        const header = `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(month)}</div>`
+        if (!advisories.length) {
+          return `${header}<div style="color:${colors.muted}">No advisories were published.</div>`
+        }
+        const rows = advisories.map((advisory) => `<div>${escapeHtml(advisory.cve)}</div>`).join("")
+        return `${header}<div style="margin-bottom:4px"><b>${formatCount(advisories.length)}</b> advisories</div>${rows}`
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: dates,
+      boundaryGap: true,
+      ...createAxisBase(colors),
+      splitLine: { show: false },
+      axisLabel: { color: colors.muted, fontSize: 11, hideOverlap: true },
+    },
+    yAxis: {
+      type: "value",
+      min: 0,
+      minInterval: 1,
+      ...createAxisBase(colors),
+      axisLabel: {
+        color: colors.muted,
+        fontSize: 11,
+        formatter: (value) => formatCompactCount(value),
+      },
+    },
+    dataZoom: createZoomBase(colors, calculateDefaultZoomStart(dates, 12)),
+    series: addTimelineMarkers(
+      [
+        {
+          name: "Advisories published",
+          type: "bar",
+          data: monthly.published || [],
+          barMaxWidth: 14,
+          itemStyle: { color: colors.coral },
+          emphasis: { focus: "series" },
+        },
+      ],
+      colors,
+      releases,
+      dates,
+    ),
+  }
+}
+
+function createNotSecurityOption(colors, notSecurity, releases) {
+  const monthly = notSecurity?.monthly || { dates: [] }
+  const dates = monthly.dates || []
+  if (!dates.length)
+    return createEmptyChartOption(colors, "The chart has no not-security ticket data.")
+  const opened = monthly.opened || []
+  const fixed = monthly.fixed || []
+  const closedOther = monthly.closed_other || []
+  const openTotal = monthly.open_total || []
+  const placeholderValues = []
+  const backlogIncreaseValues = []
+  const backlogDecreaseValues = []
+  for (let index = 0; index < dates.length; index += 1) {
+    if (opened[index] == null && openTotal[index] == null) {
+      placeholderValues.push(null)
+      backlogIncreaseValues.push(null)
+      backlogDecreaseValues.push(null)
+      continue
+    }
+    const openedCount = opened[index] || 0
+    const closedCount = (fixed[index] || 0) + (closedOther[index] || 0)
+    const netChange = openedCount - closedCount
+    const startBacklog = index > 0 ? (openTotal[index - 1] ?? 0) : 0
+    const endBacklog = openTotal[index] ?? startBacklog + netChange
+    placeholderValues.push(Math.min(startBacklog, endBacklog))
+    backlogIncreaseValues.push(netChange > 0 ? netChange : null)
+    backlogDecreaseValues.push(netChange < 0 ? -netChange : null)
+  }
+  const openBacklogIndex = dates.length
+  const openBacklog = openTotal[dates.length - 1] ?? 0
+  const openBacklogValues = dates.map(() => null)
+  placeholderValues.push(0)
+  backlogIncreaseValues.push(null)
+  backlogDecreaseValues.push(null)
+  openBacklogValues.push(openBacklog)
+  const xAxisCategories = [...dates, "Open backlog"]
+  const series = [
+    {
+      name: "Placeholder",
+      type: "bar",
+      stack: "backlog",
+      data: placeholderValues,
+      itemStyle: { color: "transparent" },
+      emphasis: { itemStyle: { color: "transparent" } },
+      tooltip: { show: false },
+      silent: true,
+    },
+    {
+      name: "Backlog increase",
+      type: "bar",
+      stack: "backlog",
+      data: backlogIncreaseValues,
+      barMaxWidth: 12,
+      itemStyle: { color: colors.blue },
+      label: {
+        show: true,
+        position: "top",
+        color: colors.muted,
+        fontSize: 10,
+        formatter: (tooltipItems) => (tooltipItems.value ? formatCount(tooltipItems.value) : ""),
+      },
+      labelLayout: { hideOverlap: true },
+      emphasis: { focus: "series" },
+    },
+    {
+      name: "Backlog decrease",
+      type: "bar",
+      stack: "backlog",
+      data: backlogDecreaseValues,
+      barMaxWidth: 12,
+      itemStyle: { color: colors.green },
+      label: {
+        show: true,
+        position: "bottom",
+        color: colors.muted,
+        fontSize: 10,
+        formatter: (tooltipItems) => (tooltipItems.value ? formatCount(tooltipItems.value) : ""),
+      },
+      labelLayout: { hideOverlap: true },
+      emphasis: { focus: "series" },
+    },
+    {
+      name: "Open backlog",
+      type: "bar",
+      stack: "backlog",
+      data: openBacklogValues,
+      barMaxWidth: 12,
+      itemStyle: { color: colors.slate },
+      label: {
+        show: true,
+        position: "top",
+        color: colors.muted,
+        fontSize: 10,
+        formatter: (tooltipItems) => (tooltipItems.value ? formatCount(tooltipItems.value) : ""),
+      },
+      labelLayout: { hideOverlap: true },
+      emphasis: { focus: "series" },
+    },
+  ]
+  return {
+    animationDuration: 500,
+    grid: { left: 10, right: 12, top: 36, bottom: 54, containLabel: true },
+    legend: {
+      ...createLegendBase(colors),
+      data: ["Backlog increase", "Backlog decrease", "Open backlog"],
+    },
+    tooltip: {
+      ...createTooltipBase(colors, "axis"),
+      formatter(tooltipItems) {
+        if (!tooltipItems || !tooltipItems.length) return ""
+        const index = tooltipItems[0].dataIndex
+        if (index === openBacklogIndex) {
+          return `<div style="font-weight:750;margin-bottom:4px">Open backlog</div><b>${formatCount(openBacklog)}</b> open tickets`
+        }
+        if (opened[index] == null && openTotal[index] == null) {
+          return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(tooltipItems[0].axisValue)}</div><div style="color:${colors.muted}">This month has no not-security ticket data.</div>`
+        }
+        const openedCount = opened[index] || 0
+        const fixedCount = fixed[index] || 0
+        const closedOtherCount = closedOther[index] || 0
+        const netChange = openedCount - fixedCount - closedOtherCount
+        const netChangeLabel =
+          netChange === 0
+            ? formatCount(0)
+            : `${netChange > 0 ? "+" : "-"}${formatCount(Math.abs(netChange))}`
+
+        function createMarker(color) {
+          return `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${color};margin-right:6px"></span>`
+        }
+
+        return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(tooltipItems[0].axisValue)}</div>
+          <div style="display:flex;justify-content:space-between;gap:18px"><span>${createMarker(colors.blue)}Opened</span><b>${formatCount(openedCount)}</b></div>
+          <div style="display:flex;justify-content:space-between;gap:18px"><span>${createMarker(colors.green)}Fixed closures</span><b>${formatCount(fixedCount)}</b></div>
+          <div style="display:flex;justify-content:space-between;gap:18px"><span>${createMarker(colors.coral)}Other closures</span><b>${formatCount(closedOtherCount)}</b></div>
+          <div style="display:flex;justify-content:space-between;gap:18px"><span>Net change</span><b>${netChangeLabel}</b></div>
+          <div style="display:flex;justify-content:space-between;gap:18px"><span>${createMarker(colors.slate)}Open backlog</span><b>${openTotal[index] == null ? "n/a" : formatCount(openTotal[index])}</b></div>`
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: xAxisCategories,
+      boundaryGap: true,
+      ...createAxisBase(colors),
+      splitLine: { show: false },
+      axisLabel: {
+        color: colors.muted,
+        fontSize: 11,
+        hideOverlap: true,
+        formatter: (value) => (value === "Open backlog" ? "Open\nbacklog" : value),
+      },
+    },
+    yAxis: {
+      type: "value",
+      min: 0,
+      minInterval: 1,
+      ...createAxisBase(colors),
+      axisLabel: {
+        color: colors.muted,
+        fontSize: 11,
+        formatter: (value) => formatCompactCount(value),
+      },
+    },
+    dataZoom: createZoomBase(colors, calculateDefaultZoomStart(xAxisCategories, 12)),
+    series: addTimelineMarkers(series, colors, releases, dates),
+  }
+}
+
 function createPullRequestOutcomesOption(colors, monthly, releases) {
   const dates = monthly.dates || []
   return {
@@ -977,7 +1233,7 @@ function createPullRequestOutcomesOption(colors, monthly, releases) {
           stack: "outcomes",
           data: monthly.closed_without_merge || [],
           barMaxWidth: 14,
-          itemStyle: { color: colors.coral, borderRadius: [3, 3, 0, 0] },
+          itemStyle: { color: colors.coral },
           emphasis: { focus: "series" },
         },
       ],
@@ -1079,6 +1335,8 @@ function collectTimelineMonths(data) {
     data?.github?.org?.other?.monthly,
     data?.github?.django?.reviews?.monthly,
     data?.github?.django?.ai?.monthly,
+    data?.security?.cves?.monthly,
+    data?.security?.trac_not_security?.monthly,
   ].filter(Boolean)
   const sorted = collectMonthDates(seriesList)
   if (!sorted.length) return []
@@ -1142,11 +1400,21 @@ function getTimelineMonthRange(chart) {
   const months = xAxis.data || []
   if (!months.length) return null
   function resolveMonth(zoomValue) {
-    if (typeof zoomValue === "string" && months.includes(zoomValue)) return zoomValue
-    const index = Number(zoomValue)
-    if (!Number.isFinite(index)) return null
-    const monthIndex = Math.min(Math.max(Math.round(index), 0), months.length - 1)
-    return String(months[monthIndex])
+    let resolvedValue = null
+    if (typeof zoomValue === "string" && months.includes(zoomValue)) {
+      resolvedValue = zoomValue
+    } else {
+      const numericIndex = Number(zoomValue)
+      if (!Number.isFinite(numericIndex)) return null
+      const clampedIndex = Math.min(Math.max(Math.round(numericIndex), 0), months.length - 1)
+      resolvedValue = String(months[clampedIndex])
+    }
+    if (/^\d{4}-\d{2}$/.test(resolvedValue)) return resolvedValue
+    let monthIndex = months.indexOf(resolvedValue) - 1
+    while (monthIndex >= 0 && !/^\d{4}-\d{2}$/.test(String(months[monthIndex]))) {
+      monthIndex -= 1
+    }
+    return monthIndex >= 0 ? String(months[monthIndex]) : null
   }
   const startMonth = resolveMonth(startValue)
   const endMonth = resolveMonth(endValue)
@@ -1169,8 +1437,11 @@ function isTimelineMonthRangeAligned(chart, monthRange) {
   }
   const months = xAxis.data || []
   const startIndex = months.indexOf(monthRange.startMonth)
-  const endIndex = months.indexOf(monthRange.endMonth)
+  let endIndex = months.indexOf(monthRange.endMonth)
   if (startIndex === -1 || endIndex === -1) return true
+  while (endIndex + 1 < months.length && !/^\d{4}-\d{2}$/.test(String(months[endIndex + 1]))) {
+    endIndex += 1
+  }
   const denominator = Math.max(months.length - 1, 1)
   return (
     Math.abs(zoom.start - (startIndex / denominator) * 100) < 0.01 &&
@@ -1192,10 +1463,21 @@ function applyTimelineMonthRange(chart, monthRange) {
     })
     return
   }
+  const months = xAxis.data || []
+  let endValue = monthRange.endMonth
+  let endIndex = months.indexOf(monthRange.endMonth)
+  while (
+    endIndex !== -1 &&
+    endIndex + 1 < months.length &&
+    !/^\d{4}-\d{2}$/.test(String(months[endIndex + 1]))
+  ) {
+    endIndex += 1
+    endValue = months[endIndex]
+  }
   chart.dispatchAction({
     type: "dataZoom",
     startValue: monthRange.startMonth,
-    endValue: monthRange.endMonth,
+    endValue,
   })
 }
 
@@ -1459,7 +1741,6 @@ function createReviewsOption(colors, reviews, releases) {
         barMaxWidth: 14,
         itemStyle: {
           color: definition.color,
-          borderRadius: index === definitions.length - 1 ? [3, 3, 0, 0] : [0, 0, 0, 0],
         },
         emphasis: { focus: "series" },
       })),
@@ -1814,7 +2095,7 @@ function createPatchOption(colors, trac, releases) {
           stack: "closed",
           data: withPatch,
           barMaxWidth: 14,
-          itemStyle: { color: colors.green, borderRadius: [2, 2, 0, 0] },
+          itemStyle: { color: colors.green },
           emphasis: { focus: "series" },
         },
         {
@@ -1823,7 +2104,7 @@ function createPatchOption(colors, trac, releases) {
           stack: "closed",
           data: withoutPatch,
           barMaxWidth: 14,
-          itemStyle: { color: colors.coral, borderRadius: [2, 2, 0, 0] },
+          itemStyle: { color: colors.coral },
           emphasis: { focus: "series" },
         },
         {
@@ -1875,7 +2156,6 @@ function createResolutionOption(colors, trac, releases) {
     barMaxWidth: 14,
     itemStyle: {
       color: palette[row.resolution] || colors.slate,
-      borderRadius: index === rows.length - 1 ? [2, 2, 0, 0] : [0, 0, 0, 0],
     },
     emphasis: { focus: "series" },
   }))
@@ -2217,7 +2497,7 @@ function createTriageQueuesOption(colors, trac) {
       base.push(0)
       values.push({
         value: bucket.value,
-        itemStyle: { color: bucket.color, borderRadius: [4, 4, 0, 0] },
+        itemStyle: { color: bucket.color },
       })
       bucketMetadata.push({ ...bucket, remaining: bucket.value })
     } else {
@@ -2225,7 +2505,7 @@ function createTriageQueuesOption(colors, trac) {
       base.push(running)
       values.push({
         value: bucket.value,
-        itemStyle: { color: bucket.color, borderRadius: [4, 4, 0, 0] },
+        itemStyle: { color: bucket.color },
       })
       bucketMetadata.push({ ...bucket, remaining: running })
     }
@@ -2338,7 +2618,7 @@ function createFundingHistoryOption(colors, filings) {
           name: "Total revenue",
           type: "bar",
           barMaxWidth: 20,
-          itemStyle: { color: colors.green, borderRadius: [3, 3, 0, 0] },
+          itemStyle: { color: colors.green },
           emphasis: { focus: "series" },
           data: rows.map((row) => row.revenue),
         },
@@ -2346,7 +2626,7 @@ function createFundingHistoryOption(colors, filings) {
           name: "Total functional expenses",
           type: "bar",
           barMaxWidth: 20,
-          itemStyle: { color: colors.coral, borderRadius: [3, 3, 0, 0] },
+          itemStyle: { color: colors.coral },
           emphasis: { focus: "series" },
           data: rows.map((row) => row.expenses),
         },
@@ -3303,7 +3583,7 @@ function createPipelineWaterfallOption(colors, data) {
       base.push(0)
       values.push({
         value: bucket.value,
-        itemStyle: { color: bucket.color, borderRadius: [4, 4, 0, 0] },
+        itemStyle: { color: bucket.color },
       })
       bucketMetadata.push({ ...bucket, remaining: bucket.value })
     } else {
@@ -3311,7 +3591,7 @@ function createPipelineWaterfallOption(colors, data) {
       base.push(running)
       values.push({
         value: bucket.value,
-        itemStyle: { color: bucket.color, borderRadius: [4, 4, 0, 0] },
+        itemStyle: { color: bucket.color },
       })
       bucketMetadata.push({ ...bucket, remaining: running })
     }
@@ -3430,7 +3710,7 @@ function createNewFeatureOption(colors, trac, releases) {
           type: "bar",
           data: monthly.new_feature_opened || [],
           barMaxWidth: 12,
-          itemStyle: { color: colors.green, borderRadius: [3, 3, 0, 0] },
+          itemStyle: { color: colors.green },
           emphasis: { focus: "series" },
         },
         {
@@ -3438,7 +3718,7 @@ function createNewFeatureOption(colors, trac, releases) {
           type: "bar",
           data: monthly.new_feature_closed || [],
           barMaxWidth: 12,
-          itemStyle: { color: colors.coral, borderRadius: [3, 3, 0, 0] },
+          itemStyle: { color: colors.coral },
           emphasis: { focus: "series" },
         },
         {
@@ -3898,6 +4178,15 @@ function renderSummary(data) {
         <span class="mini-sub">fixed with patch ${formatCount(tracSummary.fixed_with_patch)}</span>
       </div>
     `
+
+  const cveStreakElement = document.getElementById("cve-streak")
+  const latestAdvisoryAgeDays = data.security?.cves?.summary?.latest_advisory_age_days
+  if (cveStreakElement && latestAdvisoryAgeDays != null) {
+    cveStreakElement.textContent =
+      latestAdvisoryAgeDays === 1
+        ? "1 day without incident."
+        : `${formatCount(latestAdvisoryAgeDays)} days without incident.`
+  }
 }
 
 function getInitials(name) {
@@ -4289,7 +4578,7 @@ function renderResponsiveCharts() {
 function renderCharts() {
   if (!state.data) return
   initializeTimelineState()
-  const { github, trac } = state.data
+  const { github, trac, security } = state.data
   const releases = state.data.events?.releases || []
   const months = state.timelineMonths
   const tracMonthly = alignMonthly(trac.monthly, months)
@@ -4298,6 +4587,8 @@ function renderCharts() {
   const otherMonthly = alignMonthly(github.org.other.monthly, months)
   const reviewsMonthly = alignMonthly(github.django.reviews?.monthly, months)
   const aiMonthly = alignMonthly(github.django.ai?.monthly, months)
+  const cvesMonthly = alignMonthly(security?.cves?.monthly, months)
+  const notSecurityMonthly = alignMonthly(security?.trac_not_security?.monthly, months)
   const resolutionMonthly = (trac.resolution_monthly || []).map((row) => ({
     ...row,
     data: alignValues(months, trac.monthly.dates, row.data),
@@ -4318,6 +4609,13 @@ function renderCharts() {
     monthly: orgMonthly,
     other: { ...github.org.other, monthly: otherMonthly },
   }
+  const alignedSecurity = {
+    cves: { ...(security?.cves || {}), monthly: cvesMonthly },
+    trac_not_security: {
+      ...(security?.trac_not_security || {}),
+      monthly: notSecurityMonthly,
+    },
+  }
   const alignedData = {
     ...state.data,
     trac: alignedTrac,
@@ -4331,6 +4629,19 @@ function renderCharts() {
   )
   setChart("chart-org-flow", (colors) =>
     createFlowOption(colors, orgMonthly, { monthsBack: 12, releases }),
+  )
+  setChart(
+    "chart-cves",
+    (colors) => createCveOption(colors, alignedSecurity.cves, releases),
+    (colors) => ({
+      dates: cvesMonthly.dates,
+      barMaxWidth: 14,
+      opacity: 0.18,
+      series: [{ data: cvesMonthly.published || [], color: colors.coral }],
+    }),
+  )
+  setChart("chart-not-security", (colors) =>
+    createNotSecurityOption(colors, alignedSecurity.trac_not_security, releases),
   )
   setChart(
     "chart-pr-outcomes",

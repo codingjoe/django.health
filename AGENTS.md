@@ -10,7 +10,8 @@ Static dashboard for Django community health. `site/` holds the static HTML, CSS
 
 - GitHub REST API (`https://api.github.com`): issues and pull requests for all public `django` organization repositories, public organization members, and `django/deps` stage directories. Authenticate with `Authorization: Bearer $GITHUB_TOKEN`.
 - GitHub GraphQL API (`https://api.github.com/graphql`): `django/django` release tags, merged pull request metrics, pull request reviews, and GitHub Sponsors data. It covers sponsorship counts, breakdowns, and goals for django and critical project maintainers. Authenticate with `GITHUB_TOKEN`. Sponsor totals include only GitHub Sponsors.
-- Django Trac CSV export (`https://code.djangoproject.com/query`): open and closed tickets. Pass `format=csv` and `status=!closed` or `status=closed`. No authentication.
+- Django Trac CSV export (`https://code.djangoproject.com/query`): open and closed tickets, including keywords. Pass `format=csv` and `status=!closed` or `status=closed`. No authentication. The keyword parser splits on commas and whitespace. Keyword counts ignore case and use the most common spelling.
+- OSV.dev API (`https://api.osv.dev/v1/query`): Django advisories for the PyPI `django` package. The update script removes duplicate CVEs. If NVD has a publication date, the script uses that date. If NVD has no date, the script uses the PyPI advisory date. No authentication.
 - Django New Features project board (`https://github.com/orgs/django/projects/24/views/1`): parses the embedded `memex-paginated-items-data` JSON from the public HTML page. No authentication.
 - Django Software Foundation fundraising page (`https://www.djangoproject.com/fundraising/`): current annual goal progress. No authentication.
 - DSF 2024 Annual Impact Report (`https://www.djangoproject.com/foundation/reports/2024/`): 2024 revenue and spending breakdown. No authentication.

@@ -457,6 +457,11 @@ input {
   }
 }
 
+.cve-streak {
+  color: var(--coral);
+  font-weight: 650;
+}
+
 .card-head-actions {
   display: flex;
   align-items: center;

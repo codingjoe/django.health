@@ -1,4 +1,5 @@
 set default-list
+export GH_REPO := "codingjoe/django.health"
 
 [group('site')]
 [doc('Serve the site locally')]
@@ -14,4 +15,4 @@ refresh:
 [doc('Download the latest dashboard data from the update workflow artifact')]
 fetch:
     @rm -rf site/data
-    gh run download --repo codingjoe/django.health --name dashboard-data --dir site/data
+    gh run download --repo {{GH_REPO}} --name dashboard-data --dir site/data

@@ -33,8 +33,9 @@ CODE_HALF_LIFE_REPOSITORY = "https://github.com/django/django.git"
 CODE_HALF_LIFE_PATHSPEC = ":(glob)django/**/*.py"
 CODE_HALF_LIFE_IGNORE_FILE = ".git-blame-ignore-revs"
 MAIN_BRANCH_LABEL = "main"
+PRE_RELEASE_LABEL = "pre-release"
 CACHE_SCHEMA_VERSION = 1
-CODE_HISTORY_SCHEMA_VERSION = 4
+CODE_HISTORY_SCHEMA_VERSION = 5
 CACHE_DIRECTORY_ENVIRONMENT_VARIABLE = "DJANGO_HEALTH_CACHE_DIR"
 CACHE_DIRECTORY_NAME = "django-health"
 CACHE_LOCK_FILENAME = ".lock"
@@ -1575,37 +1576,24 @@ def collect_feature_releases(
     commit_positions = {
         commit_sha: index for index, commit_sha in enumerate(first_parent_commits)
     }
-    relevant_commit_shas = run_git(
-        repository,
-        "log",
-        "--first-parent",
-        "--reverse",
-        "--format=%H",
-        "--",
-        CODE_HALF_LIFE_PATHSPEC,
-    ).splitlines()
-    relevant_commit_positions = [
-        commit_positions[commit_sha] for commit_sha in relevant_commit_shas
-    ]
-    ordered_releases: list[tuple[int, int, str, str, str]] = []
+    ordered_releases: list[tuple[int, tuple[int, int], str, str, str]] = []
     for raw_tag in run_git(repository, "tag", "--list").splitlines():
         tag = raw_tag.strip()
         match = VERSION_PATTERN.match(tag)
         if not match or match.group(3) is not None or match.group(4) is not None:
             continue
+        tag_commit_sha = run_git(repository, "rev-list", "-n", "1", tag).strip()
         base_commit_sha = run_git(repository, "merge-base", "HEAD", tag).strip()
         base_position = commit_positions.get(base_commit_sha)
         if base_position is None:
             continue
-        index = bisect.bisect_right(relevant_commit_positions, base_position) - 1
-        if index < 0:
-            continue
+        version_key = (int(match.group(1)), int(match.group(2)))
         ordered_releases.append(
             (
-                relevant_commit_positions[index],
                 base_position,
+                version_key,
                 tag,
-                relevant_commit_shas[index],
+                tag_commit_sha,
                 base_commit_sha,
             )
         )
@@ -1618,10 +1606,390 @@ def collect_feature_releases(
     return versions, snapshot_commit_shas, release_base_commit_shas
 
 
+def get_first_parent_history(repository: Path) -> list[tuple[str, int]]:
+    output = run_git(
+        repository, "rev-list", "--first-parent", "--reverse", "--timestamp", "HEAD"
+    )
+    history: list[tuple[str, int]] = []
+    for line in output.splitlines():
+        raw_timestamp, _, commit_sha = line.partition(" ")
+        if commit_sha:
+            history.append((commit_sha, int(raw_timestamp)))
+    return history
+
+
+def get_main_release_commit(
+    repository: Path,
+    history: list[tuple[str, int]],
+    latest_tag_commit_sha: str,
+) -> str | None:
+    first_parent_positions = {
+        commit_sha: index for index, (commit_sha, _) in enumerate(history)
+    }
+    if latest_tag_commit_sha in first_parent_positions:
+        return latest_tag_commit_sha
+    tag_timestamp = int(
+        run_git(repository, "show", "-s", "--format=%ct", latest_tag_commit_sha).strip()
+    )
+    position = (
+        bisect.bisect_right([timestamp for _, timestamp in history], tag_timestamp) - 1
+    )
+    if position < 0:
+        return None
+    return history[position][0]
+
+
+def list_django_python_paths(repository: Path, ref: str) -> list[str]:
+    output = run_git(
+        repository, "ls-tree", "-r", "--name-only", "-z", ref, "--", "django"
+    )
+    return sorted(
+        path for path in output.split("\0") if path and is_django_python_path(path)
+    )
+
+
+def count_text_lines(text: str) -> int:
+    if not text:
+        return 0
+    return text.count("\n") + (0 if text.endswith("\n") else 1)
+
+
+def initialize_file_origins(
+    repository: Path,
+    versions: list[str],
+    snapshot_commit_shas: list[str],
+    file_origins: dict[str, list[str | None]],
+    alive_line_counts: collections.Counter[str],
+) -> None:
+    first_version = versions[0]
+    for path in list_django_python_paths(repository, snapshot_commit_shas[0]):
+        text = run_git(repository, "show", f"{snapshot_commit_shas[0]}:{path}")
+        origins = [first_version] * count_text_lines(text)
+        file_origins[path] = origins
+        alive_line_counts[first_version] += len(origins)
+
+
+def parse_diff_patches(  # noqa: C901
+    diff_text: str,
+) -> list[tuple[str | None, str | None, list[tuple[int, int, int, int]]]]:
+    patches: list[tuple[str | None, str | None, list[tuple[int, int, int, int]]]] = []
+    in_patch = False
+    old_path: str | None = None
+    new_path: str | None = None
+    rename_from: str | None = None
+    rename_to: str | None = None
+    hunks: list[tuple[int, int, int, int]] = []
+
+    def finish_patch() -> None:
+        resolved_old = old_path if old_path is not None else rename_from
+        resolved_new = new_path if new_path is not None else rename_to
+        if not is_django_python_path(resolved_old):
+            resolved_old = None
+        if not is_django_python_path(resolved_new):
+            resolved_new = None
+        if resolved_old is not None or resolved_new is not None:
+            patches.append((resolved_old, resolved_new, list(hunks)))
+
+    for line in diff_text.splitlines():
+        if line.startswith("diff --git "):
+            if in_patch:
+                finish_patch()
+            in_patch = True
+            old_path = new_path = rename_from = rename_to = None
+            hunks = []
+            continue
+        if not in_patch:
+            continue
+        if line.startswith("rename from "):
+            rename_from = parse_git_path(line[len("rename from ") :])
+        elif line.startswith("rename to "):
+            rename_to = parse_git_path(line[len("rename to ") :])
+        elif line.startswith("--- "):
+            old_path = parse_git_path(line[4:])
+        elif line.startswith("+++ "):
+            new_path = parse_git_path(line[4:])
+        elif line.startswith("@@"):
+            match = GIT_HUNK_PATTERN.match(line)
+            if not match:
+                raise CodeHistoryError
+            old_start, old_count, new_start, new_count = match.groups()
+            hunks.append(
+                (
+                    int(old_start),
+                    int(old_count) if old_count is not None else 1,
+                    int(new_start),
+                    int(new_count) if new_count is not None else 1,
+                )
+            )
+    if in_patch:
+        finish_patch()
+    return patches
+
+
+def apply_diff_patches(  # noqa: C901
+    patches: list[tuple[str | None, str | None, list[tuple[int, int, int, int]]]],
+    file_origins: dict[str, list[str | None]],
+    alive_line_counts: collections.Counter[str],
+    new_cohort: str | None,
+) -> None:
+    for resolved_old, resolved_new, hunks in patches:
+        old_list = (
+            file_origins.pop(resolved_old, []) if resolved_old is not None else []
+        )
+        if hunks:
+            new_list: list[str | None] = []
+            cursor = 0
+            for old_start, old_count, _new_start, new_count in hunks:
+                position = old_start if old_count == 0 else old_start - 1
+                if position > cursor:
+                    new_list.extend(old_list[cursor:position])
+                if old_count:
+                    for origin in old_list[position : position + old_count]:
+                        if origin is not None:
+                            alive_line_counts[origin] -= 1
+                if new_count:
+                    new_list.extend([new_cohort] * new_count)
+                    if new_cohort is not None:
+                        alive_line_counts[new_cohort] += new_count
+                cursor = position + old_count
+            if cursor < len(old_list):
+                new_list.extend(old_list[cursor:])
+        else:
+            new_list = old_list
+        if resolved_new is not None:
+            file_origins[resolved_new] = new_list
+        elif not hunks:
+            for origin in old_list:
+                if origin is not None:
+                    alive_line_counts[origin] -= 1
+
+
+def apply_raw_tree_diff(
+    repository: Path,
+    previous_ref: str,
+    current_ref: str,
+    file_origins: dict[str, list[str | None]],
+    alive_line_counts: collections.Counter[str],
+    new_cohort: str | None,
+) -> None:
+    if previous_ref == current_ref:
+        return
+    diff_text = run_git(
+        repository,
+        "diff",
+        "--unified=0",
+        "-M",
+        "--no-color",
+        previous_ref,
+        current_ref,
+        "--",
+        CODE_HALF_LIFE_PATHSPEC,
+    )
+    apply_diff_patches(
+        parse_diff_patches(diff_text),
+        file_origins,
+        alive_line_counts,
+        new_cohort,
+    )
+
+
+def blame_commit_shas(
+    repository: Path, ignore_path: Path, commit_sha: str, path: str
+) -> list[str]:
+    output = run_git(
+        repository,
+        "blame",
+        "--line-porcelain",
+        f"--ignore-revs-file={ignore_path}",
+        commit_sha,
+        "--",
+        path,
+    )
+    return [
+        match.group(1)
+        for line in output.splitlines()
+        if (match := GIT_BLAME_PATTERN.match(line))
+    ]
+
+
+def blame_paths(
+    repository: Path, ignore_path: Path, commit_sha: str, paths: list[str]
+) -> dict[str, list[str]]:
+    if not paths:
+        return {}
+    workers = min(8, os.cpu_count() or 2)
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        results = list(
+            executor.map(
+                lambda path: blame_commit_shas(
+                    repository, ignore_path, commit_sha, path
+                ),
+                paths,
+            )
+        )
+    return dict(zip(paths, results, strict=True))
+
+
+def apply_ignored_commit(  # noqa: C901
+    repository: Path,
+    parent_ref: str,
+    commit_ref: str,
+    file_origins: dict[str, list[str | None]],
+    alive_line_counts: collections.Counter[str],
+    ignore_path: Path,
+    resolve_cohort: typing.Callable[[str], str],
+) -> None:
+    alive_before = alive_line_counts.copy()
+    diff_text = run_git(
+        repository,
+        "diff",
+        "--unified=0",
+        "-M",
+        "--no-color",
+        parent_ref,
+        commit_ref,
+        "--",
+        CODE_HALF_LIFE_PATHSPEC,
+    )
+    patches = parse_diff_patches(diff_text)
+    new_paths: list[str] = []
+    for resolved_old, resolved_new, _hunks in patches:
+        if resolved_old is not None and resolved_old in file_origins:
+            old_origins = file_origins.pop(resolved_old)
+            for origin in old_origins:
+                if origin is not None:
+                    alive_line_counts[origin] -= 1
+        if resolved_new is not None and resolved_new not in new_paths:
+            new_paths.append(resolved_new)
+    blamed = blame_paths(repository, ignore_path, commit_ref, new_paths)
+    for path in new_paths:
+        origins = [resolve_cohort(commit_sha) for commit_sha in blamed[path]]
+        file_origins[path] = origins
+        for origin in origins:
+            if origin is not None:
+                alive_line_counts[origin] += 1
+    for cohort in list(alive_line_counts):
+        excess = alive_line_counts[cohort] - alive_before.get(cohort, 0)
+        if excess <= 0:
+            continue
+        for path in new_paths:
+            origins = file_origins[path]
+            for origin_index, origin in enumerate(origins):
+                if origin == cohort:
+                    origins[origin_index] = None
+                    alive_line_counts[cohort] -= 1
+                    excess -= 1
+                    if excess == 0:
+                        break
+            if excess == 0:
+                break
+
+
+def apply_tree_transition(
+    repository: Path,
+    previous_ref: str,
+    current_ref: str,
+    file_origins: dict[str, list[str | None]],
+    alive_line_counts: collections.Counter[str],
+    new_cohort: str | None,
+    ignored_commits: set[str],
+    ignore_path: Path,
+    resolve_cohort: typing.Callable[[str], str],
+) -> None:
+    ignored_in_range: list[str] = []
+    if ignored_commits and previous_ref != current_ref:
+        range_commits = run_git(
+            repository,
+            "rev-list",
+            "--reverse",
+            "--topo-order",
+            current_ref,
+            f"^{previous_ref}",
+        ).splitlines()
+        ignored_in_range = [
+            commit_sha for commit_sha in range_commits if commit_sha in ignored_commits
+        ]
+    current_start_ref = previous_ref
+    for commit_sha in ignored_in_range:
+        parent_ref = f"{commit_sha}^1"
+        apply_raw_tree_diff(
+            repository,
+            current_start_ref,
+            parent_ref,
+            file_origins,
+            alive_line_counts,
+            new_cohort,
+        )
+        apply_ignored_commit(
+            repository,
+            parent_ref,
+            commit_sha,
+            file_origins,
+            alive_line_counts,
+            ignore_path,
+            resolve_cohort,
+        )
+        current_start_ref = commit_sha
+    apply_raw_tree_diff(
+        repository,
+        current_start_ref,
+        current_ref,
+        file_origins,
+        alive_line_counts,
+        new_cohort,
+    )
+
+
+class CohortResolver:
+    def __init__(
+        self,
+        repository: Path,
+        versions: list[str],
+        snapshot_commit_shas: list[str],
+        main_release_sha: str | None,
+    ) -> None:
+        self.repository = repository
+        self.versions = versions
+        self.snapshot_commit_shas = snapshot_commit_shas
+        self.main_release_sha = main_release_sha
+        self.release_cohorts: dict[str, str] | None = None
+        self.pre_release_commits: set[str] = set()
+
+    def __call__(self, commit_sha: str) -> str:
+        if self.release_cohorts is None:
+            self.release_cohorts = {}
+            previous_tag_sha: str | None = None
+            for version, tag_sha in zip(
+                self.versions, self.snapshot_commit_shas, strict=True
+            ):
+                revision_range = (
+                    [tag_sha]
+                    if previous_tag_sha is None
+                    else [f"{previous_tag_sha}..{tag_sha}"]
+                )
+                for release_commit_sha in run_git(
+                    self.repository, "rev-list", *revision_range
+                ).splitlines():
+                    self.release_cohorts.setdefault(release_commit_sha, version)
+                previous_tag_sha = tag_sha
+            if self.main_release_sha is not None:
+                self.pre_release_commits = set(
+                    run_git(
+                        self.repository, "rev-list", self.main_release_sha
+                    ).splitlines()
+                )
+        cohort = self.release_cohorts.get(commit_sha)
+        if cohort is not None:
+            return cohort
+        if commit_sha in self.pre_release_commits:
+            return PRE_RELEASE_LABEL
+        return MAIN_BRANCH_LABEL
+
+
 def deserialize_replay_state(payload: dict[str, typing.Any]) -> dict[str, typing.Any]:
     return {
         "file_origins": {
-            str(path): list(origins)
+            str(path): [None if origin is None else str(origin) for origin in origins]
             for path, origins in payload["file_origins"].items()
         },
         "alive_line_counts": collections.Counter(
@@ -1633,19 +2001,6 @@ def deserialize_replay_state(payload: dict[str, typing.Any]) -> dict[str, typing
         "survival_line_counts": [
             [int(value) for value in row] for row in payload["survival_line_counts"]
         ],
-        "commit_cohort_by_sha": {
-            str(key): str(value)
-            for key, value in payload["commit_cohort_by_sha"].items()
-        },
-        "fallback_origin_cohorts": {
-            str(key): str(value)
-            for key, value in payload["fallback_origin_cohorts"].items()
-        },
-        "contributors_by_release": {
-            str(version): {str(email) for email in emails}
-            for version, emails in payload["contributors_by_release"].items()
-        },
-        "current_release_index": int(payload["current_release_index"]),
     }
 
 
@@ -1654,15 +2009,11 @@ def serialize_replay_state(state: dict[str, typing.Any]) -> dict[str, typing.Any
         "file_origins": {
             path: list(origins) for path, origins in state["file_origins"].items()
         },
-        "alive_line_counts": dict(state["alive_line_counts"]),
-        "survival_line_counts": [list(row) for row in state["survival_line_counts"]],
-        "commit_cohort_by_sha": dict(state["commit_cohort_by_sha"]),
-        "fallback_origin_cohorts": dict(state["fallback_origin_cohorts"]),
-        "contributors_by_release": {
-            version: sorted(emails)
-            for version, emails in state["contributors_by_release"].items()
+        "alive_line_counts": {
+            str(cohort): int(count)
+            for cohort, count in state["alive_line_counts"].items()
         },
-        "current_release_index": int(state["current_release_index"]),
+        "survival_line_counts": [list(row) for row in state["survival_line_counts"]],
     }
 
 
@@ -1683,6 +2034,7 @@ def create_code_history_state(
     snapshot_commit_shas: list[str],
     release_base_commit_shas: list[str],
     replay_state: dict[str, typing.Any],
+    main_release_sha: str | None = None,
 ) -> dict[str, typing.Any]:
     return {
         "version": CODE_HISTORY_SCHEMA_VERSION,
@@ -1691,28 +2043,31 @@ def create_code_history_state(
         "versions": list(versions),
         "snapshot_commit_shas": list(snapshot_commit_shas),
         "release_base_commit_shas": list(release_base_commit_shas),
+        "main_release_sha": main_release_sha,
         "replay": serialize_replay_state(replay_state),
     }
 
 
-def resume_code_history(
+def resume_code_history(  # noqa: C901
     cached_state: dict[str, typing.Any],
     versions: list[str],
     snapshot_commit_shas: list[str],
     release_base_commit_shas: list[str],
     ignore_digest: str,
     first_parent_commits: list[str],
+    main_release_sha: str | None = None,
 ) -> tuple[dict[str, typing.Any], str] | None:
     try:
         if cached_state["ignore_digest"] != ignore_digest:
             return None
         old_versions = list(cached_state["versions"])
-        old_count = len(old_versions)
-        if old_count == 0 or versions != old_versions:
+        if versions != old_versions:
             return None
         if snapshot_commit_shas != cached_state["snapshot_commit_shas"]:
             return None
         if release_base_commit_shas != cached_state["release_base_commit_shas"]:
+            return None
+        if cached_state.get("main_release_sha") != main_release_sha:
             return None
         commit_positions = {
             commit_sha: index for index, commit_sha in enumerate(first_parent_commits)
@@ -1721,15 +2076,11 @@ def resume_code_history(
         if processed_head_sha not in commit_positions:
             return None
         replay_state = deserialize_replay_state(cached_state["replay"])
-        if len(replay_state["survival_line_counts"]) != old_count:
+        if len(replay_state["survival_line_counts"]) != len(old_versions):
             return None
-        if set(replay_state["contributors_by_release"]) != {
-            *old_versions,
-            MAIN_BRANCH_LABEL,
-        }:
-            return None
-        if not 0 <= replay_state["current_release_index"] <= old_count:
-            return None
+        for release_index, row in enumerate(replay_state["survival_line_counts"]):
+            if len(row) != len(old_versions) - release_index:
+                return None
     except (KeyError, TypeError, ValueError) as exc:
         log(f"  Ignoring incompatible code history state: {exc}")
         return None
@@ -1790,6 +2141,99 @@ def calculate_mean_tenure_releases(
     return round(total_tenure_releases / len(first_release_by_contributor), 1)
 
 
+def add_contributor_email(contributors: set[str], raw_email: str) -> None:
+    email = clean_contributor_email(raw_email)
+    if email and not is_bot(email.partition("@")[0]):
+        contributors.add(email)
+
+
+def collect_release_contributors(
+    repository: Path,
+    versions: list[str],
+    snapshot_commit_shas: list[str],
+) -> dict[str, set[str]]:
+    contributors_by_release: dict[str, set[str]] = {}
+    previous_tag_sha: str | None = None
+    for version, tag_sha in zip(versions, snapshot_commit_shas, strict=True):
+        revision_range = (
+            [tag_sha]
+            if previous_tag_sha is None
+            else [f"{previous_tag_sha}..{tag_sha}"]
+        )
+        output = run_git(repository, "log", "--format=%aE", *revision_range)
+        contributors: set[str] = set()
+        for raw_email in output.splitlines():
+            add_contributor_email(contributors, raw_email)
+        contributors_by_release[version] = contributors
+        previous_tag_sha = tag_sha
+    return contributors_by_release
+
+
+def collect_main_contributors(
+    repository: Path, start_after_sha: str | None
+) -> set[str]:
+    commit_range = [] if start_after_sha is None else [f"{start_after_sha}..HEAD"]
+    result = subprocess.run(  # noqa: S603
+        create_git_command(
+            repository,
+            "log",
+            "--first-parent",
+            "--reverse",
+            "--format=\x1eCOMMIT\x1f%H\x1f%aE\x1f%P",
+            *commit_range,
+        ),
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    contributors: set[str] = set()
+    for line in result.stdout.split("\n"):
+        if not line.startswith("\x1eCOMMIT\x1f"):
+            continue
+        _, _commit_sha, author_email, raw_parents = line.split("\x1f", 3)
+        parent_shas = raw_parents.split()
+        contributor_emails: set[str] = set()
+        if len(parent_shas) > 1:
+            for parent_sha in parent_shas[1:]:
+                side_result = subprocess.run(  # noqa: S603
+                    create_git_command(
+                        repository,
+                        "log",
+                        "--format=%aE",
+                        f"{parent_shas[0]}..{parent_sha}",
+                    ),
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+                contributor_emails.update(side_result.stdout.splitlines())
+        if not contributor_emails:
+            contributor_emails.add(author_email)
+        for raw_email in contributor_emails:
+            add_contributor_email(contributors, raw_email)
+    return contributors
+
+
+def read_ignore_revisions(repository: Path) -> tuple[str, Path, set[str]]:
+    try:
+        ignore_text = run_git(repository, "show", f"HEAD:{CODE_HALF_LIFE_IGNORE_FILE}")
+    except subprocess.CalledProcessError:
+        ignore_text = ""
+    ignore_path = repository / CODE_HALF_LIFE_IGNORE_FILE
+    if ignore_text:
+        ignore_path.write_text(ignore_text, encoding="utf-8")
+    ignored_commits = {
+        line.strip()
+        for line in ignore_text.splitlines()
+        if line.strip() and not line.startswith("#")
+    }
+    return ignore_text, ignore_path, ignored_commits
+
+
 def create_code_history_data(  # noqa: C901
     repository: Path,
     generated_at: str,
@@ -1805,32 +2249,22 @@ def create_code_history_data(  # noqa: C901
     if not versions:
         raise CodeHistoryError
     labels = [*versions, MAIN_BRANCH_LABEL]
-    snapshot_indices_by_commit_sha: dict[str, list[int]] = collections.defaultdict(list)
-    for index, commit_sha in enumerate(snapshot_commit_shas):
-        snapshot_indices_by_commit_sha[commit_sha].append(index)
-
-    ignore_text = run_git(repository, "show", f"HEAD:{CODE_HALF_LIFE_IGNORE_FILE}")
-    ignore_path = repository / CODE_HALF_LIFE_IGNORE_FILE
-    ignore_path.write_text(ignore_text, encoding="utf-8")
-    ignore_digest = hashlib.sha256(ignore_text.encode("utf-8")).hexdigest()
-    ignored_commits = {
-        line.strip()
-        for line in ignore_text.splitlines()
-        if line.strip() and not line.startswith("#")
-    }
-
-    first_parent_commits = run_git(
-        repository, "rev-list", "--first-parent", "--reverse", "HEAD"
-    ).splitlines()
-    if not first_parent_commits:
+    history = get_first_parent_history(repository)
+    if not history:
         raise CodeHistoryError
-    head_sha = first_parent_commits[-1]
+    first_parent_commits = [commit_sha for commit_sha, _ in history]
     first_parent_positions = {
         commit_sha: index for index, commit_sha in enumerate(first_parent_commits)
     }
-    release_base_positions = [
-        first_parent_positions[commit_sha] for commit_sha in release_base_commit_shas
-    ]
+    head_sha = first_parent_commits[-1]
+    main_release_sha = get_main_release_commit(
+        repository, history, snapshot_commit_shas[-1]
+    )
+    ignore_text, ignore_path, ignored_commits = read_ignore_revisions(repository)
+    ignore_digest = hashlib.sha256(ignore_text.encode("utf-8")).hexdigest()
+    resolve_cohort = CohortResolver(
+        repository, versions, snapshot_commit_shas, main_release_sha
+    )
 
     resume = None
     if cached_state is not None:
@@ -1841,6 +2275,7 @@ def create_code_history_data(  # noqa: C901
             release_base_commit_shas,
             ignore_digest,
             first_parent_commits,
+            main_release_sha,
         )
         if resume is None:
             log("  Code history cache is incompatible, rebuilding full history...")
@@ -1851,362 +2286,100 @@ def create_code_history_data(  # noqa: C901
             )
     if resume is None:
         log("  Analyzing full django/django code history...")
-        replay_state: dict[str, typing.Any] = {
-            "file_origins": {},
-            "alive_line_counts": collections.Counter(),
-            "survival_line_counts": [[] for _ in versions],
-            "commit_cohort_by_sha": {},
-            "fallback_origin_cohorts": {},
-            "contributors_by_release": {label: set() for label in labels},
-            "current_release_index": 0,
-        }
-        start_after_sha: str | None = None
+        file_origins: dict[str, list[str | None]] = {}
+        alive_line_counts: collections.Counter[str] = collections.Counter()
+        initialize_file_origins(
+            repository,
+            versions,
+            snapshot_commit_shas,
+            file_origins,
+            alive_line_counts,
+        )
+        survival_line_counts: list[list[int]] = [[] for _ in versions]
+
+        def record_snapshot(release_index: int) -> None:
+            for cohort_index in range(release_index + 1):
+                if (
+                    len(survival_line_counts[cohort_index])
+                    != release_index - cohort_index
+                ):
+                    raise CodeHistoryError
+                survival_line_counts[cohort_index].append(
+                    alive_line_counts[versions[cohort_index]]
+                )
+
+        record_snapshot(0)
+        for release_index in range(1, len(versions)):
+            apply_tree_transition(
+                repository,
+                snapshot_commit_shas[release_index - 1],
+                snapshot_commit_shas[release_index],
+                file_origins,
+                alive_line_counts,
+                versions[release_index],
+                ignored_commits,
+                ignore_path,
+                resolve_cohort,
+            )
+            record_snapshot(release_index)
+        latest_tag_sha = snapshot_commit_shas[-1]
+        if main_release_sha is not None and main_release_sha != latest_tag_sha:
+            apply_tree_transition(
+                repository,
+                latest_tag_sha,
+                main_release_sha,
+                file_origins,
+                alive_line_counts,
+                PRE_RELEASE_LABEL,
+                ignored_commits,
+                ignore_path,
+                resolve_cohort,
+            )
+        main_start_ref = main_release_sha or latest_tag_sha
+        if main_start_ref != head_sha:
+            apply_tree_transition(
+                repository,
+                main_start_ref,
+                head_sha,
+                file_origins,
+                alive_line_counts,
+                MAIN_BRANCH_LABEL,
+                ignored_commits,
+                ignore_path,
+                resolve_cohort,
+            )
     else:
         replay_state, start_after_sha = resume
-
-    file_origins: dict[str, list[str | None]] = replay_state["file_origins"]
-    alive_line_counts: collections.Counter[str] = replay_state["alive_line_counts"]
-    survival_line_counts: list[list[int]] = replay_state["survival_line_counts"]
-    commit_cohort_by_sha: dict[str, str] = replay_state["commit_cohort_by_sha"]
-    fallback_origin_cohorts: dict[str, str] = replay_state["fallback_origin_cohorts"]
-    contributors_by_release: dict[str, set[str]] = replay_state[
-        "contributors_by_release"
-    ]
-    current_release_index = replay_state["current_release_index"]
-    current_release = (
-        versions[current_release_index]
-        if current_release_index < len(versions)
-        else MAIN_BRANCH_LABEL
-    )
-    pending_patches: list[tuple[str | None, str | None]] = []
-    current_commit_sha: str | None = None
-    current_ignored = False
-    in_patch = False
-    old_path: str | None = None
-    new_path: str | None = None
-    rename_from: str | None = None
-    rename_to: str | None = None
-    hunks: list[tuple[int, int, int, int]] = []
-
-    def capture_replay_state() -> dict[str, typing.Any]:
-        return {
-            "file_origins": {
-                path: list(origins) for path, origins in file_origins.items()
-            },
-            "alive_line_counts": alive_line_counts.copy(),
-            "survival_line_counts": [list(row) for row in survival_line_counts],
-            "commit_cohort_by_sha": dict(commit_cohort_by_sha),
-            "fallback_origin_cohorts": dict(fallback_origin_cohorts),
-            "contributors_by_release": {
-                version: set(emails)
-                for version, emails in contributors_by_release.items()
-            },
-            "current_release_index": current_release_index,
-        }
-
-    def remove_file(path: str) -> None:
-        old = file_origins.pop(path, None)
-        if old:
-            for origin in old:
-                if origin is not None:
-                    alive_line_counts[origin] -= 1
-
-    def add_file(path: str, origins: list[str | None]) -> None:
-        file_origins[path] = origins
-        for origin in origins:
-            if origin is not None:
-                alive_line_counts[origin] += 1
-
-    def record_snapshot(release_index: int) -> None:
-        for cohort_index in range(release_index + 1):
-            if len(survival_line_counts[cohort_index]) != release_index - cohort_index:
-                raise CodeHistoryError
-            survival_line_counts[cohort_index].append(
-                alive_line_counts[versions[cohort_index]]
-            )
-
-    def resolve_origin_cohort(commit_sha: str) -> str:
-        if commit_sha in commit_cohort_by_sha:
-            return commit_cohort_by_sha[commit_sha]
-        if commit_sha in fallback_origin_cohorts:
-            return fallback_origin_cohorts[commit_sha]
-        for version, base_commit_sha in zip(
-            versions, release_base_commit_shas, strict=True
-        ):
-            result = subprocess.run(  # noqa: S603
-                create_git_command(
-                    repository,
-                    "merge-base",
-                    "--is-ancestor",
-                    commit_sha,
-                    base_commit_sha,
-                ),
-                capture_output=True,
-                check=False,
-            )
-            if result.returncode == 0:
-                fallback_origin_cohorts[commit_sha] = version
-                return version
-        fallback_origin_cohorts[commit_sha] = MAIN_BRANCH_LABEL
-        return MAIN_BRANCH_LABEL
-
-    def blame_commit_shas(commit_sha: str, path: str) -> list[str]:
-        output = run_git(
-            repository,
-            "blame",
-            "--line-porcelain",
-            f"--ignore-revs-file={ignore_path}",
-            commit_sha,
-            "--",
-            path,
-        )
-        return [
-            match.group(1)
-            for line in output.splitlines()
-            if (match := GIT_BLAME_PATTERN.match(line))
-        ]
-
-    def blame_paths(commit_sha: str, paths: list[str]) -> dict[str, list[str | None]]:
-        workers = min(8, os.cpu_count() or 2)
-        with ThreadPoolExecutor(max_workers=workers) as executor:
-            results = list(
-                executor.map(lambda path: blame_commit_shas(commit_sha, path), paths)
-            )
-        return {
-            path: [
-                None if origin in ignored_commits else resolve_origin_cohort(origin)
-                for origin in origins
-            ]
-            for path, origins in zip(paths, results, strict=True)
-        }
-
-    def finalize_patch() -> None:  # noqa: C901
-        nonlocal old_path, new_path, rename_from, rename_to, hunks
-        if not in_patch:
-            return
-        resolved_old = old_path if old_path is not None else rename_from
-        resolved_new = new_path if new_path is not None else rename_to
-        if not is_django_python_path(resolved_old):
-            resolved_old = None
-        if not is_django_python_path(resolved_new):
-            resolved_new = None
-        if resolved_old is None and resolved_new is None:
-            return
-        if current_ignored:
-            pending_patches.append((resolved_old, resolved_new))
-            return
-        old_list = (
-            file_origins.pop(resolved_old, []) if resolved_old is not None else []
-        )
-        if hunks:
-            new_list: list[str | None] = []
-            cursor = 0
-            for old_start, old_count, _new_start, new_count in hunks:
-                position = old_start if old_count == 0 else old_start - 1
-                if position > cursor:
-                    new_list.extend(old_list[cursor:position])
-                if old_count:
-                    for origin in old_list[position : position + old_count]:
-                        if origin is not None:
-                            alive_line_counts[origin] -= 1
-                if new_count:
-                    new_list.extend([current_release] * new_count)
-                    alive_line_counts[current_release] += new_count
-                cursor = position + old_count
-            if cursor < len(old_list):
-                new_list.extend(old_list[cursor:])
-        else:
-            new_list = old_list
-        if resolved_new is not None:
-            file_origins[resolved_new] = new_list
-        elif not hunks:
-            for origin in old_list:
-                if origin is not None:
-                    alive_line_counts[origin] -= 1
-
-    def apply_ignored_commit() -> None:  # noqa: C901
-        if current_commit_sha is None:
-            raise CodeHistoryError
-        alive_before = alive_line_counts.copy()
-        patches = list(pending_patches)
-        pending_patches.clear()
-        new_paths: list[str] = []
-        for old, new in patches:
-            if old is not None and old in file_origins:
-                remove_file(old)
-            if new is not None and new not in new_paths:
-                new_paths.append(new)
-        blamed = blame_paths(current_commit_sha, new_paths)
-        for new in new_paths:
-            add_file(new, blamed[new])
-        for cohort, before in alive_before.items():
-            excess = alive_line_counts[cohort] - before
-            if excess <= 0:
-                continue
-            for path in new_paths:
-                origins = file_origins[path]
-                for origin_index, origin in enumerate(origins):
-                    if origin == cohort:
-                        origins[origin_index] = None
-                        alive_line_counts[cohort] -= 1
-                        excess -= 1
-                        if excess == 0:
-                            break
-                if excess == 0:
-                    break
-
-    def finish_commit() -> None:
-        nonlocal in_patch
-        if in_patch:
-            finalize_patch()
-            in_patch = False
-        if current_ignored:
-            apply_ignored_commit()
-
-    def advance_release(finished_commit_sha: str | None) -> None:
-        nonlocal current_release_index, current_release
-        if finished_commit_sha is None:
-            return
-        indices = snapshot_indices_by_commit_sha.get(finished_commit_sha)
-        if not indices:
-            return
-        for release_index in indices:
-            record_snapshot(release_index)
-        current_release_index = indices[-1] + 1
-        current_release = (
-            versions[current_release_index]
-            if current_release_index < len(versions)
-            else MAIN_BRANCH_LABEL
-        )
-
-    def collect_contributors(start_after_sha: str | None) -> None:
-        commit_range = [] if start_after_sha is None else [f"{start_after_sha}..HEAD"]
-        result = subprocess.run(  # noqa: S603
-            create_git_command(
+        file_origins = replay_state["file_origins"]
+        alive_line_counts = replay_state["alive_line_counts"]
+        survival_line_counts = replay_state["survival_line_counts"]
+        current_ref = start_after_sha
+        boundary_position = first_parent_positions.get(main_release_sha, -1)
+        if first_parent_positions[start_after_sha] < boundary_position:
+            apply_tree_transition(
                 repository,
-                "log",
-                "--first-parent",
-                "--reverse",
-                "--format=\x1eCOMMIT\x1f%H\x1f%aE\x1f%P",
-                *commit_range,
-            ),
-            check=True,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-        for line in result.stdout.split("\n"):
-            if not line.startswith("\x1eCOMMIT\x1f"):
-                continue
-            _, commit_sha, author_email, raw_parents = line.split("\x1f", 3)
-            release_index = bisect.bisect_left(
-                release_base_positions, first_parent_positions[commit_sha]
+                current_ref,
+                main_release_sha,
+                file_origins,
+                alive_line_counts,
+                PRE_RELEASE_LABEL,
+                ignored_commits,
+                ignore_path,
+                resolve_cohort,
             )
-            release_version = (
-                versions[release_index]
-                if release_index < len(versions)
-                else MAIN_BRANCH_LABEL
-            )
-            parent_shas = raw_parents.split()
-            contributor_emails: set[str] = set()
-            if len(parent_shas) > 1:
-                for parent_sha in parent_shas[1:]:
-                    side_result = subprocess.run(  # noqa: S603
-                        create_git_command(
-                            repository,
-                            "log",
-                            "--format=%aE",
-                            f"{parent_shas[0]}..{parent_sha}",
-                        ),
-                        check=True,
-                        capture_output=True,
-                        text=True,
-                        encoding="utf-8",
-                        errors="replace",
-                    )
-                    contributor_emails.update(side_result.stdout.splitlines())
-            if not contributor_emails:
-                contributor_emails.add(author_email)
-            for raw_email in contributor_emails:
-                email = clean_contributor_email(raw_email)
-                if email and not is_bot(email.partition("@")[0]):
-                    contributors_by_release[release_version].add(email)
-
-    if start_after_sha != head_sha:
-        collect_contributors(start_after_sha)
-        commit_range = [] if start_after_sha is None else [f"{start_after_sha}..HEAD"]
-        process = subprocess.Popen(  # noqa: S603
-            create_git_command(
+            current_ref = main_release_sha
+        if current_ref != head_sha:
+            apply_tree_transition(
                 repository,
-                "log",
-                "--first-parent",
-                "--reverse",
-                "-p",
-                "--unified=0",
-                "-M",
-                "--format=\x1eCOMMIT %H %ct",
-                *commit_range,
-                "--",
-                CODE_HALF_LIFE_PATHSPEC,
-            ),
-            stdout=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-        if process.stdout is None:
-            raise CodeHistoryError
-        try:
-            for raw_line in process.stdout:
-                line = raw_line.rstrip("\n")
-                if line.startswith("\x1eCOMMIT "):
-                    finish_commit()
-                    advance_release(current_commit_sha)
-                    parts = line.split()
-                    current_commit_sha = parts[1]
-                    commit_cohort_by_sha[current_commit_sha] = current_release
-                    current_ignored = current_commit_sha in ignored_commits
-                    in_patch = False
-                    continue
-                if line.startswith("diff --git "):
-                    if in_patch:
-                        finalize_patch()
-                    in_patch = True
-                    old_path = new_path = rename_from = rename_to = None
-                    hunks = []
-                    continue
-                if not in_patch:
-                    continue
-                if line.startswith("rename from "):
-                    rename_from = parse_git_path(line[len("rename from ") :])
-                elif line.startswith("rename to "):
-                    rename_to = parse_git_path(line[len("rename to ") :])
-                elif line.startswith("--- "):
-                    old_path = parse_git_path(line[4:])
-                elif line.startswith("+++ "):
-                    new_path = parse_git_path(line[4:])
-                elif line.startswith("@@"):
-                    match = GIT_HUNK_PATTERN.match(line)
-                    if not match:
-                        raise CodeHistoryError
-                    old_start, old_count, new_start, new_count = match.groups()
-                    hunks.append(
-                        (
-                            int(old_start),
-                            int(old_count) if old_count is not None else 1,
-                            int(new_start),
-                            int(new_count) if new_count is not None else 1,
-                        )
-                    )
-        finally:
-            process.stdout.close()
-            returncode = process.wait()
-        if returncode != 0:
-            raise CodeHistoryError
-        finish_commit()
-        advance_release(current_commit_sha)
-        current_ignored = False
+                current_ref,
+                head_sha,
+                file_origins,
+                alive_line_counts,
+                MAIN_BRANCH_LABEL,
+                ignored_commits,
+                ignore_path,
+                resolve_cohort,
+            )
 
     shipped_kloc: list[float] = []
     survival_kloc: list[list[float | None]] = []
@@ -2248,12 +2421,18 @@ def create_code_history_data(  # noqa: C901
         },
     }
 
+    contributors_by_release = collect_release_contributors(
+        repository, versions, snapshot_commit_shas
+    )
+    contributors_by_release[MAIN_BRANCH_LABEL] = collect_main_contributors(
+        repository, main_release_sha
+    )
     release_contributor_counts = [
         len(contributors_by_release[label]) for label in labels
     ]
     continuing_contributor_counts: list[list[int | None]] = []
     for release_index, release_label in enumerate(labels):
-        row: list[int | None] = [None] * len(labels)
+        row = [None] * len(labels)
         release_contributors = contributors_by_release[release_label]
         for later_release_index in range(release_index, len(labels)):
             row[later_release_index] = len(
@@ -2285,7 +2464,12 @@ def create_code_history_data(  # noqa: C901
         versions=versions,
         snapshot_commit_shas=snapshot_commit_shas,
         release_base_commit_shas=release_base_commit_shas,
-        replay_state=capture_replay_state(),
+        replay_state={
+            "file_origins": file_origins,
+            "alive_line_counts": alive_line_counts,
+            "survival_line_counts": survival_line_counts,
+        },
+        main_release_sha=main_release_sha,
     )
     return code_half_life_payload, contributor_tenure_payload, cache_payload
 

@@ -24,7 +24,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 
 - GitHub REST API for repositories, issues, and pull requests.
 - GitHub GraphQL API for django/django version tags, release dates, and pull request reviews.
-- The dashboard uses django/django git history and feature release tags for code shipments and line survival in Python files under django/. It uses the same history for contributor activity across all files. Main shows unreleased changes after the latest feature release. The code half-life chart excludes formatting-only revisions in `.git-blame-ignore-revs` from line survival.
+- The dashboard uses django/django git history and final feature release tags for code shipments and line survival in Python files under django/. Release snapshots use the final release tag tree. It uses the same history for contributor activity across all files. Main shows changes on main after the latest final feature release. The code half-life chart excludes formatting-only revisions in `.git-blame-ignore-revs` from line survival.
 - Django Trac CSV export at https://code.djangoproject.com/query.
 - Public Django New Features project board at https://github.com/orgs/django/projects/24.
 - DEP stage directories in django/deps.

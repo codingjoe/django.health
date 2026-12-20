@@ -376,6 +376,138 @@ class TestCreateResolutionScatter:
         assert points == []
 
 
+class TestParseTracKeywords:
+    def test_parse_trac_keywords__split_on_commas_and_whitespace(self):
+        assert update_data.parse_trac_keywords(" admin, security\tfoo  bar, , ") == [
+            "admin",
+            "security",
+            "foo",
+            "bar",
+        ]
+
+    def test_parse_trac_keywords__drop_empty_entries(self):
+        assert update_data.parse_trac_keywords(" , ") == []
+
+
+class TestCountTracKeywords:
+    def test_count_trac_keywords__combine_case_variants_and_keep_spelling(self):
+        items = [
+            {"keywords": "admin, not-security oracle, CompositePrimaryKey"},
+            {"keywords": "Admin  oracle,Oracle"},
+            {"keywords": "accessibility, ,"},
+            {"keywords": "accessibility"},
+        ]
+
+        assert update_data.count_trac_keywords(items) == [
+            {"keyword": "oracle", "count": 3},
+            {"keyword": "admin", "count": 2},
+            {"keyword": "accessibility", "count": 2},
+            {"keyword": "not-security", "count": 1},
+            {"keyword": "CompositePrimaryKey", "count": 1},
+        ]
+
+    def test_count_trac_keywords__limit_to_twelve(self):
+        items = [{"keywords": " ".join(f"keyword{index}" for index in range(15))}]
+
+        assert len(update_data.count_trac_keywords(items)) == 12
+
+
+class TestCleanTracType:
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("Bug", "Bug"),
+            ("defect", "Bug"),
+            ("défaut", "Bug"),
+            ("Défaut", "Bug"),
+            ("bug / defect", "Bug"),
+            ("New feature", "New feature"),
+            ("enhancement", "New feature"),
+            ("Cleanup/optimization", "Cleanup/optimization"),
+            ("task", "Cleanup/optimization"),
+            ("Uncategorized", "Uncategorized"),
+            ("", "Uncategorized"),
+            ("Other", "Other"),
+        ],
+    )
+    def test_clean_trac_type__map_legacy_values(self, value, expected):
+        assert update_data.clean_trac_type(value) == expected
+
+
+class TestCreateTracData:
+    @staticmethod
+    def create_ticket_row(
+        ticket_id: int,
+        *,
+        status: str = "new",
+        ticket_type: str = "Bug",
+        keywords: str = "",
+        modified: str = "Jan 02, 2026, 12:00:00 PM",
+    ) -> dict[str, str]:
+        return {
+            "id": str(ticket_id),
+            "Created": "Jan 01, 2026, 12:00:00 PM",
+            "Modified": modified,
+            "Status": status,
+            "Resolution": "fixed" if status == "closed" else "",
+            "Type": ticket_type,
+            "Has patch": "0",
+            "Patch needs improvement": "0",
+            "Needs tests": "0",
+            "Needs documentation": "0",
+            "Easy pickings": "0",
+            "Owner": "owner",
+            "Reporter": "reporter",
+            "Component": "Core (Other)",
+            "Severity": "Normal",
+            "Keywords": keywords,
+            "Triage Stage": "Unreviewed",
+            "Version": "5.2",
+            "Summary": "Example",
+        }
+
+    def test_create_trac_data__count_keywords_and_map_types(self):
+        data = update_data.create_trac_data(
+            [
+                self.create_ticket_row(
+                    1, ticket_type="défaut", keywords="admin, oracle"
+                ),
+                self.create_ticket_row(
+                    2, ticket_type="defect", keywords="Admin Oracle"
+                ),
+                self.create_ticket_row(
+                    3,
+                    ticket_type="Cleanup/optimization",
+                    keywords="accessibility admin",
+                ),
+            ],
+            [
+                self.create_ticket_row(
+                    4,
+                    status="closed",
+                    ticket_type="défaut",
+                    modified="Dec 15, 2026, 12:00:00 PM",
+                ),
+                self.create_ticket_row(
+                    5,
+                    status="closed",
+                    modified="Aug 01, 2026, 12:00:00 PM",
+                ),
+            ],
+            dt.date(2026, 12, 20),
+        )
+
+        assert data["summary"]["open_top_keywords"] == [
+            {"keyword": "admin", "count": 3},
+            {"keyword": "oracle", "count": 2},
+            {"keyword": "accessibility", "count": 1},
+        ]
+        assert data["summary"]["open_by_type"] == {
+            "Bug": 2,
+            "Cleanup/optimization": 1,
+        }
+
+
 class CodeHistoryRepository:
     def __init__(self, path):
         self.path = path

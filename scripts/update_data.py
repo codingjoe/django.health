@@ -337,6 +337,7 @@ query($login: String!, $cursor: String!) {
 TRAC_TYPE_NAMES = {
     "bug": "Bug",
     "defect": "Bug",
+    "défaut": "Bug",
     "bug / defect": "Bug",
     "new feature": "New feature",
     "enhancement": "New feature",
@@ -668,6 +669,31 @@ def classify_ai(body: str | None, labels: Iterable[str] = ()) -> str:
 def clean_trac_type(value: str | None) -> str:
     raw = (value or "").strip()
     return TRAC_TYPE_NAMES.get(raw.lower(), raw or "Uncategorized")
+
+
+def parse_trac_keywords(value: str) -> list[str]:
+    return value.replace(",", " ").split()
+
+
+def count_trac_keywords(
+    items: Iterable[dict[str, typing.Any]],
+) -> list[dict[str, typing.Any]]:
+    keyword_counts: collections.Counter[str] = collections.Counter()
+    keyword_spellings: dict[str, collections.Counter[str]] = collections.defaultdict(
+        collections.Counter
+    )
+    for item in items:
+        for keyword in parse_trac_keywords(item["keywords"]):
+            normalized_keyword = keyword.casefold()
+            keyword_counts[normalized_keyword] += 1
+            keyword_spellings[normalized_keyword][keyword] += 1
+    return [
+        {
+            "keyword": keyword_spellings[normalized_keyword].most_common(1)[0][0],
+            "count": count,
+        }
+        for normalized_keyword, count in keyword_counts.most_common(12)
+    ]
 
 
 def clean_person(value: str | None) -> str | None:
@@ -2917,16 +2943,7 @@ def create_trac_data(  # noqa: C901
             item["component"] for item in open_items
         ).most_common(12)
     ]
-    keyword_counts = collections.Counter(
-        keyword.strip()
-        for item in open_items
-        for keyword in item["keywords"].split(",")
-        if keyword.strip()
-    )
-    open_keywords = [
-        {"keyword": name, "count": count}
-        for name, count in keyword_counts.most_common(12)
-    ]
+    open_keywords = count_trac_keywords(open_items)
 
     queue_counts = {
         "unreviewed": 0,

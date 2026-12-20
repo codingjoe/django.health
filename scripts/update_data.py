@@ -33,7 +33,7 @@ CODE_HALF_LIFE_REPOSITORY = "https://github.com/django/django.git"
 CODE_HALF_LIFE_PATHSPEC = ":(glob)django/**/*.py"
 CODE_HALF_LIFE_IGNORE_FILE = ".git-blame-ignore-revs"
 MAIN_BRANCH_LABEL = "main"
-PRE_RELEASE_LABEL = "pre-release"
+PENDING_RELEASE_LABEL = "pending"
 CACHE_SCHEMA_VERSION = 1
 CODE_HISTORY_SCHEMA_VERSION = 5
 CACHE_DIRECTORY_ENVIRONMENT_VARIABLE = "DJANGO_HEALTH_CACHE_DIR"
@@ -1618,7 +1618,7 @@ def get_first_parent_history(repository: Path) -> list[tuple[str, int]]:
     return history
 
 
-def get_main_release_commit(
+def get_main_release_boundary_commit(
     repository: Path,
     history: list[tuple[str, int]],
     latest_tag_commit_sha: str,
@@ -1764,7 +1764,7 @@ def apply_diff_patches(  # noqa: C901
                     alive_line_counts[origin] -= 1
 
 
-def apply_raw_tree_diff(
+def apply_tree_diff(
     repository: Path,
     previous_ref: str,
     current_ref: str,
@@ -1861,16 +1861,16 @@ def apply_ignored_commit(  # noqa: C901
                     alive_line_counts[origin] -= 1
         if resolved_new is not None and resolved_new not in new_paths:
             new_paths.append(resolved_new)
-    blamed = blame_paths(repository, ignore_path, commit_ref, new_paths)
+    blame_by_path = blame_paths(repository, ignore_path, commit_ref, new_paths)
     for path in new_paths:
-        origins = [resolve_cohort(commit_sha) for commit_sha in blamed[path]]
+        origins = [resolve_cohort(commit_sha) for commit_sha in blame_by_path[path]]
         file_origins[path] = origins
         for origin in origins:
             if origin is not None:
                 alive_line_counts[origin] += 1
     for cohort in list(alive_line_counts):
-        excess = alive_line_counts[cohort] - alive_before.get(cohort, 0)
-        if excess <= 0:
+        excess_count = alive_line_counts[cohort] - alive_before.get(cohort, 0)
+        if excess_count <= 0:
             continue
         for path in new_paths:
             origins = file_origins[path]
@@ -1878,10 +1878,10 @@ def apply_ignored_commit(  # noqa: C901
                 if origin == cohort:
                     origins[origin_index] = None
                     alive_line_counts[cohort] -= 1
-                    excess -= 1
-                    if excess == 0:
+                    excess_count -= 1
+                    if excess_count == 0:
                         break
-            if excess == 0:
+            if excess_count == 0:
                 break
 
 
@@ -1912,7 +1912,7 @@ def apply_tree_transition(
     current_start_ref = previous_ref
     for commit_sha in ignored_in_range:
         parent_ref = f"{commit_sha}^1"
-        apply_raw_tree_diff(
+        apply_tree_diff(
             repository,
             current_start_ref,
             parent_ref,
@@ -1930,7 +1930,7 @@ def apply_tree_transition(
             resolve_cohort,
         )
         current_start_ref = commit_sha
-    apply_raw_tree_diff(
+    apply_tree_diff(
         repository,
         current_start_ref,
         current_ref,
@@ -1946,12 +1946,12 @@ class CohortResolver:
         repository: Path,
         versions: list[str],
         snapshot_commit_shas: list[str],
-        main_release_sha: str | None,
+        main_release_boundary_sha: str | None,
     ) -> None:
         self.repository = repository
         self.versions = versions
         self.snapshot_commit_shas = snapshot_commit_shas
-        self.main_release_sha = main_release_sha
+        self.main_release_boundary_sha = main_release_boundary_sha
         self.release_cohorts: dict[str, str] | None = None
         self.pre_release_commits: set[str] = set()
 
@@ -1972,17 +1972,17 @@ class CohortResolver:
                 ).splitlines():
                     self.release_cohorts.setdefault(release_commit_sha, version)
                 previous_tag_sha = tag_sha
-            if self.main_release_sha is not None:
+            if self.main_release_boundary_sha is not None:
                 self.pre_release_commits = set(
                     run_git(
-                        self.repository, "rev-list", self.main_release_sha
+                        self.repository, "rev-list", self.main_release_boundary_sha
                     ).splitlines()
                 )
         cohort = self.release_cohorts.get(commit_sha)
         if cohort is not None:
             return cohort
         if commit_sha in self.pre_release_commits:
-            return PRE_RELEASE_LABEL
+            return PENDING_RELEASE_LABEL
         return MAIN_BRANCH_LABEL
 
 
@@ -2034,7 +2034,7 @@ def create_code_history_state(
     snapshot_commit_shas: list[str],
     release_base_commit_shas: list[str],
     replay_state: dict[str, typing.Any],
-    main_release_sha: str | None = None,
+    main_release_boundary_sha: str | None = None,
 ) -> dict[str, typing.Any]:
     return {
         "version": CODE_HISTORY_SCHEMA_VERSION,
@@ -2043,7 +2043,7 @@ def create_code_history_state(
         "versions": list(versions),
         "snapshot_commit_shas": list(snapshot_commit_shas),
         "release_base_commit_shas": list(release_base_commit_shas),
-        "main_release_sha": main_release_sha,
+        "main_release_boundary_sha": main_release_boundary_sha,
         "replay": serialize_replay_state(replay_state),
     }
 
@@ -2055,7 +2055,7 @@ def resume_code_history(  # noqa: C901
     release_base_commit_shas: list[str],
     ignore_digest: str,
     first_parent_commits: list[str],
-    main_release_sha: str | None = None,
+    main_release_boundary_sha: str | None = None,
 ) -> tuple[dict[str, typing.Any], str] | None:
     try:
         if cached_state["ignore_digest"] != ignore_digest:
@@ -2067,7 +2067,7 @@ def resume_code_history(  # noqa: C901
             return None
         if release_base_commit_shas != cached_state["release_base_commit_shas"]:
             return None
-        if cached_state.get("main_release_sha") != main_release_sha:
+        if cached_state.get("main_release_boundary_sha") != main_release_boundary_sha:
             return None
         commit_positions = {
             commit_sha: index for index, commit_sha in enumerate(first_parent_commits)
@@ -2257,13 +2257,13 @@ def create_code_history_data(  # noqa: C901
         commit_sha: index for index, commit_sha in enumerate(first_parent_commits)
     }
     head_sha = first_parent_commits[-1]
-    main_release_sha = get_main_release_commit(
+    main_release_boundary_sha = get_main_release_boundary_commit(
         repository, history, snapshot_commit_shas[-1]
     )
     ignore_text, ignore_path, ignored_commits = read_ignore_revisions(repository)
     ignore_digest = hashlib.sha256(ignore_text.encode("utf-8")).hexdigest()
     resolve_cohort = CohortResolver(
-        repository, versions, snapshot_commit_shas, main_release_sha
+        repository, versions, snapshot_commit_shas, main_release_boundary_sha
     )
 
     resume = None
@@ -2275,7 +2275,7 @@ def create_code_history_data(  # noqa: C901
             release_base_commit_shas,
             ignore_digest,
             first_parent_commits,
-            main_release_sha,
+            main_release_boundary_sha,
         )
         if resume is None:
             log("  Code history cache is incompatible, rebuilding full history...")
@@ -2323,19 +2323,22 @@ def create_code_history_data(  # noqa: C901
             )
             record_snapshot(release_index)
         latest_tag_sha = snapshot_commit_shas[-1]
-        if main_release_sha is not None and main_release_sha != latest_tag_sha:
+        if (
+            main_release_boundary_sha is not None
+            and main_release_boundary_sha != latest_tag_sha
+        ):
             apply_tree_transition(
                 repository,
                 latest_tag_sha,
-                main_release_sha,
+                main_release_boundary_sha,
                 file_origins,
                 alive_line_counts,
-                PRE_RELEASE_LABEL,
+                PENDING_RELEASE_LABEL,
                 ignored_commits,
                 ignore_path,
                 resolve_cohort,
             )
-        main_start_ref = main_release_sha or latest_tag_sha
+        main_start_ref = main_release_boundary_sha or latest_tag_sha
         if main_start_ref != head_sha:
             apply_tree_transition(
                 repository,
@@ -2354,20 +2357,20 @@ def create_code_history_data(  # noqa: C901
         alive_line_counts = replay_state["alive_line_counts"]
         survival_line_counts = replay_state["survival_line_counts"]
         current_ref = start_after_sha
-        boundary_position = first_parent_positions.get(main_release_sha, -1)
+        boundary_position = first_parent_positions.get(main_release_boundary_sha, -1)
         if first_parent_positions[start_after_sha] < boundary_position:
             apply_tree_transition(
                 repository,
                 current_ref,
-                main_release_sha,
+                main_release_boundary_sha,
                 file_origins,
                 alive_line_counts,
-                PRE_RELEASE_LABEL,
+                PENDING_RELEASE_LABEL,
                 ignored_commits,
                 ignore_path,
                 resolve_cohort,
             )
-            current_ref = main_release_sha
+            current_ref = main_release_boundary_sha
         if current_ref != head_sha:
             apply_tree_transition(
                 repository,
@@ -2425,7 +2428,7 @@ def create_code_history_data(  # noqa: C901
         repository, versions, snapshot_commit_shas
     )
     contributors_by_release[MAIN_BRANCH_LABEL] = collect_main_contributors(
-        repository, main_release_sha
+        repository, main_release_boundary_sha
     )
     release_contributor_counts = [
         len(contributors_by_release[label]) for label in labels
@@ -2469,7 +2472,7 @@ def create_code_history_data(  # noqa: C901
             "alive_line_counts": alive_line_counts,
             "survival_line_counts": survival_line_counts,
         },
-        main_release_sha=main_release_sha,
+        main_release_boundary_sha=main_release_boundary_sha,
     )
     return code_half_life_payload, contributor_tenure_payload, cache_payload
 

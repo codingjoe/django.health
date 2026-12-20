@@ -296,7 +296,9 @@ class CodeHistoryRepository:
             env=self.environment,
         ).stdout.strip()
 
-    def commit(self, content, message, *, date, author, file_path="django/app.py"):
+    def commit(
+        self, content, message, *, committed_at, author, file_path="django/app.py"
+    ):
         target = self.path / file_path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
@@ -304,8 +306,8 @@ class CodeHistoryRepository:
         environment = self.environment.copy()
         environment.update(
             {
-                "GIT_AUTHOR_DATE": date,
-                "GIT_COMMITTER_DATE": date,
+                "GIT_AUTHOR_DATE": committed_at,
+                "GIT_COMMITTER_DATE": committed_at,
                 "GIT_AUTHOR_NAME": author,
                 "GIT_AUTHOR_EMAIL": f"{author.lower().replace(' ', '.')}@example.com",
                 "GIT_COMMITTER_NAME": author,
@@ -329,14 +331,14 @@ class TestCreateCodeHistoryData:
         release_1_0 = repository.commit(
             "first = 1\nsecond = 2\n",
             "Django 1.0",
-            date="2024-01-01T00:00:00Z",
+            committed_at="2024-01-01T00:00:00Z",
             author="First Author",
         )
         repository.run("tag", "1.0")
         repository.commit(
             "first = 1\nsecond = 2\nfeature = 3\n",
             "Add 1.1 feature",
-            date="2024-02-01T00:00:00Z",
+            committed_at="2024-02-01T00:00:00Z",
             author="Feature Author",
         )
         repository.run("branch", "stable/1.1.x")
@@ -344,7 +346,7 @@ class TestCreateCodeHistoryData:
         release_1_1 = repository.commit(
             "first = 1\nsecond = 2\nfeature = 3\nfix = 4\n",
             "Fix 1.1 issue",
-            date="2024-04-01T00:00:00Z",
+            committed_at="2024-04-01T00:00:00Z",
             author="Fix Author",
         )
         repository.run("tag", "1.1")
@@ -354,13 +356,13 @@ class TestCreateCodeHistoryData:
         repository.commit(
             "first = 1\nsecond = 2\nfeature = 3\nfix = 4\npre = 5\n",
             "Start next release",
-            date="2024-03-01T00:00:00Z",
+            committed_at="2024-03-01T00:00:00Z",
             author="Pre Author",
         )
         repository.commit(
             "first = 1\nsecond = 2\nfeature = 3\nfix = 4\npre = 5\npost = 6\n",
             "Post release work",
-            date="2024-05-01T00:00:00Z",
+            committed_at="2024-05-01T00:00:00Z",
             author="Post Author",
         )
         return repository, release_1_0, release_1_1
@@ -377,10 +379,8 @@ class TestCreateCodeHistoryData:
         assert snapshot_commit_shas == [release_1_0, release_1_1]
         assert release_base_commit_shas != snapshot_commit_shas
 
-        code_half_life, contributor_tenure, _cache = (
-            update_data.create_code_history_data(
-                repository.path, "2026-01-01T00:00:00Z"
-            )
+        code_half_life, contributor_tenure, _ = update_data.create_code_history_data(
+            repository.path, "2026-01-01T00:00:00Z"
         )
         assert code_half_life["shipped_kloc"] == [0.002, 0.002, 0.001]
         assert code_half_life["survival_kloc"] == [
@@ -398,7 +398,7 @@ class TestCreateCodeHistoryData:
         repository.commit(
             "first = 1\nsecond = 2\nfeature = 3\nfix = 4\npre = 5\npost = 6\nlater = 7\n",
             "Later post release work",
-            date="2024-06-01T00:00:00Z",
+            committed_at="2024-06-01T00:00:00Z",
             author="Later Author",
         )
 
@@ -420,26 +420,26 @@ class TestCreateCodeHistoryData:
         repository.commit(
             "first = 1\nsecond = 2\n",
             "Django 1.0",
-            date="2024-01-01T00:00:00Z",
+            committed_at="2024-01-01T00:00:00Z",
             author="First Author",
         )
         repository.run("tag", "1.0")
         repository.commit(
             "first = 1\nsecond = 2\nfeature = 3\n",
             "Add 1.1 feature",
-            date="2024-02-01T00:00:00Z",
+            committed_at="2024-02-01T00:00:00Z",
             author="Feature Author",
         )
         formatting_commit = repository.commit(
             "first = 1\nsecond = 2\nsecond_details = 20\nfeature = 3\n",
             "Format code",
-            date="2024-02-15T00:00:00Z",
+            committed_at="2024-02-15T00:00:00Z",
             author="Format Author",
         )
         repository.commit(
             formatting_commit + "\n",
             "Ignore formatting revision",
-            date="2024-02-16T00:00:00Z",
+            committed_at="2024-02-16T00:00:00Z",
             author="Ignore Author",
             file_path=".git-blame-ignore-revs",
         )

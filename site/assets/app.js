@@ -149,8 +149,8 @@ const DATA_NOTES = {
     "Matches fixed Trac tickets to merged django/django pull requests. The match uses an explicit Fixed #N or Fixes #N reference in the pull request title.",
     "Each ticket appears once. When multiple main-branch pull requests reference the same ticket, the chart uses the latest merged pull request.",
     "The chart uses the merge date for the 2-year window. It excludes backports, reverts, refs, and follow-up pull requests. It excludes bots.",
-    "Ticket age runs from Trac creation to last modification. The CSV export has no exact closure event, so edits after closure make ticket age longer than the time to closure. Ticket #36052 and ticket #35444 are examples.",
-    "The chart sets a minimum ticket age of 1 hour so every point appears on the log scale.",
+    "Ticket age is the time from Trac creation to last modification. The CSV export has no exact closure event. As a result, edits after closure make ticket age longer than the time to closure. Ticket #36052 and ticket #35444 are examples.",
+    "The chart uses a minimum ticket age of 1 hour. The log scale cannot show a ticket age of zero.",
     "Lines of code count additions and deletions in the pull request. The chart excludes pull requests with zero line changes. Both axes use a log scale.",
   ],
   "chart-funding-history": [

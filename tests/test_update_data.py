@@ -404,12 +404,12 @@ class TestCreateTicketAgeScatter:
         self, create_closed_ticket_row, create_pull_request_metric
     ):
         """
-        Document ticket age skew for tickets #36052 and #35444.
+        Document post-closure edits that increase ticket age for tickets #36052 and #35444.
 
-        Ticket #36052 closed on 2025-01-03 after creation on 2025-01-01, but
-        Trac Modified is 2025-05-06. Ticket #35444 closed on 2025-03-03 after
-        creation on 2024-05-11, but Trac Modified is 2026-02-10. The proxy
-        counts these post-closure edits as ticket age.
+        Ticket #36052 closed on 2025-01-03 after creation on 2025-01-01. Trac
+        Modified is 2025-05-06. Ticket #35444 closed on 2025-03-03 after
+        creation on 2024-05-11. Trac Modified is 2026-02-10. The proxy counts
+        these edits as ticket age.
         """
         points = update_data.create_ticket_age_scatter(
             [

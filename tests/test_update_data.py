@@ -1,3 +1,4 @@
+import collections
 import datetime as dt
 import json
 import os
@@ -376,6 +377,220 @@ class TestCreateResolutionScatter:
         assert points == []
 
 
+class TestParseTracKeywords:
+    def test_parse_trac_keywords__split_on_commas_and_whitespace(self):
+        assert update_data.parse_trac_keywords(" admin, security\tfoo  bar, , ") == [
+            "admin",
+            "security",
+            "foo",
+            "bar",
+        ]
+
+    def test_parse_trac_keywords__drop_empty_entries(self):
+        assert update_data.parse_trac_keywords(" , ") == []
+
+
+class TestCountTracKeywords:
+    def test_count_trac_keywords__combine_case_variants_and_keep_spelling(self):
+        items = [
+            {"keywords": "admin, not-security oracle, CompositePrimaryKey"},
+            {"keywords": "Admin  oracle,Oracle"},
+            {"keywords": "accessibility, ,"},
+            {"keywords": "accessibility"},
+        ]
+
+        assert update_data.count_trac_keywords(items) == [
+            {"keyword": "oracle", "count": 3},
+            {"keyword": "admin", "count": 2},
+            {"keyword": "accessibility", "count": 2},
+            {"keyword": "not-security", "count": 1},
+            {"keyword": "CompositePrimaryKey", "count": 1},
+        ]
+
+    def test_count_trac_keywords__limit_to_twelve(self):
+        items = [{"keywords": " ".join(f"keyword{index}" for index in range(15))}]
+
+        assert len(update_data.count_trac_keywords(items)) == 12
+
+
+class TestCleanTracType:
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("Bug", "Bug"),
+            ("defect", "Bug"),
+            ("défaut", "Bug"),
+            ("Défaut", "Bug"),
+            ("bug / defect", "Bug"),
+            ("New feature", "New feature"),
+            ("enhancement", "New feature"),
+            ("Cleanup/optimization", "Cleanup/optimization"),
+            ("task", "Cleanup/optimization"),
+            ("Uncategorized", "Uncategorized"),
+            ("", "Uncategorized"),
+            ("Other", "Other"),
+            ("legacy value", "legacy value"),
+        ],
+    )
+    def test_clean_trac_type__map_legacy_values(self, value, expected):
+        assert update_data.clean_trac_type(value) == expected
+
+
+class TestCreateTracData:
+    @staticmethod
+    def create_ticket_row(
+        ticket_id: int,
+        *,
+        status: str = "new",
+        ticket_type: str = "Bug",
+        keywords: str = "",
+        created: str = "Jan 01, 2026, 12:00:00 PM",
+        modified: str = "Jan 02, 2026, 12:00:00 PM",
+        resolution: str | None = None,
+    ) -> dict[str, str]:
+        return {
+            "id": str(ticket_id),
+            "Created": created,
+            "Modified": modified,
+            "Status": status,
+            "Resolution": resolution
+            if resolution is not None
+            else ("fixed" if status == "closed" else ""),
+            "Type": ticket_type,
+            "Has patch": "0",
+            "Patch needs improvement": "0",
+            "Needs tests": "0",
+            "Needs documentation": "0",
+            "Easy pickings": "0",
+            "Owner": "owner",
+            "Reporter": "reporter",
+            "Component": "Core (Other)",
+            "Severity": "Normal",
+            "Keywords": keywords,
+            "Triage Stage": "Unreviewed",
+            "Version": "5.2",
+            "Summary": "Example",
+        }
+
+    def test_create_trac_data__count_keywords_and_map_types(self):
+        data = update_data.create_trac_data(
+            [
+                self.create_ticket_row(
+                    1, ticket_type="défaut", keywords="admin, oracle"
+                ),
+                self.create_ticket_row(
+                    2, ticket_type="defect", keywords="Admin Oracle"
+                ),
+                self.create_ticket_row(
+                    3,
+                    ticket_type="Cleanup/optimization",
+                    keywords="accessibility admin",
+                ),
+            ],
+            [
+                self.create_ticket_row(
+                    4,
+                    status="closed",
+                    ticket_type="défaut",
+                    modified="Dec 15, 2026, 12:00:00 PM",
+                ),
+                self.create_ticket_row(
+                    5,
+                    status="closed",
+                    modified="Aug 01, 2026, 12:00:00 PM",
+                ),
+            ],
+            dt.date(2026, 12, 20),
+        )
+
+        assert data["summary"]["open_top_keywords"] == [
+            {"keyword": "admin", "count": 3},
+            {"keyword": "oracle", "count": 2},
+            {"keyword": "accessibility", "count": 1},
+        ]
+        assert data["summary"]["open_by_type"] == {
+            "Bug": 2,
+            "Cleanup/optimization": 1,
+        }
+
+    TODAY = dt.date(2026, 3, 10)
+
+    def test_create_trac_data__count_not_security_tickets(self):
+        data = update_data.create_trac_data(
+            [
+                self.create_ticket_row(
+                    1,
+                    created="Jan 10, 2026, 12:00:00 PM",
+                    modified="Jan 10, 2026, 12:00:00 PM",
+                    keywords="not-security, security",
+                ),
+                self.create_ticket_row(
+                    2,
+                    created="Jan 11, 2026, 12:00:00 PM",
+                    modified="Jan 11, 2026, 12:00:00 PM",
+                    keywords="SECURITY",
+                ),
+            ],
+            [
+                self.create_ticket_row(
+                    3,
+                    created="Dec 20, 2025, 12:00:00 PM",
+                    modified="Feb 10, 2026, 12:00:00 PM",
+                    status="closed",
+                    resolution="fixed",
+                    keywords="Hardening, not-security",
+                ),
+                self.create_ticket_row(
+                    4,
+                    created="Jan 05, 2026, 12:00:00 PM",
+                    modified="Mar 05, 2026, 12:00:00 PM",
+                    status="closed",
+                    resolution="wontfix",
+                    keywords="not-security",
+                ),
+                self.create_ticket_row(
+                    5,
+                    created="Jan 06, 2026, 12:00:00 PM",
+                    modified="Mar 06, 2026, 12:00:00 PM",
+                    status="closed",
+                    resolution="fixed",
+                    keywords="databasecache",
+                ),
+                self.create_ticket_row(
+                    6,
+                    created="Dec 01, 2025, 12:00:00 PM",
+                    modified="Dec 05, 2025, 12:00:00 PM",
+                    status="closed",
+                    resolution="fixed",
+                ),
+            ],
+            self.TODAY,
+        )
+
+        assert data["not_security"]["summary"] == {
+            "total": 3,
+            "open": 1,
+            "opened_90d": 3,
+            "closed_90d": 2,
+            "closed_previous_90d": 0,
+            "fixed_total": 1,
+            "fixed_90d": 1,
+            "fixed_previous_90d": 0,
+        }
+        assert data["not_security"]["monthly"] == {
+            "dates": ["2025-12", "2026-01", "2026-02", "2026-03"],
+            "opened": [1, 2, 0, 0],
+            "closed": [0, 0, 1, 1],
+            "fixed": [0, 0, 1, 0],
+            "closed_other": [0, 0, 0, 1],
+            "open_total": [1, 3, 2, 1],
+        }
+        assert data["summary"]["open_top_keywords"] == [
+            {"keyword": "security", "count": 2},
+            {"keyword": "not-security", "count": 1},
+        ]
+
+
 class CodeHistoryRepository:
     def __init__(self, path):
         self.path = path
@@ -569,7 +784,7 @@ class TestCreateCodeHistoryData:
         assert code_half_life["shipped_kloc"] == [0.002, 0.002, 0.002]
         assert contributor_tenure["release_contributor_counts"] == [1, 2, 2]
 
-    def test_create_code_history_data__exclude_ignored_formatting_commit(
+    def test_create_code_history_data__attribute_ignored_formatting_commit_lines(
         self, tmp_path
     ):
         repository = CodeHistoryRepository(tmp_path / "repository")
@@ -601,11 +816,186 @@ class TestCreateCodeHistoryData:
         )
         repository.run("tag", "1.1")
 
-        code_half_life, _, _ = update_data.create_code_history_data(
+        code_half_life, _, cached_state = update_data.create_code_history_data(
             repository.path, "2026-01-01T00:00:00Z"
         )
-        assert code_half_life["shipped_kloc"][:2] == [0.002, 0.001]
-        assert code_half_life["survival_kloc"][0][:2] == [0.002, 0.002]
+        assert code_half_life["shipped_kloc"] == [0.002, 0.002, 0.0]
+        assert code_half_life["survival_kloc"] == [
+            [0.002, 0.002, 0.002],
+            [None, 0.002, 0.002],
+            [None, None, 0.0],
+        ]
+        replay_state = cached_state["replay"]
+        assert all(
+            origin is not None
+            for origins in replay_state["file_origins"].values()
+            for origin in origins
+        )
+        assert sum(replay_state["alive_line_counts"].values()) == 4
+
+    @staticmethod
+    def create_formatting_release_repository(tmp_path):
+        repository = CodeHistoryRepository(tmp_path / "repository")
+        base_source = (
+            "def first():\n"
+            "    return 1\n"
+            "\n"
+            "def second():\n"
+            "    return 2\n"
+            "\n"
+            "def calculate(a, b, c, d):\n"
+            '    return call(a, b, c, d, "long argument one", "long argument two")\n'
+        )
+        base_commit = repository.commit(
+            base_source,
+            "Django 1.0",
+            committed_at="2024-01-01T00:00:00Z",
+            author="First Author",
+        )
+        repository.run("tag", "1.0")
+        feature_commit = repository.commit(
+            base_source
+            + "".join(f"feature_one_{index:02d} = {index}\n" for index in range(1, 21)),
+            "Add 1.1 feature",
+            committed_at="2024-02-01T00:00:00Z",
+            author="Feature Author",
+        )
+        formatted_source = (
+            "def first():\n"
+            "    return 1\n"
+            "\n"
+            "def second():\n"
+            "    return 2\n"
+            "\n"
+            "def calculate(a, b, c, d):\n"
+            "    return call(\n"
+            "        a,\n"
+            "        b,\n"
+            "        c,\n"
+            "        d,\n"
+            '        "long argument one",\n'
+            '        "long argument two",\n'
+            "    )\n"
+        )
+        formatting_commit = repository.commit(
+            formatted_source
+            + "".join(f"feature_one_{index:02d} = {index}\n" for index in range(1, 21)),
+            "Format code",
+            committed_at="2024-02-15T00:00:00Z",
+            author="Format Author",
+        )
+        repository.commit(
+            formatting_commit + "\n",
+            "Ignore formatting revision",
+            committed_at="2024-02-16T00:00:00Z",
+            author="Ignore Author",
+            file_path=".git-blame-ignore-revs",
+        )
+        repository.run("tag", "1.1")
+        release_1_2 = repository.commit(
+            formatted_source
+            + "feature_one_01 = 1\n"
+            + "".join(f"feature_two_{index:02d} = {index}\n" for index in range(1, 21)),
+            "Add 1.2 feature",
+            committed_at="2024-03-01T00:00:00Z",
+            author="Feature Two Author",
+        )
+        repository.run("tag", "1.2")
+        release_1_3_source = (
+            formatted_source
+            + "feature_one_01 = 1\n"
+            + "feature_two_01 = 1\n"
+            + "".join(f"feature_three_{index:02d} = {index}\n" for index in range(1, 6))
+        )
+        release_1_3 = repository.commit(
+            release_1_3_source,
+            "Add 1.3 feature",
+            committed_at="2024-04-01T00:00:00Z",
+            author="Feature Three Author",
+        )
+        repository.run("tag", "1.3")
+        main_commit = repository.commit(
+            release_1_3_source
+            + "".join(f"main_change_{index:02d} = {index}\n" for index in range(1, 79)),
+            "Post release work",
+            committed_at="2024-05-01T00:00:00Z",
+            author="Post Author",
+        )
+        return repository, {
+            base_commit: "1.0",
+            feature_commit: "1.1",
+            formatting_commit: "1.1",
+            release_1_2: "1.2",
+            release_1_3: "1.3",
+            main_commit: "main",
+        }
+
+    def test_create_code_history_data__match_independent_formatting_blame(
+        self, tmp_path
+    ):
+        repository, cohort_by_commit_sha = self.create_formatting_release_repository(
+            tmp_path
+        )
+
+        code_half_life, _, cached_state = update_data.create_code_history_data(
+            repository.path, "2026-01-01T00:00:00Z"
+        )
+        assert code_half_life["shipped_kloc"] == [
+            0.008,
+            0.02,
+            0.02,
+            0.005,
+            0.078,
+        ]
+        assert code_half_life["summary"] == {
+            "half_life_releases": 0.8,
+            "current_kloc": 0.1,
+        }
+        replay_state = cached_state["replay"]
+        assert all(
+            origin is not None
+            for origins in replay_state["file_origins"].values()
+            for origin in origins
+        )
+        assert sum(replay_state["alive_line_counts"].values()) == 100
+        assert sum(
+            survival_row[-1] or 0 for survival_row in code_half_life["survival_kloc"]
+        ) == pytest.approx(code_half_life["summary"]["current_kloc"])
+
+        ignore_path = repository.path / update_data.CODE_HALF_LIFE_IGNORE_FILE
+        snapshot_line_counts = {}
+        for label in code_half_life["labels"]:
+            blame_output = repository.run(
+                "blame",
+                "--line-porcelain",
+                f"--ignore-revs-file={ignore_path}",
+                "HEAD" if label == "main" else label,
+                "--",
+                "django/app.py",
+            )
+            cohort_line_counts = collections.Counter()
+            for line in blame_output.splitlines():
+                commit_sha = line.partition(" ")[0]
+                if len(commit_sha) == 40 and all(
+                    character in "0123456789abcdef" for character in commit_sha
+                ):
+                    cohort_line_counts[cohort_by_commit_sha[commit_sha]] += 1
+            snapshot_line_counts[label] = cohort_line_counts
+        expected_survival_kloc = []
+        for release_index, version in enumerate(code_half_life["versions"]):
+            survival_row = [None] * len(code_half_life["labels"])
+            for label_index, label in enumerate(code_half_life["labels"]):
+                if label_index < release_index:
+                    continue
+                survival_row[label_index] = round(
+                    snapshot_line_counts[label][version] / 1000, 3
+                )
+            expected_survival_kloc.append(survival_row)
+        expected_survival_kloc.append(
+            [None] * len(code_half_life["versions"])
+            + [round(snapshot_line_counts["main"]["main"] / 1000, 3)]
+        )
+        assert code_half_life["survival_kloc"] == expected_survival_kloc
 
     def test_create_code_history_data__include_merge_commit_authors(self, tmp_path):
         repository = CodeHistoryRepository(tmp_path / "repository")
@@ -1171,7 +1561,7 @@ class TestTracKeyword:
             "not-security",
         ]
 
-    def test_count__combine_case_variants_and_preserve_spelling(self):
+    def test_count__combine_case_variants_and_keep_first_spelling(self):
         items = [
             {"keywords": "admin, not-security"},
             {"keywords": "Admin  Oracle"},
@@ -1181,133 +1571,7 @@ class TestTracKeyword:
         assert update_data.TracKeyword.count(items) == [
             {"keyword": "admin", "count": 2},
             {"keyword": "not-security", "count": 2},
-            {"keyword": "oracle", "count": 2},
-        ]
-
-
-class TestCleanTracType:
-    @pytest.mark.parametrize(
-        ("raw", "expected"),
-        [
-            ("défaut", "Bug"),
-            ("defect", "Bug"),
-            ("bug / defect", "Bug"),
-            ("enhancement", "New feature"),
-            ("task", "Cleanup/optimization"),
-            ("legacy value", "legacy value"),
-        ],
-    )
-    def test_clean_trac_type__normalize_legacy_aliases(self, raw, expected):
-        assert update_data.clean_trac_type(raw) == expected
-
-
-class TestCreateTracData:
-    TODAY = dt.date(2026, 3, 10)
-
-    @staticmethod
-    def create_row(
-        ticket_id: int,
-        *,
-        created: str,
-        modified: str,
-        status: str = "new",
-        resolution: str = "",
-        keywords: str = "",
-    ) -> dict[str, str]:
-        return {
-            "id": str(ticket_id),
-            "Created": created,
-            "Modified": modified,
-            "Status": status,
-            "Resolution": resolution,
-            "Type": "Bug",
-            "Has patch": "0",
-            "Patch needs improvement": "0",
-            "Needs tests": "0",
-            "Needs documentation": "0",
-            "Easy pickings": "0",
-            "Owner": "",
-            "Reporter": "reporter",
-            "Component": "Core (Other)",
-            "Severity": "Normal",
-            "Keywords": keywords,
-            "Triage Stage": "Unreviewed",
-            "Version": "dev",
-            "Summary": "Ticket",
-        }
-
-    def test_create_trac_data__count_not_security_tickets(self):
-        open_rows = [
-            self.create_row(
-                1,
-                created="Jan 10, 2026, 12:00:00 PM",
-                modified="Jan 10, 2026, 12:00:00 PM",
-                keywords="not-security, Security",
-            ),
-            self.create_row(
-                2,
-                created="Jan 11, 2026, 12:00:00 PM",
-                modified="Jan 11, 2026, 12:00:00 PM",
-                keywords="security",
-            ),
-        ]
-        closed_rows = [
-            self.create_row(
-                3,
-                created="Dec 20, 2025, 12:00:00 PM",
-                modified="Feb 10, 2026, 12:00:00 PM",
-                status="closed",
-                resolution="fixed",
-                keywords="Hardening, not-security",
-            ),
-            self.create_row(
-                4,
-                created="Jan 05, 2026, 12:00:00 PM",
-                modified="Mar 05, 2026, 12:00:00 PM",
-                status="closed",
-                resolution="wontfix",
-                keywords="not-security",
-            ),
-            self.create_row(
-                5,
-                created="Jan 06, 2026, 12:00:00 PM",
-                modified="Mar 06, 2026, 12:00:00 PM",
-                status="closed",
-                resolution="fixed",
-                keywords="databasecache",
-            ),
-            self.create_row(
-                6,
-                created="Dec 01, 2025, 12:00:00 PM",
-                modified="Dec 05, 2025, 12:00:00 PM",
-                status="closed",
-                resolution="fixed",
-            ),
-        ]
-
-        data = update_data.create_trac_data(open_rows, closed_rows, self.TODAY)
-
-        assert data["not_security"]["summary"] == {
-            "total": 3,
-            "open": 1,
-            "opened_90d": 3,
-            "closed_90d": 2,
-            "closed_previous_90d": 0,
-            "fixed_total": 1,
-            "fixed_90d": 1,
-            "fixed_previous_90d": 0,
-        }
-        assert data["not_security"]["monthly"] == {
-            "dates": ["2025-12", "2026-01", "2026-02", "2026-03"],
-            "opened": [1, 2, 0, 0],
-            "closed": [0, 0, 1, 1],
-            "fixed": [0, 0, 1, 0],
-            "closed_other": [0, 0, 0, 1],
-            "open_total": [1, 3, 2, 1],
-        }
-        assert data["summary"]["open_top_keywords"] == [
-            {"keyword": "security", "count": 2},
-            {"keyword": "not-security", "count": 1},
+            {"keyword": "Oracle", "count": 2},
         ]
 
 

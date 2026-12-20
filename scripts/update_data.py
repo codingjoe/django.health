@@ -38,7 +38,7 @@ CODE_HALF_LIFE_IGNORE_FILE = ".git-blame-ignore-revs"
 MAIN_BRANCH_LABEL = "main"
 PENDING_RELEASE_LABEL = "pending"
 CACHE_SCHEMA_VERSION = 1
-CODE_HISTORY_SCHEMA_VERSION = 5
+CODE_HISTORY_SCHEMA_VERSION = 6
 CACHE_DIRECTORY_ENVIRONMENT_VARIABLE = "DJANGO_HEALTH_CACHE_DIR"
 CACHE_DIRECTORY_NAME = "django-health"
 CACHE_LOCK_FILENAME = ".lock"
@@ -675,59 +675,50 @@ def clean_trac_type(value: str | None) -> str:
     return TRAC_TYPE_NAMES.get(raw.lower(), raw or "Uncategorized")
 
 
+def parse_trac_keywords(value: str | None) -> list[str]:
+    return (value or "").replace(",", " ").split()
+
+
+def count_trac_keywords(
+    items: Iterable[dict[str, typing.Any]],
+) -> list[dict[str, typing.Any]]:
+    keyword_counts: collections.Counter[str] = collections.Counter()
+    keyword_spellings: dict[str, collections.Counter[str]] = collections.defaultdict(
+        collections.Counter
+    )
+    for item in items:
+        for keyword in parse_trac_keywords(item.get("keywords", "")):
+            normalized_keyword = keyword.casefold()
+            keyword_counts[normalized_keyword] += 1
+            keyword_spellings[normalized_keyword][keyword] += 1
+    return [
+        {
+            "keyword": keyword_spellings[normalized_keyword].most_common(1)[0][0],
+            "count": count,
+        }
+        for normalized_keyword, count in keyword_counts.most_common(12)
+    ]
+
+
 class TracKeyword:
     NOT_SECURITY = "not-security"
-    SPLIT_PATTERN = re.compile(r"[,\s]+")
 
     @classmethod
     def parse(cls, value: str | None) -> list[str]:
-        """Split a Trac keyword field on commas and whitespace."""
-        return [
-            keyword
-            for keyword in cls.SPLIT_PATTERN.split((value or "").strip())
-            if keyword
-        ]
+        return parse_trac_keywords(value)
 
     @classmethod
     def count(
-        cls, items: Iterable[dict[str, typing.Any]], limit: int | None = None
+        cls, items: Iterable[dict[str, typing.Any]]
     ) -> list[dict[str, typing.Any]]:
-        """Count keywords case-insensitively and show the most common spelling."""
-        counts: collections.Counter[str] = collections.Counter()
-        spellings: dict[str, collections.Counter[str]] = collections.defaultdict(
-            collections.Counter
-        )
-        for item in items:
-            for keyword in cls.parse(item.get("keywords")):
-                normalized_keyword = keyword.lower()
-                counts[normalized_keyword] += 1
-                spellings[normalized_keyword][keyword] += 1
-        rows = [
-            {
-                "keyword": min(
-                    spellings[normalized_keyword].items(),
-                    key=lambda pair: (
-                        -pair[1],
-                        pair[0] != pair[0].lower(),
-                        pair[0].lower(),
-                        pair[0],
-                    ),
-                )[0],
-                "count": count,
-            }
-            for normalized_keyword, count in counts.items()
-        ]
-        rows.sort(
-            key=lambda row: (-row["count"], row["keyword"].lower(), row["keyword"])
-        )
-        return rows[:limit] if limit is not None else rows
+        return count_trac_keywords(items)
 
     @classmethod
     def is_used_by(cls, item: dict[str, typing.Any], keyword: str) -> bool:
-        normalized_keyword = keyword.strip().lower()
+        normalized_keyword = keyword.strip().casefold()
         return any(
-            parsed_keyword.lower() == normalized_keyword
-            for parsed_keyword in cls.parse(item.get("keywords"))
+            parsed_keyword.casefold() == normalized_keyword
+            for parsed_keyword in parse_trac_keywords(item.get("keywords", ""))
         )
 
 
@@ -1968,7 +1959,7 @@ def blame_paths(
     return dict(zip(paths, results, strict=True))
 
 
-def apply_ignored_commit(  # noqa: C901
+def apply_ignored_commit(
     repository: Path,
     parent_ref: str,
     commit_ref: str,
@@ -1977,7 +1968,6 @@ def apply_ignored_commit(  # noqa: C901
     ignore_path: Path,
     resolve_cohort: typing.Callable[[str], str],
 ) -> None:
-    alive_before = alive_line_counts.copy()
     diff_text = run_git(
         repository,
         "diff",
@@ -2006,21 +1996,6 @@ def apply_ignored_commit(  # noqa: C901
         for origin in origins:
             if origin is not None:
                 alive_line_counts[origin] += 1
-    for cohort in list(alive_line_counts):
-        excess_count = alive_line_counts[cohort] - alive_before.get(cohort, 0)
-        if excess_count <= 0:
-            continue
-        for path in new_paths:
-            origins = file_origins[path]
-            for origin_index, origin in enumerate(origins):
-                if origin == cohort:
-                    origins[origin_index] = None
-                    alive_line_counts[cohort] -= 1
-                    excess_count -= 1
-                    if excess_count == 0:
-                        break
-            if excess_count == 0:
-                break
 
 
 def apply_tree_transition(
@@ -3269,7 +3244,7 @@ def create_trac_data(  # noqa: C901
             item["component"] for item in open_items
         ).most_common(12)
     ]
-    open_keywords = TracKeyword.count(open_items, limit=12)
+    open_keywords = count_trac_keywords(open_items)
 
     queue_counts = {
         "unreviewed": 0,

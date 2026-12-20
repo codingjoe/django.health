@@ -2674,7 +2674,8 @@ def fetch_code_history(
     return create_code_history_data(repository, generated_at, cached_state)
 
 
-class ResolutionScatter:
+class TicketAgeScatter:
+    MINIMUM_TICKET_AGE = dt.timedelta(hours=1)
     FIXED_TICKET_REFERENCE = re.compile(
         r"\b(?:Fixed|Fixes)\s+(#\d+(?:\s*(?:,|\band\b)\s*#\d+)*)",
         re.IGNORECASE,
@@ -2707,7 +2708,7 @@ class ResolutionScatter:
         return bool(author) and not is_bot(author)
 
 
-def create_resolution_scatter(
+def create_ticket_age_scatter(
     closed_rows: list[dict[str, str]],
     pull_request_metrics: dict[int, dict[str, typing.Any]],
     cutoff: dt.date,
@@ -2725,26 +2726,28 @@ def create_resolution_scatter(
         pull_request_metrics.values(),
         key=lambda item: (item["merged"], item["pull_request_number"]),
     ):
-        if not ResolutionScatter.is_candidate(metric, cutoff):
+        if not TicketAgeScatter.is_candidate(metric, cutoff):
             continue
         lines_of_code = metric["additions"] + metric["deletions"]
         if lines_of_code <= 0:
             continue
         author = metric["author"]
-        for ticket_id in ResolutionScatter.extract_fixed_ticket_ids(metric["title"]):
+        for ticket_id in TicketAgeScatter.extract_fixed_ticket_ids(metric["title"]):
             ticket = tickets.get(ticket_id)
             if not ticket:
                 continue
-            resolution_days = (
-                ticket["modified_dt"] - ticket["created_dt"]
-            ).total_seconds() / 86400
-            resolution_days = max(resolution_days, 1 / 24)
+            # Trac CSV has no closure event. Last modification is the best
+            # available proxy, so edits after closure extend the ticket age.
+            ticket_age = max(
+                ticket["modified_dt"] - ticket["created_dt"],
+                TicketAgeScatter.MINIMUM_TICKET_AGE,
+            )
             points_by_ticket[ticket_id] = {
                 "ticket_id": ticket_id,
                 "pull_request": metric["pull_request_number"],
                 "author": author,
                 "merged_on": format_date(metric["merged"]),
-                "resolution_days": round(resolution_days, 4),
+                "ticket_age_days": round(ticket_age.total_seconds() / 86400, 4),
                 "lines_of_code": lines_of_code,
                 "changed_files": metric["changed_files"],
             }
@@ -4413,7 +4416,7 @@ def main() -> int:
             "cves": OsvAdvisory.summarize(cve_advisories, today),
             "trac_not_security": trac_not_security,
         }
-        scatter_points = create_resolution_scatter(
+        scatter_points = create_ticket_age_scatter(
             closed_rows, pull_request_metrics, scatter_cutoff, today
         )
 

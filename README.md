@@ -7,7 +7,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - Trac ticket intake and closures. The charts separate fixed tickets from other closures and closures with no resolution.
 - Trac triage queues and patch state.
 - Django CVE advisories published each month from OSV.dev and Trac tickets tagged not-security, with opened, closed, and fixed ticket counts.
-- Resolution time and lines of code for fixed Trac tickets that match merged main-branch django/django pull requests. Each ticket appears once. The match needs an explicit Fixed or Fixes reference in the pull request title.
+- Ticket age and lines of code for fixed Trac tickets that match merged main-branch django/django pull requests. Each ticket appears once. The match needs an explicit Fixed or Fixes reference in the pull request title.
 - Code half-life matrix by feature release and main for Python lines added under django/ in django/django.
 - Contributor tenure matrix by feature release and main for commit authors in django/django.
 - django/django pull request flow with merged and closed-without-merge outcomes.
@@ -26,7 +26,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - GitHub REST API for repositories, issues, and pull requests.
 - GitHub GraphQL API for django/django version tags, release dates, pull request reviews, and sponsor data for django and critical project maintainers. Non-GitHub funding platforms do not count toward sponsor totals.
 - The dashboard uses django/django git history and final feature release tags. It tracks code shipments and line survival in Python files under django/. Release snapshots use the final release tag tree. It uses the same history for contributor activity across all files. Main shows changes on main after the latest final feature release. The code half-life chart excludes formatting-only revisions in `.git-blame-ignore-revs` from line survival.
-- Django Trac CSV export at https://code.djangoproject.com/query. The keyword parser splits on commas and whitespace. Keyword counts ignore case.
+- Django Trac CSV export at https://code.djangoproject.com/query. The keyword parser splits on commas and whitespace. Keyword counts ignore case. Scatter ticket age uses creation and last modification dates. The export has no exact closure event, so edits after closure make ticket age longer than the time to closure. Ticket #36052 and ticket #35444 are examples. The chart sets a minimum ticket age of 1 hour for the log scale.
 - OSV.dev API for Django advisories in the PyPI django package.
 - Public Django New Features project board at https://github.com/orgs/django/projects/24.
 - DEP stage directories in django/deps.

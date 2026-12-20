@@ -553,14 +553,15 @@ def calculate_previous_window(today: dt.date, days: int) -> tuple[dt.date, dt.da
 def is_bot(login: str | None) -> bool:
     if not login:
         return True
-    lower = login.lower()
-    if lower.endswith("[bot]"):
+    normalized_login = login.strip().lower().replace(" ", "-")
+    if normalized_login.endswith("[bot]"):
         return True
-    return lower in {
+    return normalized_login in {
         "actions",
         "copilot",
         "copilot-pull-request-reviewer",
         "dependabot",
+        "django-bot",
         "github-actions",
         "noreply",
         "renovate",
@@ -585,10 +586,12 @@ CO_AUTHOR_TRAILER_PATTERN = re.compile(
 
 
 def is_bot_identity(name: str, email: str) -> bool:
+    normalized_name = name.strip().lower()
     local_part = clean_contributor_email(email).partition("@")[0]
     return (
         is_bot(local_part)
-        or bool(BOT_IDENTITY_PATTERN.search(name.strip().lower()))
+        or (bool(normalized_name) and is_bot(normalized_name))
+        or bool(BOT_IDENTITY_PATTERN.search(normalized_name))
         or bool(BOT_IDENTITY_PATTERN.search(local_part))
     )
 
@@ -2158,10 +2161,28 @@ def calculate_mean_tenure_releases(
     return round(total_tenure_releases / len(first_release_by_contributor), 1)
 
 
-def add_contributor_email(contributors: set[str], raw_email: str) -> None:
+def add_contributor_email(
+    contributors: set[str], raw_email: str, name: str = ""
+) -> None:
     email = clean_contributor_email(raw_email)
-    if email and not is_bot(email.partition("@")[0]):
+    if email and not is_bot_identity(name, email):
         contributors.add(email)
+
+
+def collect_commit_contributors(repository: Path, *revision_range: str) -> set[str]:
+    output = run_git(
+        repository,
+        "log",
+        "--format=%aN%x1f%aE",
+        *revision_range,
+    )
+    contributors: set[str] = set()
+    for line in output.splitlines():
+        name, separator, raw_email = line.partition("\x1f")
+        if not separator:
+            continue
+        add_contributor_email(contributors, raw_email, name)
+    return contributors
 
 
 def collect_release_contributors(
@@ -2177,11 +2198,9 @@ def collect_release_contributors(
             if previous_tag_sha is None
             else [f"{previous_tag_sha}..{tag_sha}"]
         )
-        output = run_git(repository, "log", "--format=%aE", *revision_range)
-        contributors: set[str] = set()
-        for raw_email in output.splitlines():
-            add_contributor_email(contributors, raw_email)
-        contributors_by_release[version] = contributors
+        contributors_by_release[version] = collect_commit_contributors(
+            repository, *revision_range
+        )
         previous_tag_sha = tag_sha
     return contributors_by_release
 
@@ -2190,49 +2209,7 @@ def collect_main_contributors(
     repository: Path, start_after_sha: str | None
 ) -> set[str]:
     commit_range = [] if start_after_sha is None else [f"{start_after_sha}..HEAD"]
-    result = subprocess.run(  # noqa: S603
-        create_git_command(
-            repository,
-            "log",
-            "--first-parent",
-            "--reverse",
-            "--format=\x1eCOMMIT\x1f%H\x1f%aE\x1f%P",
-            *commit_range,
-        ),
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    contributors: set[str] = set()
-    for line in result.stdout.split("\n"):
-        if not line.startswith("\x1eCOMMIT\x1f"):
-            continue
-        _, _commit_sha, author_email, raw_parents = line.split("\x1f", 3)
-        parent_shas = raw_parents.split()
-        contributor_emails: set[str] = set()
-        if len(parent_shas) > 1:
-            for parent_sha in parent_shas[1:]:
-                side_result = subprocess.run(  # noqa: S603
-                    create_git_command(
-                        repository,
-                        "log",
-                        "--format=%aE",
-                        f"{parent_shas[0]}..{parent_sha}",
-                    ),
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                )
-                contributor_emails.update(side_result.stdout.splitlines())
-        if not contributor_emails:
-            contributor_emails.add(author_email)
-        for raw_email in contributor_emails:
-            add_contributor_email(contributors, raw_email)
-    return contributors
+    return collect_commit_contributors(repository, *commit_range)
 
 
 def read_ignore_revisions(repository: Path) -> tuple[str, Path, set[str]]:

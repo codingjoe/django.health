@@ -406,30 +406,76 @@ class CodeHistoryRepository:
             env=self.environment,
         ).stdout.strip()
 
-    def commit(
-        self, content, message, *, committed_at, author, file_path="django/app.py"
-    ):
-        target = self.path / file_path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
-        self.run("add", file_path)
+    def create_commit_environment(self, *, committed_at, author, email=None):
         environment = self.environment.copy()
+        commit_email = email or f"{author.lower().replace(' ', '.')}@example.com"
         environment.update(
             {
                 "GIT_AUTHOR_DATE": committed_at,
                 "GIT_COMMITTER_DATE": committed_at,
                 "GIT_AUTHOR_NAME": author,
-                "GIT_AUTHOR_EMAIL": f"{author.lower().replace(' ', '.')}@example.com",
+                "GIT_AUTHOR_EMAIL": commit_email,
                 "GIT_COMMITTER_NAME": author,
-                "GIT_COMMITTER_EMAIL": f"{author.lower().replace(' ', '.')}@example.com",
+                "GIT_COMMITTER_EMAIL": commit_email,
             }
         )
+        return environment
+
+    def commit(
+        self,
+        content,
+        message,
+        *,
+        committed_at,
+        author,
+        email=None,
+        file_path="django/app.py",
+    ):
+        target = self.path / file_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        self.run("add", file_path)
         subprocess.run(  # noqa: S603
             [self.git_executable, "-C", str(self.path), "commit", "-m", message],
             check=True,
             capture_output=True,
             text=True,
-            env=environment,
+            env=self.create_commit_environment(
+                committed_at=committed_at,
+                author=author,
+                email=email,
+            ),
+        )
+        return self.run("rev-parse", "HEAD")
+
+    def merge(
+        self,
+        branch,
+        message,
+        *,
+        committed_at,
+        author,
+        email=None,
+    ):
+        subprocess.run(  # noqa: S603
+            [
+                self.git_executable,
+                "-C",
+                str(self.path),
+                "merge",
+                "--no-ff",
+                "-m",
+                message,
+                branch,
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            env=self.create_commit_environment(
+                committed_at=committed_at,
+                author=author,
+                email=email,
+            ),
         )
         return self.run("rev-parse", "HEAD")
 
@@ -560,6 +606,186 @@ class TestCreateCodeHistoryData:
         )
         assert code_half_life["shipped_kloc"][:2] == [0.002, 0.001]
         assert code_half_life["survival_kloc"][0][:2] == [0.002, 0.002]
+
+    def test_create_code_history_data__include_merge_commit_authors(self, tmp_path):
+        repository = CodeHistoryRepository(tmp_path / "repository")
+        repository.commit(
+            "base = 1\n",
+            "Django 1.0",
+            committed_at="2024-01-01T00:00:00Z",
+            author="Base Author",
+            file_path="django/base.py",
+        )
+        repository.run("tag", "1.0")
+        repository.run("checkout", "-b", "feature")
+        repository.commit(
+            "feature = 1\n",
+            "Add feature",
+            committed_at="2024-02-01T00:00:00Z",
+            author="Side Author",
+            file_path="django/feature.py",
+        )
+        repository.run("checkout", "main")
+        repository.commit(
+            "main = 1\n",
+            "Add main feature",
+            committed_at="2024-02-02T00:00:00Z",
+            author="Main Author",
+            file_path="django/main.py",
+        )
+        repository.merge(
+            "feature",
+            "Merge feature",
+            committed_at="2024-02-03T00:00:00Z",
+            author="Base Author",
+        )
+        repository.run("tag", "1.1")
+        repository.run("checkout", "-b", "post-release")
+        repository.commit(
+            "post_side = 1\n",
+            "Add post release side feature",
+            committed_at="2024-03-01T00:00:00Z",
+            author="Post Side Author",
+            file_path="django/post_side.py",
+        )
+        repository.run("checkout", "main")
+        repository.commit(
+            "post_main = 1\n",
+            "Add post release main feature",
+            committed_at="2024-03-02T00:00:00Z",
+            author="Base Author",
+            file_path="django/post_main.py",
+        )
+        repository.merge(
+            "post-release",
+            "Merge post release",
+            committed_at="2024-03-03T00:00:00Z",
+            author="Post Merge Author",
+        )
+
+        _, contributor_tenure, _ = update_data.create_code_history_data(
+            repository.path, "2026-01-01T00:00:00Z"
+        )
+        assert contributor_tenure["release_contributor_counts"] == [1, 3, 3]
+        assert contributor_tenure["continuing_contributor_counts"] == [
+            [1, 1, 1],
+            [None, 3, 1],
+            [None, None, 3],
+        ]
+        assert contributor_tenure["summary"] == {
+            "mean_tenure_releases": 1.3,
+            "total_contributor_count": 5,
+        }
+
+    def test_create_code_history_data__exclude_bot_identities(self, tmp_path):
+        repository = CodeHistoryRepository(tmp_path / "repository")
+        repository.commit(
+            "first = 1\n",
+            "Django 1.0",
+            committed_at="2024-01-01T00:00:00Z",
+            author="First Author",
+        )
+        repository.commit(
+            "first = 1\nbot = 2\n",
+            "Bot formatting",
+            committed_at="2024-01-02T00:00:00Z",
+            author="django-bot",
+            email="ops@djangoproject.com",
+        )
+        repository.run("tag", "1.0")
+        repository.commit(
+            "first = 1\nbot = 2\ndependabot = 3\n",
+            "Update dependency",
+            committed_at="2024-02-01T00:00:00Z",
+            author="Dependabot",
+            email="updates@example.com",
+        )
+        repository.commit(
+            "first = 1\nbot = 2\ndependabot = 3\nnoreply_bot = 4\n",
+            "Update action",
+            committed_at="2024-02-02T00:00:00Z",
+            author="Some Person",
+            email="49699333+dependabot[bot]@users.noreply.github.com",
+        )
+        repository.commit(
+            "first = 1\nbot = 2\ndependabot = 3\nnoreply_bot = 4\nbuild = 5\n",
+            "Run build script",
+            committed_at="2024-02-03T00:00:00Z",
+            author="Build Person",
+            email="build-bot@example.com",
+        )
+        repository.commit(
+            "first = 1\nbot = 2\ndependabot = 3\nnoreply_bot = 4\nbuild = 5\nreal = 6\n",
+            "Add real feature",
+            committed_at="2024-02-04T00:00:00Z",
+            author="Real Contributor",
+        )
+        repository.run("tag", "1.1")
+        repository.commit(
+            "first = 1\nbot = 2\ndependabot = 3\nnoreply_bot = 4\nbuild = 5\nreal = 6\nactions = 7\n",
+            "Run workflow",
+            committed_at="2024-03-01T00:00:00Z",
+            author="GitHub Actions",
+            email="ci@example.com",
+        )
+        repository.commit(
+            "first = 1\nbot = 2\ndependabot = 3\nnoreply_bot = 4\nbuild = 5\nreal = 6\nactions = 7\npost = 8\n",
+            "Add post release work",
+            committed_at="2024-03-02T00:00:00Z",
+            author="Post Contributor",
+        )
+
+        _, contributor_tenure, _ = update_data.create_code_history_data(
+            repository.path, "2026-01-01T00:00:00Z"
+        )
+        assert contributor_tenure["release_contributor_counts"] == [1, 1, 1]
+        assert contributor_tenure["summary"] == {
+            "mean_tenure_releases": 1.0,
+            "total_contributor_count": 3,
+        }
+
+
+class TestIsBotIdentity:
+    @pytest.mark.parametrize(
+        ("name", "email"),
+        [
+            ("django-bot", "ops@djangoproject.com"),
+            ("Dependabot", "updates@example.com"),
+            ("GitHub Actions", "ci@example.com"),
+            ("Build Person", "build-bot@example.com"),
+            ("Some Person", "49699333+dependabot[bot]@users.noreply.github.com"),
+        ],
+    )
+    def test_is_bot_identity__exclude_bot_identities(self, name, email):
+        assert update_data.is_bot_identity(name, email)
+
+    @pytest.mark.parametrize(
+        ("name", "email"),
+        [
+            ("Robot Builder", "robot@example.com"),
+            ("Abbot", "abbot@example.com"),
+            ("Botanist", "botanist@example.com"),
+        ],
+    )
+    def test_is_bot_identity__allow_human_identities(self, name, email):
+        assert not update_data.is_bot_identity(name, email)
+
+
+class TestCalculateMeanTenureReleases:
+    def test_calculate_mean_tenure_releases__exclude_main_only_contributors(self):
+        contributors_by_release = {
+            "1.0": {"first@example.com", "returning@example.com"},
+            "1.1": {"middle@example.com"},
+            "1.2": {"returning@example.com", "new@example.com"},
+            update_data.MAIN_BRANCH_LABEL: {"main-only@example.com"},
+        }
+
+        assert (
+            update_data.calculate_mean_tenure_releases(
+                ["1.0", "1.1", "1.2"], contributors_by_release
+            )
+            == 1.5
+        )
 
 
 class TestCriticalPypiMetadata:

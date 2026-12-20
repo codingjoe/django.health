@@ -1,3 +1,4 @@
+import collections
 import datetime as dt
 import json
 import os
@@ -701,7 +702,7 @@ class TestCreateCodeHistoryData:
         assert code_half_life["shipped_kloc"] == [0.002, 0.002, 0.002]
         assert contributor_tenure["release_contributor_counts"] == [1, 2, 2]
 
-    def test_create_code_history_data__exclude_ignored_formatting_commit(
+    def test_create_code_history_data__attribute_ignored_formatting_commit_lines(
         self, tmp_path
     ):
         repository = CodeHistoryRepository(tmp_path / "repository")
@@ -733,11 +734,186 @@ class TestCreateCodeHistoryData:
         )
         repository.run("tag", "1.1")
 
-        code_half_life, _, _ = update_data.create_code_history_data(
+        code_half_life, _, cached_state = update_data.create_code_history_data(
             repository.path, "2026-01-01T00:00:00Z"
         )
-        assert code_half_life["shipped_kloc"][:2] == [0.002, 0.001]
-        assert code_half_life["survival_kloc"][0][:2] == [0.002, 0.002]
+        assert code_half_life["shipped_kloc"] == [0.002, 0.002, 0.0]
+        assert code_half_life["survival_kloc"] == [
+            [0.002, 0.002, 0.002],
+            [None, 0.002, 0.002],
+            [None, None, 0.0],
+        ]
+        replay_state = cached_state["replay"]
+        assert all(
+            origin is not None
+            for origins in replay_state["file_origins"].values()
+            for origin in origins
+        )
+        assert sum(replay_state["alive_line_counts"].values()) == 4
+
+    @staticmethod
+    def create_formatting_release_repository(tmp_path):
+        repository = CodeHistoryRepository(tmp_path / "repository")
+        base_source = (
+            "def first():\n"
+            "    return 1\n"
+            "\n"
+            "def second():\n"
+            "    return 2\n"
+            "\n"
+            "def calculate(a, b, c, d):\n"
+            '    return call(a, b, c, d, "long argument one", "long argument two")\n'
+        )
+        base_commit = repository.commit(
+            base_source,
+            "Django 1.0",
+            committed_at="2024-01-01T00:00:00Z",
+            author="First Author",
+        )
+        repository.run("tag", "1.0")
+        feature_commit = repository.commit(
+            base_source
+            + "".join(f"feature_one_{index:02d} = {index}\n" for index in range(1, 21)),
+            "Add 1.1 feature",
+            committed_at="2024-02-01T00:00:00Z",
+            author="Feature Author",
+        )
+        formatted_source = (
+            "def first():\n"
+            "    return 1\n"
+            "\n"
+            "def second():\n"
+            "    return 2\n"
+            "\n"
+            "def calculate(a, b, c, d):\n"
+            "    return call(\n"
+            "        a,\n"
+            "        b,\n"
+            "        c,\n"
+            "        d,\n"
+            '        "long argument one",\n'
+            '        "long argument two",\n'
+            "    )\n"
+        )
+        formatting_commit = repository.commit(
+            formatted_source
+            + "".join(f"feature_one_{index:02d} = {index}\n" for index in range(1, 21)),
+            "Format code",
+            committed_at="2024-02-15T00:00:00Z",
+            author="Format Author",
+        )
+        repository.commit(
+            formatting_commit + "\n",
+            "Ignore formatting revision",
+            committed_at="2024-02-16T00:00:00Z",
+            author="Ignore Author",
+            file_path=".git-blame-ignore-revs",
+        )
+        repository.run("tag", "1.1")
+        release_1_2 = repository.commit(
+            formatted_source
+            + "feature_one_01 = 1\n"
+            + "".join(f"feature_two_{index:02d} = {index}\n" for index in range(1, 21)),
+            "Add 1.2 feature",
+            committed_at="2024-03-01T00:00:00Z",
+            author="Feature Two Author",
+        )
+        repository.run("tag", "1.2")
+        release_1_3_source = (
+            formatted_source
+            + "feature_one_01 = 1\n"
+            + "feature_two_01 = 1\n"
+            + "".join(f"feature_three_{index:02d} = {index}\n" for index in range(1, 6))
+        )
+        release_1_3 = repository.commit(
+            release_1_3_source,
+            "Add 1.3 feature",
+            committed_at="2024-04-01T00:00:00Z",
+            author="Feature Three Author",
+        )
+        repository.run("tag", "1.3")
+        main_commit = repository.commit(
+            release_1_3_source
+            + "".join(f"main_change_{index:02d} = {index}\n" for index in range(1, 79)),
+            "Post release work",
+            committed_at="2024-05-01T00:00:00Z",
+            author="Post Author",
+        )
+        return repository, {
+            base_commit: "1.0",
+            feature_commit: "1.1",
+            formatting_commit: "1.1",
+            release_1_2: "1.2",
+            release_1_3: "1.3",
+            main_commit: "main",
+        }
+
+    def test_create_code_history_data__match_independent_formatting_blame(
+        self, tmp_path
+    ):
+        repository, cohort_by_commit_sha = self.create_formatting_release_repository(
+            tmp_path
+        )
+
+        code_half_life, _, cached_state = update_data.create_code_history_data(
+            repository.path, "2026-01-01T00:00:00Z"
+        )
+        assert code_half_life["shipped_kloc"] == [
+            0.008,
+            0.02,
+            0.02,
+            0.005,
+            0.078,
+        ]
+        assert code_half_life["summary"] == {
+            "half_life_releases": 0.8,
+            "current_kloc": 0.1,
+        }
+        replay_state = cached_state["replay"]
+        assert all(
+            origin is not None
+            for origins in replay_state["file_origins"].values()
+            for origin in origins
+        )
+        assert sum(replay_state["alive_line_counts"].values()) == 100
+        assert sum(
+            survival_row[-1] or 0 for survival_row in code_half_life["survival_kloc"]
+        ) == pytest.approx(code_half_life["summary"]["current_kloc"])
+
+        ignore_path = repository.path / update_data.CODE_HALF_LIFE_IGNORE_FILE
+        snapshot_line_counts = {}
+        for label in code_half_life["labels"]:
+            blame_output = repository.run(
+                "blame",
+                "--line-porcelain",
+                f"--ignore-revs-file={ignore_path}",
+                "HEAD" if label == "main" else label,
+                "--",
+                "django/app.py",
+            )
+            cohort_line_counts = collections.Counter()
+            for line in blame_output.splitlines():
+                commit_sha = line.partition(" ")[0]
+                if len(commit_sha) == 40 and all(
+                    character in "0123456789abcdef" for character in commit_sha
+                ):
+                    cohort_line_counts[cohort_by_commit_sha[commit_sha]] += 1
+            snapshot_line_counts[label] = cohort_line_counts
+        expected_survival_kloc = []
+        for release_index, version in enumerate(code_half_life["versions"]):
+            survival_row = [None] * len(code_half_life["labels"])
+            for label_index, label in enumerate(code_half_life["labels"]):
+                if label_index < release_index:
+                    continue
+                survival_row[label_index] = round(
+                    snapshot_line_counts[label][version] / 1000, 3
+                )
+            expected_survival_kloc.append(survival_row)
+        expected_survival_kloc.append(
+            [None] * len(code_half_life["versions"])
+            + [round(snapshot_line_counts["main"]["main"] / 1000, 3)]
+        )
+        assert code_half_life["survival_kloc"] == expected_survival_kloc
 
     def test_create_code_history_data__include_merge_commit_authors(self, tmp_path):
         repository = CodeHistoryRepository(tmp_path / "repository")

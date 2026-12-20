@@ -38,7 +38,7 @@ CODE_HALF_LIFE_IGNORE_FILE = ".git-blame-ignore-revs"
 MAIN_BRANCH_LABEL = "main"
 PENDING_RELEASE_LABEL = "pending"
 CACHE_SCHEMA_VERSION = 1
-CODE_HISTORY_SCHEMA_VERSION = 5
+CODE_HISTORY_SCHEMA_VERSION = 6
 CACHE_DIRECTORY_ENVIRONMENT_VARIABLE = "DJANGO_HEALTH_CACHE_DIR"
 CACHE_DIRECTORY_NAME = "django-health"
 CACHE_LOCK_FILENAME = ".lock"
@@ -1933,7 +1933,7 @@ def blame_paths(
     return dict(zip(paths, results, strict=True))
 
 
-def apply_ignored_commit(  # noqa: C901
+def apply_ignored_commit(
     repository: Path,
     parent_ref: str,
     commit_ref: str,
@@ -1942,7 +1942,6 @@ def apply_ignored_commit(  # noqa: C901
     ignore_path: Path,
     resolve_cohort: typing.Callable[[str], str],
 ) -> None:
-    alive_before = alive_line_counts.copy()
     diff_text = run_git(
         repository,
         "diff",
@@ -1971,21 +1970,6 @@ def apply_ignored_commit(  # noqa: C901
         for origin in origins:
             if origin is not None:
                 alive_line_counts[origin] += 1
-    for cohort in list(alive_line_counts):
-        excess_count = alive_line_counts[cohort] - alive_before.get(cohort, 0)
-        if excess_count <= 0:
-            continue
-        for path in new_paths:
-            origins = file_origins[path]
-            for origin_index, origin in enumerate(origins):
-                if origin == cohort:
-                    origins[origin_index] = None
-                    alive_line_counts[cohort] -= 1
-                    excess_count -= 1
-                    if excess_count == 0:
-                        break
-            if excess_count == 0:
-                break
 
 
 def apply_tree_transition(

@@ -121,11 +121,11 @@ const DATA_NOTES = {
   "chart-contributor-tenure": [
     "The chart uses django/django git history. It tracks commit authors for all files by final feature release tag and main.",
     "Feature release tags such as 5.2, 6.0, and 6.1 define release labels. The chart skips patch tags such as 5.2.1 and prerelease tags.",
-    "Each release row counts unique contributors whose commits are newly included in that final feature release since the previous feature release. The main row counts contributors who authored commits on main after the latest final feature release.",
+    "Each release row counts unique commit authors whose commits are new since the previous feature release. The main row counts contributors who authored commits on main after the latest final feature release. Both rows include merge commit authors and side-branch commit authors.",
     "The 1.0 row includes all contributors present at the 1.0 release. The chart counts commits from a merged pull request in the feature release that merged it.",
-    "Mean tenure is the mean count of releases from the first commit to the last commit of a contributor. The count includes the first release and the last release. Mean tenure uses feature releases only.",
+    "Mean tenure is the mean count of feature releases from the first release to the last release of a contributor. The count includes the first release and the last release. Mean tenure includes only contributors who authored commits in at least one feature release. The mean tenure excludes main-only contributors from the denominator.",
     "Cells show the count of contributors from that row who also contributed in each later release or main. Colors show the share that also contributed.",
-    "The chart excludes bots. It identifies contributors by commit author email.",
+    "The chart excludes bots by commit author name and email. It identifies contributors by commit author email.",
   ],
   "chart-resolution-scatter": [
     "Matches fixed Trac tickets to merged django/django pull requests by an explicit Fixed #N or Fixes #N reference in the pull request title.",
@@ -3661,12 +3661,12 @@ function renderSummary(data) {
     const previousContributorCount =
       latestReleaseIndex > 0 ? contributorCounts[latestReleaseIndex - 1] || 0 : 0
     document.getElementById("contributor-tenure-description").textContent =
-      `Each row is a Django feature release or main. The chart tracks the people who authored commits in django/django during that release. It shows how many of them also contributed in each later release or main. The diagonal is 100%. Colors show the share that also contributed. The tooltip shows cell details.`
+      `Each row is a Django feature release or main. The chart tracks people who authored commits in django/django during that release. Each cell shows how many of them also contributed in a later release or main, and the diagonal is 100%. Colors show the share that also contributed, and the tooltip shows cell details. Mean tenure counts feature releases from the first release to the last release of a contributor, including both releases. The mean tenure excludes main-only contributors from the denominator.`
     document.getElementById("contributor-tenure-stats").innerHTML = `
       <div class="mini-stat">
         <span class="mini-label">Mean tenure</span>
         <span class="mini-value">${summary.mean_tenure_releases == null ? "n/a" : `${formatLocalizedValue(summary.mean_tenure_releases, { maximumFractionDigits: 1 })} releases`}</span>
-        <span class="mini-sub">First to last release</span>
+        <span class="mini-sub">Feature releases only</span>
       </div>
       <div class="mini-stat">
         <span class="mini-label">Contributors in ${escapeHtml(latestVersion)}</span>

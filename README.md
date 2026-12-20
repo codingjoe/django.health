@@ -33,11 +33,11 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - ProPublica Nonprofit Explorer API for DSF Form 990 filings, EIN 26-2708549.
 - DSF board minutes archive at https://github.com/django/dsf-minutes for balances and prior-year fundraising results.
 - GitHub Sponsors pages for django and critical project maintainers.
-- `.github/FUNDING.yml` files in critical project repositories for sponsor account discovery.
-- PyPI JSON API for repository URLs of critical project packages.
+- `.github/FUNDING.yml` files in critical project repositories and account `.github` repositories for sponsor account discovery.
+- PyPI JSON API for repository URLs and GitHub Sponsors links of critical project packages.
 - GitHub commit history for critical project repositories for 90-day active contributor counts.
 - Git history of the django.health repository for project authors and co-authors.
-- Django Probe public stats API at https://djangoprobe.org/api/stats/ for critical project ranking.
+- `django-pypi-packages.csv` for Django-classified PyPI packages with more than 2.5 million monthly downloads in the critical project funding chart, excluding Django organization repositories and markdownify.
 
 The update script writes chart data to JSON files in `site/data/`, which Git ignores. The deployment workflow generates these files before upload. The markup, styles, and scripts in `site/` stay static.
 

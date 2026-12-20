@@ -146,14 +146,16 @@ const DATA_NOTES = {
     "Balances are rounded to whole dollars in some minutes.",
   ],
   "critical-project-funding": [
-    "Projects are the top 30 Django ecosystem packages by share of Django Probe projects with the package installed.",
-    "The x axis counts Django Probe projects that install the package. Project use counts the latest submission per project and includes transitive and development dependencies.",
-    "Funding counts current public GitHub sponsors across sponsor accounts from package metadata and each repository .github/FUNDING.yml file. It is a sponsor count, not a dollar amount.",
+    "Projects are Django-classified PyPI packages with more than 2.5 million monthly downloads in django-pypi-packages.csv.",
+    "The django package itself, markdownify and repositories under the django GitHub organization are excluded.",
+    "The CSV lists PyPI packages with a Framework :: Django classifier and more than 1 million downloads per month.",
+    "The x axis shows monthly PyPI downloads from the CSV. Download counts cover the month recorded in the CSV.",
+    "Funding counts current public GitHub sponsors across sponsor accounts from package metadata, repository .github/FUNDING.yml files and account .github repository defaults. It is a sponsor count, not a dollar amount.",
     "Sponsor accounts listed for a project are aggregated. Some accounts cover several projects, such as TypedDjango, Encode and adamchainz.",
     "Bubble size shows unique commit authors on the default branch in the last 90 days. Bots are excluded.",
     "Bubble color grades from coral for individual sponsors to green for organization sponsors. Private sponsors are not classified.",
     "Projects without a funding config or sponsor page count as zero. Absence of public sponsors does not mean a project has no funding.",
-    "Both axes use a non-linear scale. Sponsor counts use a log scale offset by one so zero sponsors remain visible.",
+    "Both axes use a non-linear scale. The download axis starts at 2.5 million. Sponsor counts use a log scale offset by one so zero sponsors remain visible.",
   ],
   "chart-pipeline-waterfall": [
     "Combines New Features board stages and DEP stages from django/deps into a current snapshot.",
@@ -198,7 +200,7 @@ const TRAC_CLOSED_QUERY_URL = `${TRAC_QUERY_URL}?status=closed`
 const DSF_2024_REPORT_URL = "https://www.djangoproject.com/foundation/reports/2024/"
 const PROPUBLICA_DSF_URL = "https://projects.propublica.org/nonprofits/organizations/262708549"
 const DSF_MINUTES_URL = "https://github.com/django/dsf-minutes"
-const DJANGO_PROBE_URL = "https://djangoprobe.org/stats/dependencies/"
+const PYPI_DJANGO_CLASSIFIER_URL = "https://pypi.org/search/?c=Framework+%3A%3A+Django"
 const GITHUB_SPONSORS_URL = "https://github.com/sponsors"
 const DATA_SOURCES = {
   "chart-calendar": [
@@ -246,7 +248,7 @@ const DATA_SOURCES = {
   ],
   "chart-funding-balance": [{ label: "DSF board minutes", url: DSF_MINUTES_URL }],
   "critical-project-funding": [
-    { label: "Django Probe", url: DJANGO_PROBE_URL },
+    { label: "PyPI", url: PYPI_DJANGO_CLASSIFIER_URL },
     { label: "GitHub Sponsors", url: GITHUB_SPONSORS_URL },
   ],
 }
@@ -2480,10 +2482,12 @@ function createCriticalFundingOption(colors, critical) {
     0,
     ...projects.map((project) => project.github_sponsor_summary?.current_sponsors || 0),
   )
-  const minProjects = Math.min(...projects.map((project) => project.probe_project_count || 0))
-  const maxProjects = Math.max(...projects.map((project) => project.probe_project_count || 0))
-  const xAxisMin = 2 ** Math.floor(Math.log2(Math.max(1, minProjects)))
-  const xAxisMax = 2 ** Math.ceil(Math.log2(Math.max(1, maxProjects)))
+  const xAxisMin = critical?.minimum_monthly_downloads || 2_500_000
+  const maxDownloads = Math.max(
+    xAxisMin,
+    ...projects.map((project) => project.monthly_downloads || 0),
+  )
+  const xAxisMax = 2 ** Math.ceil(Math.log2(maxDownloads))
   const yAxisMax = 2 ** Math.max(1, Math.ceil(Math.log2(maxSponsors + 1)))
   const points = projects.map((project) => {
     const sponsors = project.github_sponsor_summary || {}
@@ -2495,7 +2499,7 @@ function createCriticalFundingOption(colors, critical) {
     return {
       name: project.label,
       value: [
-        project.probe_project_count,
+        project.monthly_downloads || 0,
         total + 1,
         project.active_contributors || 0,
         organizationShare,
@@ -2531,7 +2535,7 @@ function createCriticalFundingOption(colors, critical) {
           ? `<br><span style="color:${colors.muted}">Accounts: ${escapeHtml(accounts)}</span>`
           : ""
         return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(project.label)}</div>
-          Probe projects: <b>${formatCount(project.probe_project_count)}</b> (${escapeHtml(formatLocalizedValue(project.relevance_percent, { maximumFractionDigits: 1 }))}% relevance)
+          Monthly downloads: <b>${formatSiCount(project.monthly_downloads || 0)}</b>
           ${sponsorLine}
           <br>Active contributors (90d): <b>${formatCount(project.active_contributors || 0)}</b>
           ${accountLine}`
@@ -2557,7 +2561,7 @@ function createCriticalFundingOption(colors, critical) {
     xAxis: {
       type: "log",
       logBase: 2,
-      name: "Probe projects using package (log)",
+      name: "Monthly PyPI downloads (log)",
       nameLocation: "middle",
       nameGap: 30,
       nameTextStyle: { color: colors.muted, fontSize: 11 },
@@ -2567,7 +2571,7 @@ function createCriticalFundingOption(colors, critical) {
       axisLabel: {
         color: colors.muted,
         fontSize: 10,
-        formatter: (value) => formatCount(Math.round(value)),
+        formatter: (value) => formatSiCount(value),
       },
     },
     yAxis: {

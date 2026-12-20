@@ -26,6 +26,9 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+from google.cloud import bigquery
+from google.oauth2 import service_account
+
 DJANGO_ORGANIZATION = "django"
 GITHUB_API = "https://api.github.com"
 GITHUB_GRAPHQL = "https://api.github.com/graphql"
@@ -65,17 +68,23 @@ GITHUB_BASE_URL = "https://github.com"
 GITHUB_RAW_BASE_URL = "https://raw.githubusercontent.com"
 GITHUB_SPONSORS_BASE_URL = "https://github.com/sponsors/"
 PYPI_PROJECT_URL_TEMPLATE = "https://pypi.org/pypi/{name}/json"
+TOP_PYPI_PACKAGES_URL = (
+    "https://hugovk.github.io/top-pypi-packages/top-pypi-packages-30-days.min.json"
+)
+BIGQUERY_CREDENTIALS_ENVIRONMENT_VARIABLE = "GOOGLE_APPLICATION_CREDENTIALS_JSON"
 GITHUB_REPOSITORY_PATTERN = re.compile(r"^https?://github\.com/([^/\s]+)/([^/\s#?]+)")
+GITHUB_SPONSORS_PROFILE_PATTERN = re.compile(
+    r"^https?://github\.com/sponsors/([^/\s?#]+)/?(?:[?#].*)?$"
+)
 GITHUB_NON_REPOSITORY_OWNERS = frozenset(
     {"marketplace", "orgs", "settings", "sponsors", "topics"}
 )
 CRITICAL_PROJECT_ACTIVE_CONTRIBUTOR_DAYS = 90
-DJANGO_PROBE_STATS_URL = "https://djangoprobe.org/api/stats/keys/"
-DJANGO_PROBE_EXCLUDED_DEPENDENCY = "django-probe"
-DJANGO_PROBE_DJANGO_DEPENDENCIES = frozenset(
-    {"celery", "channels", "dj-database-url", "whitenoise", "wagtail"}
-)
-CRITICAL_PROJECT_COUNT = 30
+CRITICAL_PROJECT_MINIMUM_DOWNLOADS = 2_500_000
+CRITICAL_PROJECT_EXCLUDED_NAMES = frozenset({"django", "markdownify"})
+CRITICAL_PYPI_CACHE_FILENAME = "critical-pypi-metadata.json.gz"
+CRITICAL_PYPI_CACHE_VERSION = 1
+CRITICAL_PYPI_FALLBACK_LIMIT = 50
 CRITICAL_PROJECT_OVERRIDES = {
     "celery": {"label": "Celery"},
     "django-allauth": {"repository": "pennersr/django-allauth"},
@@ -3488,14 +3497,21 @@ def parse_funding_config_github_handles(text: str) -> list[str]:
 
 
 def fetch_funding_config_github_handles(repository: str) -> list[str]:
-    url = f"{GITHUB_RAW_BASE_URL}/{repository}/HEAD/.github/FUNDING.yml"
-    try:
-        raw, _ = send_http_request(url)
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            return []
-        raise
-    return parse_funding_config_github_handles(raw.decode("utf-8", "replace"))
+    owner = repository.split("/", 1)[0]
+    funding_repositories = [repository]
+    account_repository = f"{owner}/.github"
+    if account_repository != repository:
+        funding_repositories.append(account_repository)
+    for funding_repository in funding_repositories:
+        url = f"{GITHUB_RAW_BASE_URL}/{funding_repository}/HEAD/.github/FUNDING.yml"
+        try:
+            raw, _ = send_http_request(url)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                continue
+            raise
+        return parse_funding_config_github_handles(raw.decode("utf-8", "replace"))
+    return []
 
 
 def fetch_active_contributors(
@@ -3531,7 +3547,53 @@ def fetch_active_contributors(
     return len(contributors)
 
 
-def fetch_pypi_repository(name: str) -> str | None:
+def normalize_project_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name.strip()).lower()
+
+
+def parse_bigquery_project_url(value: typing.Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    stripped = value.strip()
+    if stripped.startswith(("http://", "https://")):
+        return stripped
+    _, separator, url = stripped.partition(",")
+    if not separator:
+        return None
+    url = url.strip()
+    return url if url.startswith(("http://", "https://")) else None
+
+
+def create_pypi_project_metadata(
+    classifiers: Iterable[str] | None,
+    urls: Iterable[typing.Any],
+) -> dict[str, typing.Any]:
+    repository = None
+    sponsor_handles: list[str] = []
+    for url in urls:
+        if not isinstance(url, str):
+            continue
+        stripped = url.strip()
+        sponsor_match = GITHUB_SPONSORS_PROFILE_PATTERN.match(stripped)
+        if sponsor_match:
+            handle = sponsor_match.group(1)
+            if handle not in sponsor_handles:
+                sponsor_handles.append(handle)
+            continue
+        if repository:
+            continue
+        match = GITHUB_REPOSITORY_PATTERN.match(stripped)
+        if not match or match.group(1).lower() in GITHUB_NON_REPOSITORY_OWNERS:
+            continue
+        repository = f"{match.group(1)}/{match.group(2).removesuffix('.git')}"
+    return {
+        "classifiers": list(classifiers or []),
+        "repository": repository,
+        "github_sponsor_handles": sponsor_handles,
+    }
+
+
+def fetch_pypi_project_metadata(name: str) -> dict[str, typing.Any]:
     raw, _ = send_http_request(
         PYPI_PROJECT_URL_TEMPLATE.format(name=urllib.parse.quote(name)),
         headers={"Accept": "application/json"},
@@ -3540,64 +3602,144 @@ def fetch_pypi_repository(name: str) -> str | None:
     info = payload.get("info") or {}
     urls = list((info.get("project_urls") or {}).values())
     urls.append(info.get("home_page"))
-    for url in urls:
-        if not isinstance(url, str):
-            continue
-        match = GITHUB_REPOSITORY_PATTERN.match(url.strip())
-        if not match or match.group(1).lower() in GITHUB_NON_REPOSITORY_OWNERS:
-            continue
-        return f"{match.group(1)}/{match.group(2).removesuffix('.git')}"
-    return None
+    return create_pypi_project_metadata(info.get("classifiers"), urls)
 
 
-def is_django_ecosystem_dependency(name: str) -> bool:
-    normalized = name.lower()
-    return (
-        "django" in normalized
-        or normalized.startswith("drf-")
-        or normalized in DJANGO_PROBE_DJANGO_DEPENDENCIES
-    )
-
-
-def fetch_critical_django_probe_dependencies() -> dict[str, typing.Any]:
+def fetch_top_pypi_packages() -> dict[str, typing.Any]:
     raw, _ = send_http_request(
-        DJANGO_PROBE_STATS_URL,
+        TOP_PYPI_PACKAGES_URL,
         headers={"Accept": "application/json"},
     )
     payload = json.loads(raw.decode("utf-8"))
-    project_count = payload.get("projects")
-    if not isinstance(project_count, int) or project_count <= 0:
+    rows = payload.get("rows")
+    last_update = payload.get("last_update")
+    if not isinstance(rows, list) or not isinstance(last_update, str):
         raise FundingDataError
-    minimum_projects = payload.get("minimum_projects")
-    if not isinstance(minimum_projects, int):
-        minimum_projects = 0
+    try:
+        updated_at = dt.datetime.strptime(last_update, "%Y-%m-%d %H:%M:%S").replace(
+            tzinfo=dt.UTC
+        )
+    except ValueError as exc:
+        raise FundingDataError from exc
     items = []
-    for key in payload.get("keys", []):
-        if not isinstance(key, dict) or key.get("source") != "dependency":
+    for row in rows:
+        if not isinstance(row, dict):
             continue
-        name = key.get("name")
-        count = key.get("projects")
+        name = row.get("project")
+        downloads = row.get("download_count")
+        if not isinstance(name, str) or not isinstance(downloads, int):
+            continue
+        normalized = normalize_project_name(name)
         if (
-            not isinstance(name, str)
-            or name == DJANGO_PROBE_EXCLUDED_DEPENDENCY
-            or not is_django_ecosystem_dependency(name)
-            or not isinstance(count, int)
-            or count < minimum_projects
+            not normalized
+            or downloads <= CRITICAL_PROJECT_MINIMUM_DOWNLOADS
+            or normalized in CRITICAL_PROJECT_EXCLUDED_NAMES
         ):
             continue
-        items.append(
-            {
-                "name": name,
-                "project_count": count,
-                "relevance_percent": round(count / project_count * 100, 1),
-            }
+        items.append({"name": normalized, "downloads": downloads})
+    if not items:
+        raise FundingDataError
+    items.sort(key=lambda item: (-item["downloads"], item["name"]))
+    return {"as_of": format_timestamp(updated_at), "items": items}
+
+
+def create_bigquery_client() -> bigquery.Client:
+    credentials_json = os.environ.get(BIGQUERY_CREDENTIALS_ENVIRONMENT_VARIABLE)
+    if not credentials_json:
+        return bigquery.Client()
+    credentials = service_account.Credentials.from_service_account_info(
+        json.loads(credentials_json)
+    )
+    return bigquery.Client(
+        credentials=credentials,
+        project=credentials.project_id,
+    )
+
+
+def fetch_bigquery_pypi_metadata(
+    names: list[str],
+) -> dict[str, dict[str, typing.Any]]:
+    if not names:
+        return {}
+    client = create_bigquery_client()
+    query = """
+        WITH ranked AS (
+          SELECT
+            LOWER(REGEXP_REPLACE(name, '[-_.]+', '-')) AS project,
+            classifiers,
+            home_page,
+            project_urls,
+            ROW_NUMBER() OVER (
+              PARTITION BY LOWER(REGEXP_REPLACE(name, '[-_.]+', '-'))
+              ORDER BY upload_time DESC
+            ) AS row_rank
+          FROM `bigquery-public-data.pypi.distribution_metadata`
+          WHERE LOWER(REGEXP_REPLACE(name, '[-_.]+', '-')) IN UNNEST(@names)
         )
-    items.sort(key=lambda item: (-item["project_count"], item["name"]))
-    return {
-        "project_count": project_count,
-        "minimum_projects": minimum_projects,
-        "items": items[:CRITICAL_PROJECT_COUNT],
-    }
+        SELECT project, classifiers, home_page, project_urls
+        FROM ranked
+        WHERE row_rank = 1
+    """
+    job_config = bigquery.QueryJobConfig(
+        query_parameters=[bigquery.ArrayQueryParameter("names", "STRING", names)]
+    )
+    metadata: dict[str, dict[str, typing.Any]] = {}
+    for row in client.query(query, job_config=job_config).result():
+        project = row["project"]
+        if not isinstance(project, str) or not project:
+            continue
+        urls = [
+            url
+            for value in (row["project_urls"] or [])
+            if (url := parse_bigquery_project_url(value)) is not None
+        ]
+        urls.append(row["home_page"])
+        metadata[project] = create_pypi_project_metadata(row["classifiers"], urls)
+    return metadata
+
+
+def fetch_critical_pypi_metadata(
+    names: list[str],
+    cache_directory: Path,
+    now: dt.datetime,
+) -> dict[str, dict[str, typing.Any]]:
+    cache_path = cache_directory / CRITICAL_PYPI_CACHE_FILENAME
+    cached = read_gzip_json(cache_path)
+    if (
+        isinstance(cached, dict)
+        and cached.get("version") == CRITICAL_PYPI_CACHE_VERSION
+    ):
+        projects = cached.get("projects")
+        queried_at = parse_timestamp(cached.get("queried_at"))
+        if (
+            isinstance(projects, dict)
+            and queried_at is not None
+            and now - queried_at < CACHE_FULL_RECONCILE_INTERVAL
+            and all(name in projects for name in names)
+        ):
+            return {name: projects[name] for name in names}
+    metadata = fetch_bigquery_pypi_metadata(names)
+    missing = [name for name in names if name not in metadata]
+    if len(missing) > CRITICAL_PYPI_FALLBACK_LIMIT:
+        raise FundingDataError
+    for name in missing:
+        metadata[name] = fetch_pypi_project_metadata(name)
+    write_gzip_json(
+        cache_path,
+        {
+            "version": CRITICAL_PYPI_CACHE_VERSION,
+            "queried_at": format_timestamp(now),
+            "projects": metadata,
+        },
+    )
+    return metadata
+
+
+def is_django_classifier_package(classifiers: Iterable[str]) -> bool:
+    return any(
+        isinstance(classifier, str) and classifier.startswith("Framework :: Django")
+        for classifier in classifiers
+    )
 
 
 def create_github_sponsor_summary(
@@ -3621,27 +3763,62 @@ def create_github_sponsor_summary(
     }
 
 
+def is_django_organization_repository(repository: str | None) -> bool:
+    if not repository:
+        return False
+    owner, _, _ = repository.partition("/")
+    return owner.lower() == DJANGO_ORGANIZATION
+
+
+def fetch_critical_project_sponsor_handles(
+    overrides: dict[str, typing.Any],
+    pypi_metadata: dict[str, typing.Any],
+    repository: str | None,
+) -> list[str]:
+    sponsor_handles: list[str] = []
+    override_handle = overrides.get("github_sponsor_handle")
+    if override_handle:
+        sponsor_handles.append(override_handle)
+    if repository:
+        for handle in fetch_funding_config_github_handles(repository):
+            if handle not in sponsor_handles:
+                sponsor_handles.append(handle)
+    for handle in pypi_metadata["github_sponsor_handles"]:
+        if handle not in sponsor_handles:
+            sponsor_handles.append(handle)
+    return sponsor_handles
+
+
 def fetch_critical_projects(
     client: GitHubClient,
     now: dt.datetime,
+    cache_directory: Path,
 ) -> dict[str, typing.Any]:
-    probe = fetch_critical_django_probe_dependencies()
+    packages = fetch_top_pypi_packages()
+    metadata = fetch_critical_pypi_metadata(
+        [package["name"] for package in packages["items"]],
+        cache_directory,
+        now,
+    )
     since = format_timestamp(
         now - dt.timedelta(days=CRITICAL_PROJECT_ACTIVE_CONTRIBUTOR_DAYS)
     )
     sponsor_pages: dict[str, dict[str, typing.Any] | None] = {}
     rows = []
-    for item in probe["items"]:
-        config = CRITICAL_PROJECT_OVERRIDES.get(item["name"], {})
-        repository = config.get("repository") or fetch_pypi_repository(item["name"])
-        handles: list[str] = []
-        configured_handle = config.get("github_sponsor_handle")
-        if configured_handle:
-            handles.append(configured_handle)
-        if repository:
-            for handle in fetch_funding_config_github_handles(repository):
-                if handle not in handles:
-                    handles.append(handle)
+    for package in packages["items"]:
+        name = package["name"]
+        project_metadata = metadata.get(name)
+        if not project_metadata or not is_django_classifier_package(
+            project_metadata["classifiers"]
+        ):
+            continue
+        overrides = CRITICAL_PROJECT_OVERRIDES.get(name, {})
+        repository = overrides.get("repository") or project_metadata["repository"]
+        if is_django_organization_repository(repository):
+            continue
+        handles = fetch_critical_project_sponsor_handles(
+            overrides, project_metadata, repository
+        )
         accounts = []
         for handle in handles:
             if handle not in sponsor_pages:
@@ -3651,11 +3828,10 @@ def fetch_critical_projects(
                 accounts.append(page)
         rows.append(
             {
-                "name": item["name"],
-                "label": config.get("label", item["name"]),
+                "name": name,
+                "label": overrides.get("label", name),
                 "repository": repository,
-                "probe_project_count": item["project_count"],
-                "relevance_percent": item["relevance_percent"],
+                "monthly_downloads": package["downloads"],
                 "active_contributors": (
                     fetch_active_contributors(client, repository, since)
                     if repository
@@ -3695,8 +3871,8 @@ def fetch_critical_projects(
         ),
     }
     return {
-        "source_url": "https://djangoprobe.org/stats/dependencies/",
-        "minimum_projects": probe["minimum_projects"],
+        "downloads_as_of": packages["as_of"],
+        "minimum_monthly_downloads": CRITICAL_PROJECT_MINIMUM_DOWNLOADS,
         "timeframe_days": CRITICAL_PROJECT_ACTIVE_CONTRIBUTOR_DAYS,
         "summary": summary,
         "projects": rows,
@@ -3787,7 +3963,7 @@ def main() -> int:
         dsf_balance_history = dsf_minutes["balances"]
         dsf_fundraising_history = dsf_minutes["fundraising_history"]
         dsf_sponsor_page = fetch_github_sponsors_page("django")
-        critical_projects = fetch_critical_projects(client, now)
+        critical_projects = fetch_critical_projects(client, now, cache_directory)
         log(
             "  Funding: "
             f"{len(dsf_filings)} DSF filings, "

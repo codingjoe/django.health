@@ -1,4 +1,5 @@
 import datetime as dt
+import json
 import os
 import subprocess
 
@@ -676,3 +677,191 @@ class TestCalculateMeanTenureReleases:
             )
             == 1.5
         )
+
+
+class TestCriticalPypiMetadata:
+    NOW = dt.datetime(2026, 12, 20, 12, tzinfo=dt.UTC)
+
+    def test_fetch_top_pypi_packages__filter_exclusions_and_order(self, monkeypatch):
+        payload = {
+            "last_update": "2026-12-01 06:58:41",
+            "rows": [
+                {"project": "django", "download_count": 52_000_000},
+                {"project": "markdownify", "download_count": 63_000_000},
+                {"project": "django-health-check", "download_count": 3_583_818},
+                {"project": "low-package", "download_count": 2_500_000},
+                {"project": "factory-boy", "download_count": 24_566_274},
+            ],
+        }
+        monkeypatch.setattr(
+            update_data,
+            "send_http_request",
+            lambda url, headers=None: (json.dumps(payload).encode(), {}),
+        )
+
+        packages = update_data.fetch_top_pypi_packages()
+
+        assert packages == {
+            "as_of": "2026-12-01T06:58:41Z",
+            "items": [
+                {"name": "factory-boy", "downloads": 24_566_274},
+                {"name": "django-health-check", "downloads": 3_583_818},
+            ],
+        }
+
+    def test_create_pypi_project_metadata__parse_urls(self):
+        metadata = update_data.create_pypi_project_metadata(
+            ["Framework :: Django"],
+            [
+                "https://github.com/codingjoe/django-health-check",
+                "https://github.com/sponsors/codingjoe",
+                "https://github.com/codingjoe/django-health-check/releases",
+            ],
+        )
+
+        assert metadata == {
+            "classifiers": ["Framework :: Django"],
+            "repository": "codingjoe/django-health-check",
+            "github_sponsor_handles": ["codingjoe"],
+        }
+        assert (
+            update_data.parse_bigquery_project_url(
+                "Homepage, https://github.com/codingjoe/django-health-check"
+            )
+            == "https://github.com/codingjoe/django-health-check"
+        )
+        assert (
+            update_data.parse_bigquery_project_url(
+                "https://github.com/sponsors/codingjoe"
+            )
+            == "https://github.com/sponsors/codingjoe"
+        )
+        assert update_data.parse_bigquery_project_url("not a url") is None
+
+    def test_fetch_critical_pypi_metadata__use_cached_metadata(
+        self, tmp_path, monkeypatch
+    ):
+        project = {
+            "classifiers": ["Framework :: Django"],
+            "repository": "codingjoe/django-health-check",
+            "github_sponsor_handles": ["codingjoe"],
+        }
+        update_data.write_gzip_json(
+            tmp_path / update_data.CRITICAL_PYPI_CACHE_FILENAME,
+            {
+                "version": update_data.CRITICAL_PYPI_CACHE_VERSION,
+                "queried_at": "2026-12-19T12:00:00Z",
+                "projects": {"django-health-check": project},
+            },
+        )
+        monkeypatch.setattr(
+            update_data,
+            "fetch_bigquery_pypi_metadata",
+            lambda names: pytest.fail("BigQuery should not be queried"),
+        )
+
+        metadata = update_data.fetch_critical_pypi_metadata(
+            ["django-health-check"], tmp_path, self.NOW
+        )
+
+        assert metadata == {"django-health-check": project}
+
+    def test_fetch_critical_pypi_metadata__refresh_and_fallback(
+        self, tmp_path, monkeypatch
+    ):
+        project = {
+            "classifiers": ["Framework :: Django"],
+            "repository": None,
+            "github_sponsor_handles": [],
+        }
+        monkeypatch.setattr(
+            update_data,
+            "fetch_bigquery_pypi_metadata",
+            lambda names: {"known": project},
+        )
+        monkeypatch.setattr(
+            update_data,
+            "fetch_pypi_project_metadata",
+            lambda name: project,
+        )
+
+        metadata = update_data.fetch_critical_pypi_metadata(
+            ["known", "missing"], tmp_path, self.NOW
+        )
+
+        assert metadata == {"known": project, "missing": project}
+        assert (tmp_path / update_data.CRITICAL_PYPI_CACHE_FILENAME).exists()
+
+    def test_fetch_critical_projects__filter_packages(self, tmp_path, monkeypatch):
+        packages = {
+            "as_of": "2026-12-01T06:58:41Z",
+            "items": [
+                {"name": "django-health-check", "downloads": 3_600_000},
+                {"name": "channels", "downloads": 7_000_000},
+                {"name": "non-django", "downloads": 4_000_000},
+            ],
+        }
+        metadata = {
+            "django-health-check": {
+                "classifiers": ["Framework :: Django"],
+                "repository": "codingjoe/django-health-check",
+                "github_sponsor_handles": ["codingjoe"],
+            },
+            "channels": {
+                "classifiers": ["Framework :: Django"],
+                "repository": "django/channels",
+                "github_sponsor_handles": [],
+            },
+            "non-django": {
+                "classifiers": ["Programming Language :: Python"],
+                "repository": "example/non-django",
+                "github_sponsor_handles": [],
+            },
+        }
+        sponsor_page = {
+            "handle": "codingjoe",
+            "url": "https://github.com/sponsors/codingjoe",
+            "current_sponsors": 4,
+            "past_sponsors": 3,
+            "individual_sponsors": 3,
+            "organization_sponsors": 1,
+            "anonymous_sponsors": 0,
+            "goal_percent": None,
+            "monthly_goal": None,
+        }
+        monkeypatch.setattr(update_data, "fetch_top_pypi_packages", lambda: packages)
+        monkeypatch.setattr(
+            update_data,
+            "fetch_critical_pypi_metadata",
+            lambda names, cache_directory, now: metadata,
+        )
+        monkeypatch.setattr(
+            update_data,
+            "fetch_funding_config_github_handles",
+            lambda repository: [],
+        )
+        monkeypatch.setattr(
+            update_data,
+            "fetch_github_sponsors_page",
+            lambda handle: sponsor_page,
+        )
+        monkeypatch.setattr(
+            update_data,
+            "fetch_active_contributors",
+            lambda client, repository, since: 2,
+        )
+
+        critical = update_data.fetch_critical_projects(object(), self.NOW, tmp_path)
+
+        assert critical["downloads_as_of"] == "2026-12-01T06:58:41Z"
+        assert critical["minimum_monthly_downloads"] == 2_500_000
+        assert [project["name"] for project in critical["projects"]] == [
+            "django-health-check"
+        ]
+        project = critical["projects"][0]
+        assert project["monthly_downloads"] == 3_600_000
+        assert project["repository"] == "codingjoe/django-health-check"
+        assert project["active_contributors"] == 2
+        assert project["github_sponsor_summary"]["current_sponsors"] == 4
+        assert critical["summary"]["critical_project_count"] == 1
+        assert critical["summary"]["projects_with_public_sponsors"] == 1

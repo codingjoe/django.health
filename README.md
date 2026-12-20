@@ -33,11 +33,12 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - ProPublica Nonprofit Explorer API for DSF Form 990 filings, EIN 26-2708549.
 - DSF board minutes archive at https://github.com/django/dsf-minutes for balances and prior-year fundraising results.
 - GitHub Sponsors pages for django and critical project maintainers.
-- `.github/FUNDING.yml` files in critical project repositories for sponsor account discovery.
-- PyPI JSON API for repository URLs of critical project packages.
+- `.github/FUNDING.yml` files in critical project repositories and account `.github` repositories for sponsor account discovery.
+- PyPI BigQuery public dataset (`bigquery-public-data.pypi.distribution_metadata`) for classifiers, repository URLs, and GitHub Sponsors links of critical project packages.
+- top-pypi-packages 30-day download totals at https://hugovk.github.io/top-pypi-packages/.
+- PyPI JSON API for metadata of critical packages missing from BigQuery.
 - GitHub commit history for critical project repositories for 90-day active contributor counts.
 - Git history of the django.health repository for project authors and co-authors.
-- Django Probe public stats API at https://djangoprobe.org/api/stats/ for critical project ranking.
 
 The update script writes chart data to JSON files in `site/data/`, which Git ignores. The deployment workflow generates these files before upload. The markup, styles, and scripts in `site/` stay static.
 
@@ -45,9 +46,9 @@ The update script writes chart data to JSON files in `site/data/`, which Git ign
 
 Run `just` to list available commands. Open http://localhost:8000 for the local preview.
 
-`just fetch` downloads the latest workflow artifact into `site/data/` for a fast preview without a GitHub token. `just refresh` runs the update script locally and incrementally rebuilds the dashboard. It reuses the shared user cache in `~/.cache/django-health` across worktrees. Set `DJANGO_HEALTH_CACHE_DIR` to use another cache directory.
+`just fetch` downloads the latest workflow artifact into `site/data/` for a fast preview without a GitHub token. `just refresh` runs the update script locally and incrementally rebuilds the dashboard. It needs a Google Cloud service account with BigQuery access, supplied through `GOOGLE_APPLICATION_CREDENTIALS_JSON` or `GOOGLE_APPLICATION_CREDENTIALS`. It reuses the shared user cache in `~/.cache/django-health` across worktrees. Set `DJANGO_HEALTH_CACHE_DIR` to use another cache directory.
 
-The cache stores only expensive sources: Django git history, GitHub issues and pull requests, and Django pull request reviews. Mutable caches reconcile fully once a week. Missing, corrupt, or incompatible cache data triggers a full fetch for that source. Delete the cache directory to force a clean rebuild. Cache loss only causes a slower rebuild.
+The cache stores only expensive sources: Django git history, GitHub issues and pull requests, Django pull request reviews, and PyPI package metadata from BigQuery. Mutable caches reconcile fully once a week. Missing, corrupt, or incompatible cache data triggers a full fetch for that source. Delete the cache directory to force a clean rebuild. Cache loss only causes a slower rebuild.
 
 Run tests with `uv run --group test pytest`.
 
@@ -56,6 +57,8 @@ Run tests with `uv run --group test pytest`.
 `.github/workflows/update-data.yml` runs at minute 0 of every hour. It regenerates the JSON files and deploys `site/` to GitHub Pages. It also runs on manual runs. Before deployment, the workflow replaces the asset version placeholder in `site/index.html` with the short commit hash for cache busting.
 
 The workflow restores and saves the dashboard cache with GitHub Actions cache and sets `DJANGO_HEALTH_CACHE_DIR` to `.cache/django-health`. The Actions cache is CI-only. Local worktrees share the user cache instead.
+
+Set the `GOOGLE_APPLICATION_CREDENTIALS_JSON` repository secret to a Google Cloud service account key with BigQuery access.
 
 In repository settings, set the Pages source to GitHub Actions.
 

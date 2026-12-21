@@ -67,6 +67,18 @@ const DATA_NOTES = {
     "For other reviewers, the chart uses public membership in the Django organization.",
     ...MONTHLY_TIMELINE_NOTES,
   ],
+  "chart-fellowship-workload": [
+    "The bars show distinct django/django pull requests reviewed by Django Fellows, Trac tickets triaged, and security work each month for the last 5 years.",
+    "When the review date is in a fixed fellowship term, the chart counts the review as Django Fellow work.",
+    "Every merge requires a Django Fellow review. The chart does not count merges separately.",
+    "The chart excludes bot reviews and reviews by the pull request author.",
+    "If a Trac ticket is closed or past Unreviewed, the chart counts it in its creation month. The CSV export has no history of changes. The chart uses the creation month to estimate the triage date.",
+    "Security work includes Django CVE advisories from OSV.dev and Trac tickets tagged not-security. The chart uses the publication date of each advisory and the creation date of each ticket.",
+    "The Trac export has no keyword history. The chart uses the current keyword for all months.",
+    "If a security report does not qualify as a security issue, Django Fellows create a not-security ticket.",
+    "The chart shows workload only. It does not measure effort or value.",
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
   "chart-trac-flow": [
     "Counts opened and closed Trac tickets each month. The line shows the open backlog.",
     TRAC_CLOSURE_NOTE,
@@ -84,6 +96,14 @@ const DATA_NOTES = {
   "chart-pr-outcomes": [
     "Splits django/django pull requests into merged and closed without merge each month.",
     "Issues closed as completed count as resolved. Other closure reasons form the closed other group.",
+    ...MONTHLY_TIMELINE_NOTES,
+  ],
+  "chart-security-work": [
+    "The chart counts Django CVE advisories from OSV.dev by publication date.",
+    "The chart counts Trac tickets tagged not-security by creation date.",
+    "The Trac export has no keyword history. The chart uses the current keyword for all months.",
+    "If a security report does not qualify as a security issue, Django Fellows create a not-security ticket.",
+    "The chart combines both sources to show the volume of security work. The sources are incomplete. The chart does not add these counts to public totals.",
     ...MONTHLY_TIMELINE_NOTES,
   ],
   "chart-cves": [
@@ -249,10 +269,20 @@ const DATA_SOURCES = {
     { label: "GitHub", url: GITHUB_DJANGO_PULLS_URL },
     { label: "Django Fellows", url: DSF_FELLOWS_URL },
   ],
+  "chart-fellowship-workload": [
+    { label: "GitHub", url: GITHUB_DJANGO_PULLS_URL },
+    { label: "Trac", url: TRAC_QUERY_URL },
+    { label: "OSV.dev", url: OSV_URL },
+    { label: "Django Fellows", url: DSF_FELLOWS_URL },
+  ],
   "chart-trac-flow": [{ label: "Trac", url: TRAC_QUERY_URL }],
   "chart-django-flow": [{ label: "GitHub", url: GITHUB_DJANGO_PULLS_URL }],
   "chart-org-flow": [{ label: "GitHub", url: GITHUB_ORGANIZATION_URL }],
   "chart-pr-outcomes": [{ label: "GitHub", url: GITHUB_DJANGO_PULLS_URL }],
+  "chart-security-work": [
+    { label: "OSV.dev", url: OSV_URL },
+    { label: "Trac", url: TRAC_QUERY_URL },
+  ],
   "chart-cves": [{ label: "OSV.dev", url: OSV_URL }],
   "chart-not-security": [{ label: "Trac", url: TRAC_QUERY_URL }],
   "chart-triage-queues": [{ label: "Trac", url: TRAC_OPEN_QUERY_URL }],
@@ -510,13 +540,18 @@ async function fetchDashboardData() {
     "scatter",
     "code_half_life",
     "funding",
+    "fellowship",
     "contributor_tenure",
     "security",
   ]
+  const optionalNames = new Set(["fellowship"])
   const entries = await Promise.all(
     names.map(async (name) => {
       const response = await fetch(`./data/${name}.json`, { cache: "no-store" })
       if (!response.ok) {
+        if (optionalNames.has(name) && response.status === 404) {
+          return [name, null]
+        }
         throw new Error(`Failed to load ${name}.json (${response.status})`)
       }
       return [name, await response.json()]
@@ -1195,6 +1230,81 @@ function createNotSecurityOption(colors, notSecurity, releases) {
   }
 }
 
+function createSecurityWorkOption(colors, security, releases) {
+  const cvesMonthly = security?.cves?.monthly || { dates: [] }
+  const notSecurityMonthly = security?.trac_not_security?.monthly || { dates: [] }
+  const dates = cvesMonthly.dates || []
+  if (!dates.length) {
+    return createEmptyChartOption(colors, "No security work data is available")
+  }
+  const definitions = [
+    { name: "CVE advisories", key: "published", source: cvesMonthly, color: colors.coral },
+    {
+      name: "Not-security tickets",
+      key: "opened",
+      source: notSecurityMonthly,
+      color: colors.purple,
+    },
+  ]
+  return {
+    animationDuration: 500,
+    grid: { left: 10, right: 14, top: 36, bottom: 50, containLabel: true },
+    legend: createLegendBase(colors),
+    tooltip: {
+      ...createTooltipBase(colors, "axis"),
+      formatter(tooltipItems) {
+        if (!tooltipItems || !tooltipItems.length) return ""
+        const visibleItems = tooltipItems.filter((item) => item.value != null)
+        if (!visibleItems.length) {
+          return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(tooltipItems[0].axisValue)}</div><div style="color:${colors.muted}">No security work data</div>`
+        }
+        const total = visibleItems.reduce((sum, item) => sum + (item.value || 0), 0)
+        const rows = visibleItems
+          .map(
+            (item) =>
+              `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:220px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatCount(item.value || 0)}</b></div>`,
+          )
+          .join("")
+        return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(tooltipItems[0].axisValue)}</div>${rows}<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px"><span>Total</span><b>${formatCount(total)}</b></div>`
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: dates,
+      boundaryGap: true,
+      ...createAxisBase(colors),
+      splitLine: { show: false },
+      axisLabel: { color: colors.muted, fontSize: 11, hideOverlap: true },
+    },
+    yAxis: {
+      type: "value",
+      min: 0,
+      minInterval: 1,
+      ...createAxisBase(colors),
+      axisLabel: {
+        color: colors.muted,
+        fontSize: 11,
+        formatter: (value) => formatCompactCount(value),
+      },
+    },
+    dataZoom: createZoomBase(colors, calculateDefaultZoomStart(dates, 12)),
+    series: addTimelineMarkers(
+      definitions.map((definition) => ({
+        name: definition.name,
+        type: "bar",
+        stack: "security",
+        data: definition.source[definition.key] || [],
+        barMaxWidth: 14,
+        itemStyle: { color: definition.color },
+        emphasis: { focus: "series" },
+      })),
+      colors,
+      releases,
+      dates,
+    ),
+  }
+}
+
 function createPullRequestOutcomesOption(colors, monthly, releases) {
   const dates = monthly.dates || []
   return {
@@ -1272,6 +1382,17 @@ function alignMonthly(monthly, months) {
   for (const [key, values] of Object.entries(source)) {
     if (key === "dates" || !Array.isArray(values)) continue
     aligned[key] = alignValues(months, sourceMonths, values)
+  }
+  return aligned
+}
+
+function alignFellowshipMonthly(fellowship, months) {
+  const monthly = fellowship?.monthly || {}
+  const sourceMonths = monthly.dates || []
+  const aligned = { ...monthly, dates: months }
+  const seriesKeys = ["pull_requests_reviewed", "trac_tickets_triaged", "security_work"]
+  for (const key of seriesKeys) {
+    aligned[key] = alignValues(months, sourceMonths, monthly[key] || [])
   }
   return aligned
 }
@@ -1750,6 +1871,74 @@ function createReviewsOption(colors, reviews, releases) {
         itemStyle: {
           color: definition.color,
         },
+        emphasis: { focus: "series" },
+      })),
+      colors,
+      releases,
+      dates,
+    ),
+  }
+}
+
+function createFellowshipWorkloadOption(colors, fellowship, releases) {
+  const monthly = fellowship?.monthly || { dates: [] }
+  const dates = monthly.dates || []
+  if (!dates.length) {
+    return createEmptyChartOption(colors, "No Django Fellowship workload data is available")
+  }
+  const definitions = [
+    { name: "Pull requests reviewed", key: "pull_requests_reviewed", color: colors.amber },
+    { name: "Trac tickets triaged", key: "trac_tickets_triaged", color: colors.blue },
+    { name: "Security work", key: "security_work", color: colors.coral },
+  ]
+  return {
+    animationDuration: 500,
+    grid: { left: 10, right: 14, top: 36, bottom: 50, containLabel: true },
+    legend: createLegendBase(colors),
+    tooltip: {
+      ...createTooltipBase(colors, "axis"),
+      formatter(tooltipItems) {
+        if (!tooltipItems || !tooltipItems.length) return ""
+        const visibleItems = tooltipItems.filter((item) => item.value != null)
+        if (!visibleItems.length) {
+          return `<div style="font-weight:750;margin-bottom:4px">${escapeHtml(tooltipItems[0].axisValue)}</div><div style="color:${colors.muted}">No workload data</div>`
+        }
+        const rows = visibleItems
+          .map(
+            (item) =>
+              `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:220px"><span>${item.marker}${escapeHtml(item.seriesName)}</span><b>${formatCount(item.value || 0)}</b></div>`,
+          )
+          .join("")
+        return `<div style="font-weight:750;margin-bottom:6px">${escapeHtml(tooltipItems[0].axisValue)}</div>${rows}`
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: dates,
+      boundaryGap: true,
+      ...createAxisBase(colors),
+      splitLine: { show: false },
+      axisLabel: { color: colors.muted, fontSize: 11, hideOverlap: true },
+    },
+    yAxis: {
+      type: "value",
+      min: 0,
+      ...createAxisBase(colors),
+      axisLabel: {
+        color: colors.muted,
+        fontSize: 11,
+        formatter: (value) => formatCompactCount(value),
+      },
+    },
+    dataZoom: createZoomBase(colors, calculateDefaultZoomStart(dates, 12)),
+    series: addTimelineMarkers(
+      definitions.map((definition) => ({
+        name: definition.name,
+        type: "bar",
+        stack: "fellowship",
+        data: monthly[definition.key] || [],
+        barMaxWidth: 14,
+        itemStyle: { color: definition.color },
         emphasis: { focus: "series" },
       })),
       colors,
@@ -3916,6 +4105,54 @@ function renderSummary(data) {
       })
       .join("")
   }
+  const fellowship = data.fellowship
+  const fellowshipSection = document.getElementById("fellowship")
+  if (fellowshipSection) fellowshipSection.hidden = !fellowship
+  if (fellowship && document.getElementById("fellowship-tiles")) {
+    const summary = fellowship.summary || {}
+    const last90Days = summary.last_90d || {}
+    const currentFellowNames = (fellowship.terms || [])
+      .filter((fellow) => fellow.is_current)
+      .map((fellow) => fellow.name || fellow.login)
+    document.getElementById("fellowship-roster").textContent = currentFellowNames.length
+      ? `Current Fellows: ${currentFellowNames.join(", ")}`
+      : "No active Fellows"
+    const tiles = [
+      {
+        accent: "amber",
+        href: "#fellowship-workload",
+        label: "Pull requests reviewed",
+        value: formatCount(last90Days.pull_requests_reviewed),
+        valueHtml: `${formatCount(last90Days.pull_requests_reviewed)}${createPreviousDelta(last90Days.pull_requests_reviewed, last90Days.pull_requests_reviewed_previous_90d)}`,
+        sub: `${formatPercent(last90Days.pull_requests_reviewed_share)} of reviewed pull requests<br>last 90 days`,
+      },
+      {
+        accent: "green",
+        href: "#fellowship-workload",
+        label: "Trac tickets triaged",
+        value: formatCount(last90Days.trac_tickets_triaged),
+        valueHtml: `${formatCount(last90Days.trac_tickets_triaged)}${createPreviousDelta(last90Days.trac_tickets_triaged, last90Days.trac_tickets_triaged_previous_90d)}`,
+        sub: `New tickets accepted, deferred, or closed<br>last 90 days`,
+      },
+      {
+        accent: "coral",
+        href: "#fellowship-workload",
+        label: "Security work",
+        value: formatCount(last90Days.security_work),
+        valueHtml: `${formatCount(last90Days.security_work)}${createPreviousDelta(last90Days.security_work, last90Days.security_work_previous_90d)}`,
+        sub: `${formatCount(last90Days.cve_advisories)} CVE advisories<br>${formatCount(last90Days.not_security_tickets)} not-security tickets<br>last 90 days`,
+      },
+    ]
+    document.getElementById("fellowship-tiles").innerHTML = tiles
+      .map(
+        (tile) => `<a class="stat-card accent-${tile.accent}" href="${escapeHtml(tile.href)}">
+          <div class="stat-label">${escapeHtml(tile.label)}</div>
+          <div class="stat-value">${tile.valueHtml || tile.value}</div>
+          <div class="stat-sub">${tile.sub}</div>
+        </a>`,
+      )
+      .join("")
+  }
   const critical = funding?.critical_projects
   if (critical && document.getElementById("critical-funding-stats")) {
     const summary = critical.summary || {}
@@ -4597,6 +4834,10 @@ function renderCharts() {
   const aiMonthly = alignMonthly(github.django.ai?.monthly, months)
   const cvesMonthly = alignMonthly(security?.cves?.monthly, months)
   const notSecurityMonthly = alignMonthly(security?.trac_not_security?.monthly, months)
+  const fellowship = state.data.fellowship
+  const alignedFellowship = fellowship
+    ? { ...fellowship, monthly: alignFellowshipMonthly(fellowship, months) }
+    : null
   const resolutionMonthly = (trac.resolution_monthly || []).map((row) => ({
     ...row,
     data: alignValues(months, trac.monthly.dates, row.data),
@@ -4637,6 +4878,19 @@ function renderCharts() {
   )
   setChart("chart-org-flow", (colors) =>
     createFlowOption(colors, orgMonthly, { monthsBack: 12, releases }),
+  )
+  setChart(
+    "chart-security-work",
+    (colors) => createSecurityWorkOption(colors, alignedSecurity, releases),
+    (colors) => ({
+      dates: cvesMonthly.dates,
+      barMaxWidth: 14,
+      opacity: 0.16,
+      series: [
+        { data: cvesMonthly.published || [], color: colors.coral },
+        { data: notSecurityMonthly.opened || [], color: colors.purple },
+      ],
+    }),
   )
   setChart(
     "chart-cves",
@@ -4696,6 +4950,25 @@ function renderCharts() {
       }
     },
   )
+  if (alignedFellowship) {
+    setChart(
+      "chart-fellowship-workload",
+      (colors) => createFellowshipWorkloadOption(colors, alignedFellowship, releases),
+      (colors) => {
+        const monthly = alignedFellowship.monthly || { dates: [] }
+        return {
+          dates: monthly.dates || [],
+          barMaxWidth: 14,
+          opacity: 0.16,
+          series: [
+            { data: monthly.pull_requests_reviewed || [], color: colors.amber },
+            { data: monthly.trac_tickets_triaged || [], color: colors.blue },
+            { data: monthly.security_work || [], color: colors.coral },
+          ],
+        }
+      },
+    )
+  }
   setChart(
     "chart-ai",
     (colors) => createAiOption(colors, alignedDjango.ai, releases),

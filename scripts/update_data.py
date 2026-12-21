@@ -51,6 +51,16 @@ class DjangoFellowship:
         "timgraham": ((dt.date(2014, 10, 27), dt.date(2019, 3, 31)),),
     }
 
+    NAMES: dict[str, str] = {
+        "berkerpeksag": "Berker Peksag",
+        "carltongibson": "Carlton Gibson",
+        "felixxm": "Mariusz Felisiak",
+        "jacobtylerwalls": "Jacob Walls",
+        "nessita": "Natalia Bidart",
+        "sarahboyce": "Sarah Boyce",
+        "timgraham": "Tim Graham",
+    }
+
     @classmethod
     def is_paid_fellow(cls, login: str, reviewed_at: dt.date) -> bool:
         return any(
@@ -1525,7 +1535,7 @@ def fetch_django_reviews(
     return reviews_by_pull_request
 
 
-def create_reviews_data(
+def create_reviews_data(  # noqa: C901
     reviews_by_pull_request: dict[int, list[dict[str, typing.Any]]],
     org_members: set[str],
     cutoff: dt.date,
@@ -1545,6 +1555,10 @@ def create_reviews_data(
         "non_members": [0] * len(months),
     }
     reviewer_sets = [set() for _ in months]
+    recent_90_cutoff = calculate_window_start(today, 90)
+    previous_start, previous_end = calculate_previous_window(today, 90)
+    groups_90d = dict.fromkeys(groups, 0)
+    groups_previous_90d = dict.fromkeys(groups, 0)
     for review in reviews:
         index = month_index.get(format_month_key(review["date"]))
         if index is None:
@@ -1558,11 +1572,39 @@ def create_reviews_data(
             group = "non_members"
         groups[group][index] += 1
         reviewer_sets[index].add(login)
+        if review["date"] >= recent_90_cutoff:
+            groups_90d[group] += 1
+        if previous_start <= review["date"] <= previous_end:
+            groups_previous_90d[group] += 1
+    pull_requests_reviewed_by_fellows_by_month = [set() for _ in months]
+    pull_requests_with_reviews_by_month = [set() for _ in months]
+    pull_requests_reviewed_by_fellows_90d: set[int] = set()
+    pull_requests_reviewed_by_fellows_previous_90d: set[int] = set()
+    pull_requests_with_reviews_90d: set[int] = set()
+    pull_requests_with_reviews_previous_90d: set[int] = set()
+    for number, pull_request_reviews in reviews_by_pull_request.items():
+        for review in pull_request_reviews:
+            review_date = review["date"]
+            if not cutoff <= review_date <= today:
+                continue
+            index = month_index.get(format_month_key(review_date))
+            if index is None:
+                continue
+            pull_requests_with_reviews_by_month[index].add(number)
+            if review_date >= recent_90_cutoff:
+                pull_requests_with_reviews_90d.add(number)
+            if previous_start <= review_date <= previous_end:
+                pull_requests_with_reviews_previous_90d.add(number)
+            login = review["reviewer"].lower()
+            if DjangoFellowship.is_paid_fellow(login, review_date):
+                pull_requests_reviewed_by_fellows_by_month[index].add(number)
+                if review_date >= recent_90_cutoff:
+                    pull_requests_reviewed_by_fellows_90d.add(number)
+                if previous_start <= review_date <= previous_end:
+                    pull_requests_reviewed_by_fellows_previous_90d.add(number)
     recent_cutoff = calculate_window_start(today, 365)
     recent = [review for review in reviews if review["date"] >= recent_cutoff]
-    recent_90_cutoff = calculate_window_start(today, 90)
     recent_90 = [review for review in reviews if review["date"] >= recent_90_cutoff]
-    previous_start, previous_end = calculate_previous_window(today, 90)
     previous_90 = [
         review for review in reviews if previous_start <= review["date"] <= previous_end
     ]
@@ -1576,6 +1618,18 @@ def create_reviews_data(
                 {review["reviewer"] for review in previous_90}
             ),
             "by_group": {name: sum(values) for name, values in groups.items()},
+            "by_group_90d": groups_90d,
+            "by_group_previous_90d": groups_previous_90d,
+            "pull_requests_with_reviews_90d": len(pull_requests_with_reviews_90d),
+            "pull_requests_with_reviews_previous_90d": len(
+                pull_requests_with_reviews_previous_90d
+            ),
+            "pull_requests_reviewed_by_fellows_90d": len(
+                pull_requests_reviewed_by_fellows_90d
+            ),
+            "pull_requests_reviewed_by_fellows_previous_90d": len(
+                pull_requests_reviewed_by_fellows_previous_90d
+            ),
         },
         "monthly": {
             "dates": months,
@@ -1583,6 +1637,201 @@ def create_reviews_data(
             "org_members": groups["org_members"],
             "non_members": groups["non_members"],
             "reviewers": [len(group) for group in reviewer_sets],
+            "pull_requests_with_reviews": [
+                len(group) for group in pull_requests_with_reviews_by_month
+            ],
+            "pull_requests_reviewed_by_fellows": [
+                len(group) for group in pull_requests_reviewed_by_fellows_by_month
+            ],
+        },
+    }
+
+
+def create_fellowship_data(  # noqa: C901
+    open_trac_rows: list[dict[str, str]],
+    closed_trac_rows: list[dict[str, str]],
+    reviews: dict[str, typing.Any],
+    security: dict[str, typing.Any],
+    cutoff: dt.date,
+    today: dt.date,
+) -> dict[str, typing.Any]:
+    months = list(reviews["monthly"]["dates"])
+    month_index = {key: index for index, key in enumerate(months)}
+    size = len(months)
+    fellow_logins = sorted(
+        DjangoFellowship.TERMS,
+        key=lambda login: (DjangoFellowship.TERMS[login][0][0], login),
+    )
+    last_90d_start = calculate_window_start(today, 90)
+    previous_90_start, previous_90_end = calculate_previous_window(today, 90)
+    closed_tickets = [parse_trac_ticket(row) for row in closed_trac_rows]
+    open_tickets = [parse_trac_ticket(row) for row in open_trac_rows]
+    triaged_ticket_created_dates = [ticket["created"] for ticket in closed_tickets]
+    updated_trac_ticket_dates = [ticket["modified"] for ticket in closed_tickets]
+    for ticket in open_tickets:
+        stage = (ticket.get("stage") or "").strip().casefold()
+        if stage and stage != "unreviewed":
+            triaged_ticket_created_dates.append(ticket["created"])
+            updated_trac_ticket_dates.append(ticket["modified"])
+
+    def create_monthly_counts(dates: list[dt.date]) -> tuple[list[int], int, int]:
+        monthly = [0] * size
+        last_90d = 0
+        previous_90d = 0
+        for value in dates:
+            if not cutoff <= value <= today:
+                continue
+            index = month_index.get(format_month_key(value))
+            if index is None:
+                continue
+            monthly[index] += 1
+            if value >= last_90d_start:
+                last_90d += 1
+            if previous_90_start <= value <= previous_90_end:
+                previous_90d += 1
+        return monthly, last_90d, previous_90d
+
+    (
+        trac_tickets_triaged,
+        trac_tickets_triaged_last_90d,
+        trac_tickets_triaged_previous_90d,
+    ) = create_monthly_counts(triaged_ticket_created_dates)
+    (
+        trac_tickets_updated,
+        trac_tickets_updated_last_90d,
+        trac_tickets_updated_previous_90d,
+    ) = create_monthly_counts(updated_trac_ticket_dates)
+
+    def align_monthly_values(source: dict[str, typing.Any], key: str) -> list[int]:
+        values_by_month = dict(zip(source["dates"], source[key], strict=True))
+        return [values_by_month.get(month, 0) for month in months]
+
+    cve_advisories = align_monthly_values(security["cves"]["monthly"], "published")
+    not_security_tickets = align_monthly_values(
+        security["trac_not_security"]["monthly"], "opened"
+    )
+    security_work = [
+        cve_advisory + not_security_ticket
+        for cve_advisory, not_security_ticket in zip(
+            cve_advisories, not_security_tickets, strict=True
+        )
+    ]
+    cve_summary = security["cves"]["summary"]
+    not_security_summary = security["trac_not_security"]["summary"]
+    cve_advisories_last_90d = cve_summary["published_90d"]
+    cve_advisories_previous_90d = cve_summary["published_previous_90d"]
+    not_security_tickets_last_90d = not_security_summary["opened_90d"]
+    not_security_tickets_previous_90d = not_security_summary["opened_previous_90d"]
+    security_work_last_90d = cve_advisories_last_90d + not_security_tickets_last_90d
+    security_work_previous_90d = (
+        cve_advisories_previous_90d + not_security_tickets_previous_90d
+    )
+    current_fellow_logins = {
+        login
+        for login in fellow_logins
+        if DjangoFellowship.is_paid_fellow(login, today)
+    }
+    terms = [
+        {
+            "login": login,
+            "name": DjangoFellowship.NAMES.get(login, login),
+            "is_current": login in current_fellow_logins,
+            "terms": [
+                {
+                    "started_at": format_date(started_at),
+                    "ended_at": None
+                    if ended_at == dt.date.max
+                    else format_date(ended_at),
+                }
+                for started_at, ended_at in DjangoFellowship.TERMS[login]
+            ],
+        }
+        for login in fellow_logins
+    ]
+
+    def calculate_share(part: int, total: int) -> float:
+        return round(part / total, 4) if total else 0.0
+
+    reviews_summary = reviews["summary"]
+    pull_requests_reviewed = list(
+        reviews["monthly"]["pull_requests_reviewed_by_fellows"]
+    )
+    review_submissions = list(reviews["monthly"]["fellows"])
+    review_submissions_last_90d = reviews_summary["by_group_90d"]["fellows"]
+    review_submissions_previous_90d = reviews_summary["by_group_previous_90d"][
+        "fellows"
+    ]
+    pull_requests_reviewed_last_90d = reviews_summary[
+        "pull_requests_reviewed_by_fellows_90d"
+    ]
+    pull_requests_reviewed_previous_90d = reviews_summary[
+        "pull_requests_reviewed_by_fellows_previous_90d"
+    ]
+    pull_requests_with_reviews_last_90d = reviews_summary[
+        "pull_requests_with_reviews_90d"
+    ]
+    total_pull_requests_reviewed = sum(pull_requests_reviewed)
+    total_review_submissions = sum(review_submissions)
+    total_trac_tickets_triaged = sum(trac_tickets_triaged)
+    total_trac_tickets_updated = sum(trac_tickets_updated)
+    total_cve_advisories = sum(cve_advisories)
+    total_not_security_tickets = sum(not_security_tickets)
+    total_security_work = total_cve_advisories + total_not_security_tickets
+    return {
+        "terms": terms,
+        "summary": {
+            "current_fellows": len(current_fellow_logins),
+            "former_fellows": len(fellow_logins) - len(current_fellow_logins),
+            "last_90d": {
+                "work_items": pull_requests_reviewed_last_90d
+                + trac_tickets_triaged_last_90d
+                + security_work_last_90d,
+                "work_items_previous_90d": pull_requests_reviewed_previous_90d
+                + trac_tickets_triaged_previous_90d
+                + security_work_previous_90d,
+                "pull_requests_reviewed": pull_requests_reviewed_last_90d,
+                "pull_requests_reviewed_share": calculate_share(
+                    pull_requests_reviewed_last_90d,
+                    pull_requests_with_reviews_last_90d,
+                ),
+                "pull_requests_reviewed_previous_90d": (
+                    pull_requests_reviewed_previous_90d
+                ),
+                "review_submissions": review_submissions_last_90d,
+                "review_submissions_previous_90d": review_submissions_previous_90d,
+                "trac_tickets_triaged": trac_tickets_triaged_last_90d,
+                "trac_tickets_triaged_previous_90d": trac_tickets_triaged_previous_90d,
+                "trac_tickets_updated": trac_tickets_updated_last_90d,
+                "trac_tickets_updated_previous_90d": trac_tickets_updated_previous_90d,
+                "cve_advisories": cve_advisories_last_90d,
+                "cve_advisories_previous_90d": cve_advisories_previous_90d,
+                "not_security_tickets": not_security_tickets_last_90d,
+                "not_security_tickets_previous_90d": not_security_tickets_previous_90d,
+                "security_work": security_work_last_90d,
+                "security_work_previous_90d": security_work_previous_90d,
+            },
+            "totals": {
+                "pull_requests_reviewed": total_pull_requests_reviewed,
+                "review_submissions": total_review_submissions,
+                "trac_tickets_triaged": total_trac_tickets_triaged,
+                "trac_tickets_updated": total_trac_tickets_updated,
+                "cve_advisories": total_cve_advisories,
+                "not_security_tickets": total_not_security_tickets,
+                "security_work": total_security_work,
+                "work_items": total_pull_requests_reviewed
+                + total_trac_tickets_triaged
+                + total_security_work,
+            },
+        },
+        "monthly": {
+            "dates": months,
+            "pull_requests_reviewed": pull_requests_reviewed,
+            "review_submissions": review_submissions,
+            "trac_tickets_triaged": trac_tickets_triaged,
+            "trac_tickets_updated": trac_tickets_updated,
+            "cve_advisories": cve_advisories,
+            "not_security_tickets": not_security_tickets,
+            "security_work": security_work,
         },
     }
 
@@ -3122,6 +3371,9 @@ def create_trac_not_security_data(
             "total": len(tagged_all),
             "open": len(tagged_open),
             "opened_90d": count_in_last_days(tagged_all, "created", today, 90),
+            "opened_previous_90d": count_in_date_range(
+                tagged_all, "created", previous_start, previous_end
+            ),
             "closed_90d": count_in_last_days(tagged_closed, "modified", today, 90),
             "closed_previous_90d": count_in_date_range(
                 tagged_closed, "modified", previous_start, previous_end
@@ -4455,6 +4707,19 @@ def main() -> int:
         scatter_points = create_ticket_age_scatter(
             closed_rows, pull_request_metrics, scatter_cutoff, today
         )
+        fellowship_data = create_fellowship_data(
+            open_rows,
+            closed_rows,
+            reviews_stats,
+            security_payload,
+            reviews_cutoff,
+            today,
+        )
+        log(
+            "  Django Fellowship: "
+            f"{fellowship_data['summary']['current_fellows']} current, "
+            f"{fellowship_data['summary']['totals']['work_items']} work items"
+        )
 
         github_payload = {
             "generated_at": generated_at,
@@ -4498,6 +4763,9 @@ def main() -> int:
                 "dep_documents": sum(stage["count"] for stage in deps_stages),
                 "scatter_points": len(scatter_points),
                 "reviews": reviews_stats["summary"]["total"],
+                "fellowship_work_items": fellowship_data["summary"]["totals"][
+                    "work_items"
+                ],
                 "code_half_life_releases": len(code_half_life["versions"]),
                 "contributor_tenure_contributor_count": contributor_tenure["summary"][
                     "total_contributor_count"
@@ -4513,6 +4781,10 @@ def main() -> int:
 
         write_json(output_dir / "contributors.json", contributors_payload)
         write_json(output_dir / "github.json", github_payload)
+        write_json(
+            output_dir / "fellowship.json",
+            {"generated_at": generated_at, **fellowship_data},
+        )
         write_json(output_dir / "trac.json", trac_data)
         write_json(output_dir / "security.json", security_payload)
         write_json(output_dir / "events.json", events_payload)

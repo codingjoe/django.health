@@ -484,13 +484,22 @@ class TestCreateReviewsData:
             "org_members": 1,
             "non_members": 0,
         }
+        assert data["summary"]["by_group_90d"] == {
+            "fellows": 3,
+            "org_members": 1,
+            "non_members": 0,
+        }
         assert data["monthly"] == {
             "dates": ["2024-03", "2024-04"],
             "fellows": [1, 2],
             "org_members": [0, 1],
             "non_members": [0, 0],
             "reviewers": [1, 3],
+            "pull_requests_with_reviews": [1, 1],
+            "pull_requests_reviewed_by_fellows": [1, 1],
         }
+        assert data["summary"]["pull_requests_with_reviews_90d"] == 1
+        assert data["summary"]["pull_requests_reviewed_by_fellows_90d"] == 1
 
     def test_create_reviews_data__respect_fellow_term_boundaries(self):
         data = update_data.create_reviews_data(
@@ -518,6 +527,221 @@ class TestCreateReviewsData:
             "org_members": [1, 1],
             "non_members": [0, 0],
             "reviewers": [2, 2],
+            "pull_requests_with_reviews": [1, 1],
+            "pull_requests_reviewed_by_fellows": [1, 1],
+        }
+
+
+class TestCreateFellowshipData:
+    CUTOFF_DATE = dt.date(2024, 1, 1)
+    TODAY_DATE = dt.date(2024, 4, 30)
+
+    @staticmethod
+    def create_ticket_row(
+        ticket_id: int,
+        *,
+        status: str = "closed",
+        stage: str = "Accepted",
+        owner: str = "Other Owner",
+        created: str = "Jan 01, 2024, 12:00:00 PM",
+        modified: str = "Jan 02, 2024, 12:00:00 PM",
+    ) -> dict[str, str]:
+        return {
+            "id": str(ticket_id),
+            "Created": created,
+            "Modified": modified,
+            "Status": status,
+            "Resolution": "fixed" if status == "closed" else "",
+            "Type": "Bug",
+            "Has patch": "0",
+            "Patch needs improvement": "0",
+            "Needs tests": "0",
+            "Needs documentation": "0",
+            "Easy pickings": "0",
+            "Owner": owner,
+            "Reporter": "reporter",
+            "Component": "Core (Other)",
+            "Severity": "Normal",
+            "Keywords": "",
+            "Triage Stage": stage,
+            "Version": "5.2",
+            "Summary": "Example",
+        }
+
+    def test_create_fellowship_data__count_work_during_fellow_terms(self):
+        reviews = update_data.create_reviews_data(
+            {
+                1: [
+                    {"date": dt.date(2024, 1, 15), "reviewer": "nessita"},
+                    {"date": dt.date(2024, 4, 10), "reviewer": "nessita"},
+                ],
+                2: [
+                    {"date": dt.date(2024, 1, 16), "reviewer": "orgmember"},
+                    {"date": dt.date(2024, 4, 11), "reviewer": "sarahboyce"},
+                ],
+                3: [
+                    {"date": dt.date(2024, 3, 15), "reviewer": "felixxm"},
+                    {"date": dt.date(2024, 4, 12), "reviewer": "orgmember"},
+                ],
+                4: [
+                    {"date": dt.date(2024, 4, 15), "reviewer": "felixxm"},
+                ],
+            },
+            {"orgmember"},
+            self.CUTOFF_DATE,
+            self.TODAY_DATE,
+        )
+        security = {
+            "cves": {
+                "summary": {
+                    "published_90d": 2,
+                    "published_previous_90d": 1,
+                },
+                "monthly": {
+                    "dates": ["2024-01", "2024-02", "2024-03", "2024-04"],
+                    "published": [1, 0, 1, 1],
+                },
+            },
+            "trac_not_security": {
+                "summary": {
+                    "opened_90d": 3,
+                    "opened_previous_90d": 1,
+                },
+                "monthly": {
+                    "dates": ["2024-01", "2024-02", "2024-03", "2024-04"],
+                    "opened": [1, 0, 1, 2],
+                },
+            },
+        }
+
+        data = update_data.create_fellowship_data(
+            [
+                self.create_ticket_row(
+                    1,
+                    status="new",
+                    stage="Accepted",
+                    owner="Sarah Boyce",
+                    created="Apr 10, 2024, 12:00:00 PM",
+                    modified="Apr 20, 2024, 12:00:00 PM",
+                ),
+                self.create_ticket_row(
+                    2,
+                    status="new",
+                    stage="Ready for checkin",
+                    owner="Natalia Bidart",
+                    created="Apr 11, 2024, 12:00:00 PM",
+                    modified="Apr 21, 2024, 12:00:00 PM",
+                ),
+                self.create_ticket_row(
+                    3,
+                    status="new",
+                    stage="Someday/Maybe",
+                    owner="Mariusz Felisiak",
+                    created="Apr 12, 2024, 12:00:00 PM",
+                    modified="Apr 22, 2024, 12:00:00 PM",
+                ),
+                self.create_ticket_row(
+                    4,
+                    status="new",
+                    stage="Unreviewed",
+                    owner="Other Owner",
+                    created="Apr 13, 2024, 12:00:00 PM",
+                    modified="Apr 23, 2024, 12:00:00 PM",
+                ),
+            ],
+            [
+                self.create_ticket_row(
+                    5,
+                    owner="Natalia Bidart",
+                    created="Jan 10, 2024, 12:00:00 PM",
+                    modified="Jan 22, 2024, 12:00:00 PM",
+                ),
+                self.create_ticket_row(
+                    6,
+                    owner="Mariusz Felisiak",
+                    created="Mar 01, 2024, 12:00:00 PM",
+                    modified="Mar 12, 2024, 12:00:00 PM",
+                ),
+                self.create_ticket_row(
+                    7,
+                    owner="Natalia Bidart",
+                    created="Apr 01, 2024, 12:00:00 PM",
+                    modified="Apr 6, 2024, 12:00:00 PM",
+                ),
+                self.create_ticket_row(
+                    8,
+                    owner="Mariusz Felisiak",
+                    created="Apr 02, 2024, 12:00:00 PM",
+                    modified="Apr 12, 2024, 12:00:00 PM",
+                ),
+                self.create_ticket_row(
+                    9,
+                    owner="Other Owner",
+                    created="Apr 03, 2024, 12:00:00 PM",
+                    modified="Apr 13, 2024, 12:00:00 PM",
+                ),
+            ],
+            reviews,
+            security,
+            self.CUTOFF_DATE,
+            self.TODAY_DATE,
+        )
+
+        assert data["summary"] == {
+            "current_fellows": 2,
+            "former_fellows": 5,
+            "last_90d": {
+                "work_items": 15,
+                "work_items_previous_90d": 4,
+                "pull_requests_reviewed": 3,
+                "pull_requests_reviewed_share": 0.75,
+                "pull_requests_reviewed_previous_90d": 1,
+                "review_submissions": 3,
+                "review_submissions_previous_90d": 1,
+                "trac_tickets_triaged": 7,
+                "trac_tickets_triaged_previous_90d": 1,
+                "trac_tickets_updated": 7,
+                "trac_tickets_updated_previous_90d": 1,
+                "cve_advisories": 2,
+                "cve_advisories_previous_90d": 1,
+                "not_security_tickets": 3,
+                "not_security_tickets_previous_90d": 1,
+                "security_work": 5,
+                "security_work_previous_90d": 2,
+            },
+            "totals": {
+                "pull_requests_reviewed": 4,
+                "review_submissions": 4,
+                "trac_tickets_triaged": 8,
+                "trac_tickets_updated": 8,
+                "cve_advisories": 3,
+                "not_security_tickets": 4,
+                "security_work": 7,
+                "work_items": 19,
+            },
+        }
+        assert data["monthly"] == {
+            "dates": ["2024-01", "2024-02", "2024-03", "2024-04"],
+            "pull_requests_reviewed": [1, 0, 1, 2],
+            "review_submissions": [1, 0, 1, 2],
+            "trac_tickets_triaged": [1, 0, 1, 6],
+            "trac_tickets_updated": [1, 0, 1, 6],
+            "cve_advisories": [1, 0, 1, 1],
+            "not_security_tickets": [1, 0, 1, 2],
+            "security_work": [2, 0, 2, 3],
+        }
+        terms_by_login = {term["login"]: term for term in data["terms"]}
+        assert terms_by_login["nessita"] == {
+            "login": "nessita",
+            "name": "Natalia Bidart",
+            "is_current": True,
+            "terms": [{"started_at": "2023-04-01", "ended_at": None}],
+        }
+        assert terms_by_login["felixxm"] == {
+            "login": "felixxm",
+            "name": "Mariusz Felisiak",
+            "is_current": False,
+            "terms": [{"started_at": "2019-04-01", "ended_at": "2024-03-31"}],
         }
 
 
@@ -715,6 +939,7 @@ class TestCreateTracData:
             "total": 3,
             "open": 1,
             "opened_90d": 3,
+            "opened_previous_90d": 0,
             "closed_90d": 2,
             "closed_previous_90d": 0,
             "fixed_total": 1,

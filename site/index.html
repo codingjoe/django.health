@@ -175,6 +175,30 @@
       </div>
     </section>
 
+    <section class="section" id="fellowship">
+      <div class="section-head">
+        <div>
+          <span class="kicker">Fellowship</span>
+          <h2>The Django Fellows at work</h2>
+          <p>The Django Software Foundation pays Django Fellows to maintain Django. They review pull requests, triage Trac tickets, and handle security reports. The road goes ever on, and they carry most of that work.</p>
+          <p class="fellowship-roster" id="fellowship-roster"></p>
+        </div>
+      </div>
+      <div class="fellowship-grid" id="fellowship-tiles"></div>
+      <div class="chart-grid two">
+        <article class="card chart-card wide" id="fellowship-workload">
+          <div class="card-head">
+            <div><h3>Fellow workload each month</h3><p>The chart shows pull requests reviewed, Trac tickets triaged, and security work each month for the last 5 years. Django Fellows handle most of this work.</p></div>
+            <button type="button" class="tag tag-button blue" data-notes="chart-fellowship-workload" aria-label="Data notes for Fellow workload each month">
+              <span>GitHub + Trac + OSV</span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
+            </button>
+          </div>
+          <div class="chart" id="chart-fellowship-workload"></div>
+        </article>
+      </div>
+    </section>
+
     <section class="section" id="flow">
       <div class="section-head">
         <div>
@@ -236,6 +260,18 @@
           <h2>Security work beyond the public backlog</h2>
           <p>Public data does not include private security work. This section shows Django CVE advisories and Trac tickets tagged not-security. These sources are incomplete, so the page does not add their counts to public totals.</p>
         </div>
+      </div>
+      <div class="chart-grid two">
+        <article class="card chart-card wide" id="security-work">
+          <div class="card-head">
+            <div><h3>Security work each month</h3><p>The chart shows Django CVE advisories and Trac tickets tagged not-security each month. It uses the publication date for each advisory and the creation date for each ticket.</p></div>
+            <button type="button" class="tag tag-button coral" data-notes="chart-security-work" aria-label="Data notes for Security work each month">
+              <span>OSV + Trac</span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>
+            </button>
+          </div>
+          <div class="chart" id="chart-security-work"></div>
+        </article>
       </div>
       <div class="chart-grid two">
         <article class="card chart-card" id="cve-advisories">

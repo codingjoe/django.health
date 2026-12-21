@@ -6,13 +6,14 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 
 - Trac ticket intake and closures. The charts separate fixed tickets from other closures and closures with no resolution.
 - Trac triage queues and patch state.
-- Django CVE advisories published each month from OSV.dev and Trac tickets tagged not-security, with opened, closed, and fixed ticket counts.
+- Django CVE advisories published each month from OSV.dev and Trac tickets tagged not-security, with combined monthly security work, opened, closed, and fixed ticket counts.
 - Ticket age and lines of code for fixed Trac tickets that match merged main-branch django/django pull requests. Each ticket appears once. The match needs an explicit Fixed or Fixes reference in the pull request title.
 - Code half-life matrix by feature release and main for Python lines added under django/ in django/django.
 - Contributor tenure matrix by feature release and main for commit authors in django/django.
 - django/django pull request flow with merged and closed-without-merge outcomes.
 - Active contributors in selectable time ranges.
 - Monthly pull request reviews on django/django by Django Fellows, Django organization members, and other reviewers.
+- Django Fellowship workload for the last 5 years: pull requests reviewed, Trac tickets triaged, and security work.
 - Monthly active reviewers and code submitters on django/django.
 - Self-reported AI-assisted pull requests from the Django pull request disclosure flag.
 - New Features board stages, labels, backlog change, and the age of open ideas.
@@ -31,7 +32,7 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - Public Django New Features project board at https://github.com/orgs/django/projects/24.
 - DEP stage directories in django/deps.
 - Django Software Foundation fundraising page at https://www.djangoproject.com/fundraising/.
-- The update script stores fixed fellowship terms for current and former Django Fellows from https://www.djangoproject.com/fundraising/#who-are-the-django-fellows.
+- The update script stores fixed fellowship terms for current and former Django Fellows from https://www.djangoproject.com/fundraising/#who-are-the-django-fellows. The Fellowship section counts each django/django pull request with a Fellow review. If a Trac ticket is closed or past Unreviewed, the section counts it in its creation month. Security work includes CVE advisories and Trac tickets tagged not-security.
 - DSF 2024 Annual Impact Report at https://www.djangoproject.com/foundation/reports/2024/.
 - ProPublica Nonprofit Explorer API for DSF Form 990 filings, EIN 26-2708549.
 - DSF board minutes archive at https://github.com/django/dsf-minutes for balances and prior-year fundraising results.
@@ -43,6 +44,10 @@ An hourly dashboard for Django community health. GitHub Pages serves the static 
 - Git history of the django.health repository for project authors and co-authors.
 
 The update script writes chart data to JSON files in `site/data/`, which Git ignores. The deployment workflow generates these files before upload. The markup, styles, and scripts in `site/` stay static.
+
+## Assets
+
+The Fellowship section background uses [The Fellowship of the Ring silhouette](https://tolkiengateway.net/wiki/File:The_Fellowship_of_the_Ring_silhouette.svg) from Tolkien Gateway. The file is licensed under the GNU Free Documentation License 1.2 or later.
 
 ## Local development
 

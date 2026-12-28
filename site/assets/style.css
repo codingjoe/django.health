@@ -205,6 +205,32 @@ input {
   display: none;
 }
 
+.sponsor-link {
+  border-color: light-dark(rgb(191 57 137 / 35%), rgb(244 114 182 / 40%));
+  background-color: light-dark(#fdf2f8, rgb(219 97 162 / 16%));
+  color: light-dark(#9d174d, #f9a8d4);
+  text-decoration: none;
+  transition: transform 0.2s ease, color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+
+  &:hover {
+    border-color: light-dark(#be185d, #f472b6);
+    background-color: light-dark(#fce7f3, rgb(219 97 162 / 26%));
+    color: light-dark(#831843, #fbcfe8);
+    transform: translateY(-1px);
+  }
+
+  svg {
+    inline-size: 15px;
+    block-size: 15px;
+    flex: 0 0 auto;
+    color: light-dark(#be185d, #f472b6);
+  }
+}
+
+.sponsor-short {
+  display: none;
+}
+
 .hero {
   padding: 56px 0 20px;
   max-inline-size: 900px;
@@ -1369,13 +1395,19 @@ main h3[id],
     min-inline-size: 0;
   }
 
-  .star-link {
+  .star-link,
+  .sponsor-link {
     padding: 6px 9px;
     font-size: 0.7rem;
   }
 
-  .star-long {
+  .star-long,
+  .sponsor-long {
     display: none;
+  }
+
+  .sponsor-short {
+    display: inline;
   }
 
   .freshness {
@@ -1503,6 +1535,41 @@ main h3[id],
 }
 
 @media (width <= 460px) {
+  .header-inner {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 6px 8px;
+    min-block-size: 0;
+    padding-block: 8px;
+  }
+
+  .header-meta {
+    display: contents;
+  }
+
+  .brand {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+  }
+
+  .star-link {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .sponsor-link {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .freshness {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+    max-inline-size: 100%;
+  }
+
   .stat-grid,
   .funding-grid,
   .fellowship-grid {

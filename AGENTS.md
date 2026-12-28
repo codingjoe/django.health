@@ -41,16 +41,16 @@ Tests live in `tests/` and use pytest fixtures. GitHub Actions runs pytest with 
 
 Follow these principles when adding or changing data sources:
 
-- Measure before caching. Fetch a source fully when the full work is a few requests or seconds.
+- Measure before caching. Fetch a source fully when it takes only a couple of requests or seconds.
 - Do not cache a source only because it is mutable or incrementally possible. Require a large timing cost and a reliable change signal.
 - Cache raw source data needed for merging, not aggregate outputs. Recompute aggregates every run.
-- For append-only history, make sure that ancestry and immutable refs are correct. Rebuild when a rare semantic boundary changes. Use full replay at rare boundaries instead of complex checkpoint rewind logic.
+- For append-only history, verify ancestry and immutable refs. Rebuild when a rare semantic boundary changes. Use full replay at rare boundaries instead of complex checkpoint rewind logic.
 - For mutable APIs, use change cursors with overlap. Merge by stable identity. Schedule full reconciliation.
 - Treat cache as an optional accelerator. When cache data is missing, corrupt, or incompatible, rebuild the full source.
 - Version the cache schema. Write cache files atomically after a successful update.
 - Use the shared user cache outside worktrees for local development. Use GitHub Actions cache in CI. Serialize cache access with a file lock.
 - Never commit generated cache state.
-- Compare incremental output with a clean full rebuild before shipping.
+- Compare incremental output with a rebuild from scratch before shipping.
 
 ## UI conventions
 

@@ -55,7 +55,7 @@ Run `just` to list available commands. Open http://localhost:8000 for the local 
 
 `just fetch` downloads the latest workflow artifact into `site/data/` for a fast preview without a GitHub token. `just refresh` runs the update script locally and incrementally rebuilds the dashboard. It needs a Google Cloud service account with BigQuery access, supplied through `GOOGLE_APPLICATION_CREDENTIALS_JSON` or `GOOGLE_APPLICATION_CREDENTIALS`. It reuses the shared user cache in `~/.cache/django-health` across worktrees. Set `DJANGO_HEALTH_CACHE_DIR` to use another cache directory.
 
-The cache stores only expensive sources: Django git history, GitHub issues and pull requests, Django pull request reviews, and PyPI package metadata from BigQuery. The cache fully reconciles mutable sources once a week. When cache data is missing, corrupt, or incompatible, the script fetches the full source. Delete the cache directory to force a fresh rebuild. Cache loss only causes a slower rebuild.
+The cache stores only expensive sources: Django git history, GitHub issues and pull requests, Django pull request reviews, and PyPI package metadata from BigQuery. The cache fully reconciles mutable sources once a week. When cache data is missing, corrupt, or incompatible, the script fetches the full source. Delete the cache directory to rebuild from scratch. Cache loss only causes a slower rebuild.
 
 Run tests with `uv run --group test pytest`.
 

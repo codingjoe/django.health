@@ -9,6 +9,8 @@ const state = {
   localTimelineRanges: new Map(),
 }
 const charts = new Map()
+const chartBuilders = new Map()
+const chartTransitionBuilders = new Map()
 const transitionUpdaters = new Map()
 const activeTimelineDrag = {
   chartId: null,
@@ -30,17 +32,6 @@ const HTML_ESCAPES = {
   '"': "&quot;",
   "'": "&#39;",
 }
-const CHART_IMAGE_PIXEL_RATIO = 2
-const CHART_IMAGE_CREDIT_TEXT = "© https://django.health CC-BY"
-const CHART_IMAGE_TITLE_FONT_SIZE = 12
-const CHART_IMAGE_FOOTER_FONT_SIZE = 10
-const CHART_IMAGE_FOOTER_LINE_HEIGHT = 1.2
-const CHART_IMAGE_FOOTER_LINE_GAP = 1
-const CHART_IMAGE_FOOTER_ROW_GAP = 3
-const CHART_IMAGE_FOOTER_COLUMN_GAP = 16
-const CHART_IMAGE_FOOTER_PADDING_X = 12
-const CHART_IMAGE_FOOTER_PADDING_BOTTOM = 7
-const CHART_IMAGE_FOOTER_PADDING_TOP = 2
 const TIMELINE_START_PARAM = "start"
 const TIMELINE_END_PARAM = "end"
 const TRAC_CLOSURE_NOTE =
@@ -693,243 +684,432 @@ function enhanceHeadings() {
 }
 
 function getChartTitle(element) {
-  if (!element) return "Django community health"
   const card = element.closest(".card")
-  const heading = card?.querySelector(".card-head h3")
+  const heading = card.querySelector(".card-head h3")
   const subheading = element.closest(".funding-pie")?.querySelector("h4")?.textContent?.trim()
-  const cardTitle = heading?.textContent?.trim() || "Django community health"
+  const cardTitle = heading.textContent.trim()
+  if (!cardTitle) {
+    throw new Error(`Missing chart title for ${element.id}`)
+  }
   return subheading ? `${cardTitle}: ${subheading}` : cardTitle
 }
 
 function getChartDescription(element) {
-  const card = element?.closest(".card")
-  return card?.querySelector(".card-head p")?.textContent?.trim().replace(/\s+/g, " ") || ""
+  const card = element.closest(".card")
+  const description = card.querySelector(".card-head p").textContent.trim().replace(/\s+/g, " ")
+  if (!description) {
+    throw new Error(`Missing chart description for ${element.id}`)
+  }
+  return description
 }
 
-function getChartDataSourceLabels(element) {
-  const card = element?.closest(".card")
-  const notesKey = card?.querySelector("[data-notes]")?.dataset.notes
-  return (DATA_SOURCES[notesKey] || []).map((source) => source.label)
-}
+class ChartImage {
+  // Use 3840 for 4K exports.
+  static WIDTH = 1920
+  static BASE_WIDTH = 960
+  static BASE_HEIGHT = 540
+  static HEIGHT = (ChartImage.WIDTH * ChartImage.BASE_HEIGHT) / ChartImage.BASE_WIDTH
+  static PIXEL_RATIO = ChartImage.WIDTH / ChartImage.BASE_WIDTH
+  static CREDIT_TEXT = globalThis.location.origin
+  static CREDIT_ICONS = ["cc", "by"]
+  static CREDIT_ICON_SIZE = 12
+  static CREDIT_ICON_GAP = 2
+  static CREDIT_ICON_TEXT_GAP = 4
+  static CREDIT_ICON_PATHS = {
+    cc: new Path2D(
+      "M37.441-3.5c8.951,0,16.572,3.125,22.857,9.372c3.008,3.009,5.295,6.448,6.857,10.314c1.561,3.867,2.344,7.971,2.344,12.314c0,4.381-0.773,8.486-2.314,12.313c-1.543,3.828-3.82,7.21-6.828,10.143c-3.123,3.085-6.666,5.448-10.629,7.086c-3.961,1.638-8.057,2.457-12.285,2.457s-8.276-0.808-12.143-2.429c-3.866-1.618-7.333-3.961-10.4-7.027c-3.067-3.066-5.4-6.524-7-10.372S5.5,32.767,5.5,28.5c0-4.229,0.809-8.295,2.428-12.2c1.619-3.905,3.972-7.4,7.057-10.486C21.08-0.394,28.565-3.5,37.441-3.5z M37.557,2.272c-7.314,0-13.467,2.553-18.458,7.657c-2.515,2.553-4.448,5.419-5.8,8.6c-1.354,3.181-2.029,6.505-2.029,9.972c0,3.429,0.675,6.734,2.029,9.913c1.353,3.183,3.285,6.021,5.8,8.516c2.514,2.496,5.351,4.399,8.515,5.715c3.161,1.314,6.476,1.971,9.943,1.971c3.428,0,6.75-0.665,9.973-1.999c3.219-1.335,6.121-3.257,8.713-5.771c4.99-4.876,7.484-10.99,7.484-18.344c0-3.543-0.648-6.895-1.943-10.057c-1.293-3.162-3.18-5.98-5.654-8.458C50.984,4.844,44.795,2.272,37.557,2.272z M37.156,23.187l-4.287,2.229c-0.458-0.951-1.019-1.619-1.685-2c-0.667-0.38-1.286-0.571-1.858-0.571c-2.856,0-4.286,1.885-4.286,5.657c0,1.714,0.362,3.084,1.085,4.113c0.724,1.029,1.791,1.544,3.201,1.544c1.867,0,3.181-0.915,3.944-2.743l3.942,2c-0.838,1.563-2,2.791-3.486,3.686c-1.484,0.896-3.123,1.343-4.914,1.343c-2.857,0-5.163-0.875-6.915-2.629c-1.752-1.752-2.628-4.19-2.628-7.313c0-3.048,0.886-5.466,2.657-7.257c1.771-1.79,4.009-2.686,6.715-2.686C32.604,18.558,35.441,20.101,37.156,23.187z M55.613,23.187l-4.229,2.229c-0.457-0.951-1.02-1.619-1.686-2c-0.668-0.38-1.307-0.571-1.914-0.571c-2.857,0-4.287,1.885-4.287,5.657c0,1.714,0.363,3.084,1.086,4.113c0.723,1.029,1.789,1.544,3.201,1.544c1.865,0,3.18-0.915,3.941-2.743l4,2c-0.875,1.563-2.057,2.791-3.541,3.686c-1.486,0.896-3.105,1.343-4.857,1.343c-2.896,0-5.209-0.875-6.941-2.629c-1.736-1.752-2.602-4.19-2.602-7.313c0-3.048,0.885-5.466,2.658-7.257c1.77-1.79,4.008-2.686,6.713-2.686C51.117,18.558,53.938,20.101,55.613,23.187z",
+    ),
+    by: new Path2D(
+      "M37.443-3.5c8.988,0,16.57,3.085,22.742,9.257C66.393,11.967,69.5,19.548,69.5,28.5c0,8.991-3.049,16.476-9.145,22.456C53.879,57.319,46.242,60.5,37.443,60.5c-8.649,0-16.153-3.144-22.514-9.43C8.644,44.784,5.5,37.262,5.5,28.5c0-8.761,3.144-16.342,9.429-22.742C21.101-0.415,28.604-3.5,37.443-3.5z M37.557,2.272c-7.276,0-13.428,2.553-18.457,7.657c-5.22,5.334-7.829,11.525-7.829,18.572c0,7.086,2.59,13.22,7.77,18.398c5.181,5.182,11.352,7.771,18.514,7.771c7.123,0,13.334-2.607,18.629-7.828c5.029-4.838,7.543-10.952,7.543-18.343c0-7.276-2.553-13.465-7.656-18.571C50.967,4.824,44.795,2.272,37.557,2.272z M46.129,20.557v13.085h-3.656v15.542h-9.944V33.643h-3.656V20.557c0-0.572,0.2-1.057,0.599-1.457c0.401-0.399,0.887-0.6,1.457-0.6h13.144c0.533,0,1.01,0.2,1.428,0.6C45.918,19.5,46.129,19.986,46.129,20.557z M33.042,12.329c0-3.008,1.485-4.514,4.458-4.514s4.457,1.504,4.457,4.514c0,2.971-1.486,4.457-4.457,4.457S33.042,15.3,33.042,12.329z",
+    ),
+  }
+  static TITLE_FONT_SIZE = 24
+  static DESCRIPTION_FONT_SIZE = 18
+  static ATTRIBUTION_FONT_SIZE = 12
+  static FOOTER_LINE_HEIGHT_RATIO = 1.2
+  static FOOTER_LINE_GAP = 2
+  static FOOTER_CELL_GAP = 4
+  static FOOTER_COLUMN_GAP = 20
+  static FOOTER_PADDING_X = 12
+  static FOOTER_PADDING_BOTTOM = 10
+  static FOOTER_PADDING_TOP = 4
 
-function wrapChartImageText(context, text, maxWidth) {
-  const words = text.split(/\s+/).filter(Boolean)
-  if (!words.length) return []
-  const lines = []
-  let line = words[0]
-  for (const word of words.slice(1)) {
-    const candidate = `${line} ${word}`
-    if (context.measureText(candidate).width <= maxWidth) {
-      line = candidate
-    } else {
-      lines.push(line)
-      line = word
+  constructor(id) {
+    this.id = id
+    this.element = document.getElementById(id)
+    if (!this.element) {
+      throw new Error(`Missing chart element for ${id}`)
     }
   }
-  lines.push(line)
-  return lines
-}
 
-function createChartImageFooterRows(id) {
-  const element = document.getElementById(id)
-  const title = element ? getChartTitle(element) : ""
-  const description = element ? getChartDescription(element) : ""
-  const sources = element ? getChartDataSourceLabels(element) : []
-  const sourceText = sources.length ? `Data source: ${sources.join(" + ")}` : ""
-  return [
-    {
-      left: title
-        ? {
-            text: title,
-            fontSize: CHART_IMAGE_TITLE_FONT_SIZE,
-            fontWeight: 650,
-            colorKey: "text",
-          }
-        : null,
-      right: sourceText
-        ? {
-            text: sourceText,
-            fontSize: CHART_IMAGE_FOOTER_FONT_SIZE,
-            fontWeight: 500,
-            colorKey: "muted",
-          }
-        : null,
-    },
-    {
-      left: description
-        ? {
-            text: description,
-            fontSize: CHART_IMAGE_FOOTER_FONT_SIZE,
-            fontWeight: 400,
-            colorKey: "muted",
-          }
-        : null,
-      right: {
-        text: CHART_IMAGE_CREDIT_TEXT,
-        fontSize: CHART_IMAGE_FOOTER_FONT_SIZE,
-        fontWeight: 500,
-        colorKey: "muted",
-      },
-    },
-  ]
-}
-
-function layoutChartImageCell(context, cell, maxWidth, fontFamily) {
-  if (!cell) return { lines: [], height: 0 }
-  const fontSize = cell.fontSize * CHART_IMAGE_PIXEL_RATIO
-  const font = `${cell.fontWeight} ${fontSize}px ${fontFamily}`
-  context.font = font
-  const lineHeight = Math.round(
-    cell.fontSize * CHART_IMAGE_FOOTER_LINE_HEIGHT * CHART_IMAGE_PIXEL_RATIO,
-  )
-  const lines = wrapChartImageText(context, cell.text, maxWidth).map((text) => ({
-    text,
-    font,
-    lineHeight,
-    colorKey: cell.colorKey,
-  }))
-  const lineGap = CHART_IMAGE_FOOTER_LINE_GAP * CHART_IMAGE_PIXEL_RATIO
-  const height =
-    lines.length > 0 ? lines.length * lineHeight + Math.max(0, lines.length - 1) * lineGap : 0
-  return { lines, height }
-}
-
-function layoutChartImageFooter(context, rows, leftColumnWidth, rightColumnWidth, fontFamily) {
-  return rows.map((row) => {
-    const left = layoutChartImageCell(context, row.left, leftColumnWidth, fontFamily)
-    const right = layoutChartImageCell(context, row.right, rightColumnWidth, fontFamily)
-    return { left, right, height: Math.max(left.height, right.height) }
-  })
-}
-
-function hasChartImageFooterSpace(canvas, requiredHeight) {
-  if (canvas.height < requiredHeight) return false
-  const context = canvas.getContext("2d")
-  const background = context.getImageData(0, 0, 1, 1).data
-  const bottom = context.getImageData(
-    0,
-    canvas.height - requiredHeight,
-    canvas.width,
-    requiredHeight,
-  ).data
-  for (let index = 0; index < bottom.length; index += 4) {
-    if (
-      bottom[index] !== background[0] ||
-      bottom[index + 1] !== background[1] ||
-      bottom[index + 2] !== background[2]
-    ) {
-      return false
+  getDataSourceLabels() {
+    const card = this.element.closest(".card")
+    const notesKey = card.querySelector("[data-notes]").dataset.notes
+    const sources = DATA_SOURCES[notesKey]
+    if (!sources?.length) {
+      throw new Error(`Missing data sources for ${this.id}`)
     }
+    return sources.map((source) => source.label)
   }
-  return true
-}
 
-function renderChartWithoutDataZoom(chart, backgroundColor) {
-  // Match ECharts getDataURL excludeComponents behavior.
-  const ignoredViews = []
-  chart.getModel().eachComponent({ mainType: "dataZoom" }, (componentModel) => {
-    const view = chart._componentsMap[componentModel.__viewId]
-    if (view?.group && !view.group.ignore) {
-      ignoredViews.push(view)
-      view.group.ignore = true
+  static wrapText(context, text, maxWidth) {
+    const words = text.split(/\s+/).filter(Boolean)
+    if (!words.length) {
+      throw new Error("Cannot wrap empty text")
     }
-  })
-  try {
-    return chart.getRenderedCanvas({
-      pixelRatio: CHART_IMAGE_PIXEL_RATIO,
-      backgroundColor,
+    const lines = []
+    let line = words[0]
+    for (const word of words.slice(1)) {
+      const candidate = `${line} ${word}`
+      if (context.measureText(candidate).width <= maxWidth) {
+        line = candidate
+      } else {
+        lines.push(line)
+        line = word
+      }
+    }
+    lines.push(line)
+    return lines
+  }
+
+  static getCreditPrefixWidth(icons) {
+    if (!icons?.length) return 0
+    return (
+      icons.length * ChartImage.CREDIT_ICON_SIZE +
+      (icons.length - 1) * ChartImage.CREDIT_ICON_GAP +
+      ChartImage.CREDIT_ICON_TEXT_GAP
+    )
+  }
+
+  static drawCreditIcon(context, icon, x, y, color) {
+    const path = ChartImage.CREDIT_ICON_PATHS[icon]
+    if (!path) {
+      throw new Error(`Unknown credit icon: ${icon}`)
+    }
+    context.save()
+    context.fillStyle = color
+    context.translate(x, y)
+    context.scale(ChartImage.CREDIT_ICON_SIZE / 64, ChartImage.CREDIT_ICON_SIZE / 64)
+    context.translate(-5.5, 3.5)
+    context.fill(path)
+    context.restore()
+  }
+
+  static drawFooterLine(context, line, x, y, align, colors) {
+    context.font = line.font
+    context.fillStyle = colors[line.colorKey]
+    const creditPrefixWidth = ChartImage.getCreditPrefixWidth(line.icons)
+    if (!creditPrefixWidth) {
+      context.textAlign = align
+      context.fillText(line.text, x, y)
+      return
+    }
+    const textWidth = context.measureText(line.text).width
+    const startX = align === "right" ? x - creditPrefixWidth - textWidth : x
+    line.icons.forEach((icon, index) => {
+      ChartImage.drawCreditIcon(
+        context,
+        icon,
+        startX + index * (ChartImage.CREDIT_ICON_SIZE + ChartImage.CREDIT_ICON_GAP),
+        y,
+        colors[line.colorKey],
+      )
     })
-  } finally {
-    ignoredViews.forEach((view) => {
-      view.group.ignore = false
+    context.textAlign = align
+    context.fillText(line.text, align === "right" ? x : startX + creditPrefixWidth, y)
+  }
+
+  createFooterColumns() {
+    const title = getChartTitle(this.element)
+    const description = getChartDescription(this.element)
+    const sourceText = `Data source: ${this.getDataSourceLabels().join(" + ")}`
+    return {
+      left: [
+        {
+          text: title,
+          fontSize: ChartImage.TITLE_FONT_SIZE,
+          fontWeight: 650,
+          colorKey: "text",
+        },
+        {
+          text: description,
+          fontSize: ChartImage.DESCRIPTION_FONT_SIZE,
+          fontWeight: 400,
+          colorKey: "muted",
+        },
+      ],
+      right: [
+        {
+          text: sourceText,
+          fontSize: ChartImage.ATTRIBUTION_FONT_SIZE,
+          fontWeight: 500,
+          colorKey: "muted",
+          wrapAfterColon: true,
+        },
+        {
+          text: ChartImage.CREDIT_TEXT,
+          fontSize: ChartImage.ATTRIBUTION_FONT_SIZE,
+          fontWeight: 500,
+          colorKey: "muted",
+          icons: ChartImage.CREDIT_ICONS,
+        },
+      ],
+    }
+  }
+
+  static wrapCellText(context, cell, maxWidth) {
+    if (!cell.wrapAfterColon) return ChartImage.wrapText(context, cell.text, maxWidth)
+    const colonIndex = cell.text.indexOf(":")
+    if (colonIndex === -1) {
+      throw new Error(`Missing colon in wrapped text: ${cell.text}`)
+    }
+    if (context.measureText(cell.text).width <= maxWidth) return [cell.text]
+    const label = cell.text.slice(0, colonIndex + 1)
+    const remainder = cell.text.slice(colonIndex + 1).trim()
+    return [label, ...ChartImage.wrapText(context, remainder, maxWidth)]
+  }
+
+  static layoutCell(context, cell, maxWidth, fontFamily) {
+    const font = `${cell.fontWeight} ${cell.fontSize}px ${fontFamily}`
+    context.font = font
+    const lineHeight = Math.round(cell.fontSize * ChartImage.FOOTER_LINE_HEIGHT_RATIO)
+    const creditPrefixWidth = ChartImage.getCreditPrefixWidth(cell.icons)
+    const lines = ChartImage.wrapCellText(
+      context,
+      cell,
+      Math.max(0, maxWidth - creditPrefixWidth),
+    ).map((text, index) => ({
+      text,
+      font,
+      lineHeight,
+      colorKey: cell.colorKey,
+      icons: index === 0 ? cell.icons : undefined,
+    }))
+    const lineGap = ChartImage.FOOTER_LINE_GAP
+    const height = lines.length * lineHeight + Math.max(0, lines.length - 1) * lineGap
+    return { lines, height }
+  }
+
+  static layoutColumn(context, cells, maxWidth, fontFamily) {
+    const cellLayouts = cells.map((cell) =>
+      ChartImage.layoutCell(context, cell, maxWidth, fontFamily),
+    )
+    const height =
+      cellLayouts.reduce((sum, cellLayout) => sum + cellLayout.height, 0) +
+      Math.max(0, cellLayouts.length - 1) * ChartImage.FOOTER_CELL_GAP
+    return { cellLayouts, height }
+  }
+
+  createFooterLayout(fontFamily) {
+    const columnGap = ChartImage.FOOTER_COLUMN_GAP
+    const contentWidth = ChartImage.BASE_WIDTH - ChartImage.FOOTER_PADDING_X * 2
+    const measureContext = document.createElement("canvas").getContext("2d")
+    const columns = this.createFooterColumns()
+    const rightContentWidth = Math.max(
+      ...columns.right.map((cell) => {
+        measureContext.font = `${cell.fontWeight} ${cell.fontSize}px ${fontFamily}`
+        const creditPrefixWidth = ChartImage.getCreditPrefixWidth(cell.icons)
+        if (!cell.wrapAfterColon) {
+          return measureContext.measureText(cell.text).width + creditPrefixWidth
+        }
+        const colonIndex = cell.text.indexOf(":")
+        if (colonIndex === -1) {
+          return measureContext.measureText(cell.text).width + creditPrefixWidth
+        }
+        const labelWidth = measureContext.measureText(cell.text.slice(0, colonIndex + 1)).width
+        const remainderWidth = measureContext.measureText(
+          cell.text.slice(colonIndex + 1).trim(),
+        ).width
+        return creditPrefixWidth + Math.max(labelWidth, remainderWidth)
+      }),
+    )
+    const rightColumnWidth = Math.min(
+      contentWidth * 0.55,
+      Math.max(rightContentWidth, contentWidth * 0.22),
+    )
+    const leftColumnWidth = Math.max(0, contentWidth - rightColumnWidth - columnGap)
+    const leftColumn = ChartImage.layoutColumn(
+      measureContext,
+      columns.left,
+      leftColumnWidth,
+      fontFamily,
+    )
+    const rightColumn = ChartImage.layoutColumn(
+      measureContext,
+      columns.right,
+      rightColumnWidth,
+      fontFamily,
+    )
+    const contentHeight = Math.max(leftColumn.height, rightColumn.height)
+    return {
+      leftColumn,
+      rightColumn,
+      contentHeight,
+      height: ChartImage.FOOTER_PADDING_TOP + contentHeight + ChartImage.FOOTER_PADDING_BOTTOM,
+    }
+  }
+
+  static drawFooterColumn(context, column, x, y, align, colors) {
+    let cursorY = y
+    for (const cellLayout of column.cellLayouts) {
+      let lineY = cursorY
+      for (const line of cellLayout.lines) {
+        ChartImage.drawFooterLine(context, line, x, lineY, align, colors)
+        lineY += line.lineHeight + ChartImage.FOOTER_LINE_GAP
+      }
+      cursorY += cellLayout.height + ChartImage.FOOTER_CELL_GAP
+    }
+  }
+
+  static renderWithoutDataZoom(chart, backgroundColor) {
+    // Match ECharts getDataURL excludeComponents behavior.
+    const ignoredViews = []
+    chart.getModel().eachComponent({ mainType: "dataZoom" }, (componentModel) => {
+      const view = chart._componentsMap[componentModel.__viewId]
+      if (view?.group && !view.group.ignore) {
+        ignoredViews.push(view)
+        view.group.ignore = true
+      }
     })
-  }
-}
-
-function createChartImageCanvas(chart, id) {
-  const colors = getChartColors()
-  const renderedCanvas = renderChartWithoutDataZoom(chart, colors.surface)
-  const fontFamily = getComputedStyle(document.body).fontFamily
-  const paddingX = CHART_IMAGE_FOOTER_PADDING_X * CHART_IMAGE_PIXEL_RATIO
-  const paddingTop = CHART_IMAGE_FOOTER_PADDING_TOP * CHART_IMAGE_PIXEL_RATIO
-  const paddingBottom = CHART_IMAGE_FOOTER_PADDING_BOTTOM * CHART_IMAGE_PIXEL_RATIO
-  const lineGap = CHART_IMAGE_FOOTER_LINE_GAP * CHART_IMAGE_PIXEL_RATIO
-  const rowGap = CHART_IMAGE_FOOTER_ROW_GAP * CHART_IMAGE_PIXEL_RATIO
-  const columnGap = CHART_IMAGE_FOOTER_COLUMN_GAP * CHART_IMAGE_PIXEL_RATIO
-  const contentWidth = renderedCanvas.width - paddingX * 2
-  const measureContext = renderedCanvas.getContext("2d")
-  measureContext.font = `500 ${CHART_IMAGE_FOOTER_FONT_SIZE * CHART_IMAGE_PIXEL_RATIO}px ${fontFamily}`
-  const copyrightWidth = measureContext.measureText(CHART_IMAGE_CREDIT_TEXT).width
-  const rightColumnWidth = Math.min(
-    contentWidth * 0.55,
-    Math.max(copyrightWidth, contentWidth * 0.45),
-  )
-  const leftColumnWidth = Math.max(0, contentWidth - rightColumnWidth - columnGap)
-  const footerLayout = layoutChartImageFooter(
-    measureContext,
-    createChartImageFooterRows(id),
-    leftColumnWidth,
-    rightColumnWidth,
-    fontFamily,
-  )
-  const footerContentHeight =
-    footerLayout.reduce((sum, row) => sum + row.height, 0) +
-    Math.max(0, footerLayout.length - 1) * rowGap
-  const footerHeight = paddingTop + footerContentHeight + paddingBottom
-  const hasSpace = hasChartImageFooterSpace(renderedCanvas, footerHeight)
-  const canvas = document.createElement("canvas")
-  canvas.width = renderedCanvas.width
-  canvas.height = renderedCanvas.height + (hasSpace ? 0 : footerHeight)
-  const context = canvas.getContext("2d")
-  context.fillStyle = colors.surface
-  context.fillRect(0, 0, canvas.width, canvas.height)
-  context.drawImage(renderedCanvas, 0, 0)
-  let rowY = canvas.height - footerHeight + paddingTop
-  context.textBaseline = "top"
-  for (const row of footerLayout) {
-    let leftY = rowY
-    context.textAlign = "left"
-    for (const line of row.left.lines) {
-      context.font = line.font
-      context.fillStyle = colors[line.colorKey]
-      context.fillText(line.text, paddingX, leftY)
-      leftY += line.lineHeight + lineGap
+    try {
+      return chart.getRenderedCanvas({
+        pixelRatio: ChartImage.PIXEL_RATIO,
+        backgroundColor,
+      })
+    } finally {
+      ignoredViews.forEach((view) => {
+        view.group.ignore = false
+      })
     }
-    let rightY = rowY
-    context.textAlign = "right"
-    for (const line of row.right.lines) {
-      context.font = line.font
-      context.fillStyle = colors[line.colorKey]
-      context.fillText(line.text, canvas.width - paddingX, rightY)
-      rightY += line.lineHeight + lineGap
+  }
+
+  static prepareExportOption(option) {
+    const baseOption = option.baseOption || option
+    baseOption.textStyle = {
+      ...(baseOption.textStyle || {}),
+      fontFamily: getComputedStyle(document.body).fontFamily,
     }
-    rowY += row.height + rowGap
+    baseOption.animation = false
+    baseOption.animationDuration = 0
+    baseOption.animationDurationUpdate = 0
+    const xAxis = Array.isArray(baseOption.xAxis) ? baseOption.xAxis[0] : baseOption.xAxis
+    if (xAxis?.type === "category" && xAxis.boundaryGap === false) {
+      const grids = Array.isArray(baseOption.grid)
+        ? baseOption.grid
+        : baseOption.grid
+          ? [baseOption.grid]
+          : []
+      for (const grid of grids) {
+        if (typeof grid.right === "number") grid.right += 24
+      }
+    }
+    return option
   }
-  return canvas
-}
 
-function createChartImageUrl(chart, id) {
-  return createChartImageCanvas(chart, id).toDataURL("image/png")
-}
-
-function createChartImageFilename(id) {
-  return `${id.replace(/^chart-/, "django-health-")}.png`
-}
-
-function createChartImageBlob(chart, id) {
-  const binary = atob(createChartImageUrl(chart, id).split(",")[1])
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
+  renderChartCanvas(colors, width, height) {
+    const builder = chartBuilders.get(this.id)
+    if (!builder) {
+      throw new Error(`Missing chart builder for ${this.id}`)
+    }
+    const container = document.createElement("div")
+    container.style.position = "fixed"
+    container.style.left = "-10000px"
+    container.style.top = "0"
+    container.style.width = `${width}px`
+    container.style.height = `${height}px`
+    container.style.pointerEvents = "none"
+    container.style.visibility = "hidden"
+    document.body.append(container)
+    const chart = echarts.init(container, null, {
+      renderer: "canvas",
+      width,
+      height,
+      devicePixelRatio: 1,
+    })
+    try {
+      const option = ChartImage.prepareExportOption(builder(colors, { width, height }))
+      chart.setOption(option, true)
+      if (LOCAL_TIMELINE_CHARTS.has(this.id)) {
+        const storedRange = state.localTimelineRanges.get(this.id)
+        if (storedRange) {
+          chart.dispatchAction({
+            type: "dataZoom",
+            start: storedRange.start,
+            end: storedRange.end,
+          })
+        }
+      } else if (state.timelineMonthRange) {
+        applyTimelineMonthRange(chart, state.timelineMonthRange)
+      }
+      const transitionBuilder = chartTransitionBuilders.get(this.id)
+      if (transitionBuilder) applyStackTransitions(chart, transitionBuilder(colors))
+      return ChartImage.renderWithoutDataZoom(chart, colors.surface)
+    } finally {
+      chart.dispose()
+      container.remove()
+    }
   }
-  return new Blob([bytes], { type: "image/png" })
-}
 
-function downloadChartImage(chart, id) {
-  const link = document.createElement("a")
-  link.href = createChartImageUrl(chart, id)
-  link.download = createChartImageFilename(id)
-  link.click()
+  createCanvas() {
+    const colors = getChartColors()
+    const fontFamily = getComputedStyle(document.body).fontFamily
+    const footer = this.createFooterLayout(fontFamily)
+    const chartHeight = ChartImage.BASE_HEIGHT - footer.height
+    const renderedCanvas = this.renderChartCanvas(colors, ChartImage.BASE_WIDTH, chartHeight)
+    const canvas = document.createElement("canvas")
+    canvas.width = ChartImage.WIDTH
+    canvas.height = ChartImage.HEIGHT
+    const context = canvas.getContext("2d")
+    context.fillStyle = colors.surface
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(renderedCanvas, 0, 0)
+    context.save()
+    context.scale(ChartImage.PIXEL_RATIO, ChartImage.PIXEL_RATIO)
+    context.textBaseline = "top"
+    const footerTop = chartHeight + ChartImage.FOOTER_PADDING_TOP
+    ChartImage.drawFooterColumn(
+      context,
+      footer.leftColumn,
+      ChartImage.FOOTER_PADDING_X,
+      footerTop,
+      "left",
+      colors,
+    )
+    ChartImage.drawFooterColumn(
+      context,
+      footer.rightColumn,
+      ChartImage.BASE_WIDTH - ChartImage.FOOTER_PADDING_X,
+      footerTop + footer.contentHeight - footer.rightColumn.height,
+      "right",
+      colors,
+    )
+    context.restore()
+    return canvas
+  }
+
+  createUrl() {
+    return this.createCanvas().toDataURL("image/png")
+  }
+
+  createFilename() {
+    return `${this.id.replace(/^chart-/, "django-health-")}.png`
+  }
+
+  createBlob() {
+    const binary = atob(this.createUrl().split(",")[1])
+    const bytes = new Uint8Array(binary.length)
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index)
+    }
+    return new Blob([bytes], { type: "image/png" })
+  }
+
+  download() {
+    const link = document.createElement("a")
+    link.href = this.createUrl()
+    link.download = this.createFilename()
+    link.click()
+  }
 }
 
 function createChartShareData(id, element) {
@@ -943,7 +1123,7 @@ function createChartShareData(id, element) {
     chartTitle,
     title: `${chartTitle} | django.health`,
     description,
-    text: description ? `${chartTitle}\n\n${description}` : chartTitle,
+    text: `${chartTitle}\n\n${description}`,
     url: createShareUrl(hash),
     hash,
   }
@@ -963,15 +1143,15 @@ function supportsChartShare() {
 }
 
 async function shareChart(id) {
-  const chart = charts.get(id)
   const element = document.getElementById(id)
-  if (!chart || !element) return
+  const chartImage = new ChartImage(id)
+  const blob = chartImage.createBlob()
   const data = createChartShareData(id, element)
   const shareData = {
     title: data.title,
     text: `${data.text}\n\n${data.url}`,
     files: [
-      new File([createChartImageBlob(chart, id)], createChartImageFilename(id), {
+      new File([blob], chartImage.createFilename(), {
         type: "image/png",
       }),
     ],
@@ -1029,12 +1209,9 @@ function ensureChartActions(id) {
     '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   )
   copyImageButton.addEventListener("click", async () => {
-    const chart = charts.get(id)
-    if (!chart) return
+    const blob = new ChartImage(id).createBlob()
     try {
-      await navigator.clipboard.write([
-        new ClipboardItem({ "image/png": createChartImageBlob(chart, id) }),
-      ])
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })])
       showToast("Chart image copied")
     } catch {
       showToast("Image copy failed")
@@ -1045,9 +1222,7 @@ function ensureChartActions(id) {
     '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   )
   saveButton.addEventListener("click", () => {
-    const chart = charts.get(id)
-    if (!chart) return
-    downloadChartImage(chart, id)
+    new ChartImage(id).download()
   })
   toolbar.append(copyImageButton, saveButton)
   actions.append(toolbar)
@@ -1125,7 +1300,7 @@ function createResponsiveOption(baseOption, media) {
 function createWaterfallLabelMedia() {
   return [
     {
-      query: { minWidth: 561, maxWidth: 900 },
+      query: { minWidth: 561, maxWidth: 1020 },
       option: {
         xAxis: { axisLabel: { width: 80, overflow: "break", lineHeight: 12 } },
       },
@@ -3928,7 +4103,7 @@ function createCalendarSeries(data) {
   })
 }
 
-function createCalendarOption(colors, data) {
+function createCalendarOption(colors, data, dimensions) {
   const points = createCalendarSeries(data)
   const counts = points.map((point) => point[1])
   const positive = counts.filter((value) => value > 0).sort((a, b) => a - b)
@@ -3951,7 +4126,7 @@ function createCalendarOption(colors, data) {
   // ECharts treats `min` without `max` as exclusive, so use `gte` for the inclusive top range.
   pieces.push({ gte: t3 + 1, color: colors.cal4 })
   const container = document.getElementById("chart-calendar")
-  const width = container?.clientWidth || 860
+  const width = dimensions?.width || container?.clientWidth || 860
 
   function parseDate(value) {
     const [year, month, day] = value.split("-").map(Number)
@@ -3964,9 +4139,11 @@ function createCalendarOption(colors, data) {
   const weeks = Math.floor((allDays + rangeStart.getDay() + 6) / 7)
   const labelSpace = 32
   const cellSize = Math.max(5, Math.floor((width - labelSpace - 16) / weeks))
-  const chartTop = 24
+  const chartTop = dimensions?.height
+    ? Math.max(24, Math.round((dimensions.height - cellSize * 7) / 2))
+    : 24
   const chartBottom = 6
-  if (container) {
+  if (!dimensions?.height && container) {
     container.style.height = `${chartTop + cellSize * 7 + chartBottom}px`
   }
   const contentWidth = labelSpace + cellSize * weeks
@@ -4999,6 +5176,12 @@ function applyStackTransitions(chart, transitionSpec) {
 function setChart(id, builder, transitionBuilder) {
   const element = document.getElementById(id)
   if (!element) return
+  chartBuilders.set(id, builder)
+  if (transitionBuilder) {
+    chartTransitionBuilders.set(id, transitionBuilder)
+  } else {
+    chartTransitionBuilders.delete(id)
+  }
   ensureChartActions(id)
   if (!element.hasAttribute("role")) {
     const title = element.closest(".card")?.querySelector("h3")?.textContent?.trim()
@@ -5099,7 +5282,9 @@ function responsiveLayoutKey() {
 function renderResponsiveCharts() {
   initializeTimelineState()
   const { trac } = state.data
-  setChart("chart-calendar", (colors) => createCalendarOption(colors, state.data))
+  setChart("chart-calendar", (colors, dimensions) =>
+    createCalendarOption(colors, state.data, dimensions),
+  )
   setChart("chart-open-type", (colors) => createOpenTypeOption(colors, trac.summary))
   setChart("chart-open-flags", (colors) => createOpenFlagsOption(colors, trac.summary))
   setChart("chart-components", (colors) => createComponentsOption(colors, trac.summary))
@@ -5377,7 +5562,9 @@ function bindControls() {
         state.layoutKey = layoutKey
         renderResponsiveCharts()
       } else {
-        setChart("chart-calendar", (colors) => createCalendarOption(colors, state.data))
+        setChart("chart-calendar", (colors, dimensions) =>
+          createCalendarOption(colors, state.data, dimensions),
+        )
       }
       transitionUpdaters.forEach((draw) => draw())
     }, 120)
